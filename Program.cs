@@ -150,6 +150,7 @@ namespace MHelper
             writer.WriteLine("  M-Helper.exe                                    Launch tray UI");
             writer.WriteLine("  M-Helper.exe --tray                             Launch minimized to tray");
             writer.WriteLine("  M-Helper.exe --status                           Print hardware status (read-only)");
+            writer.WriteLine("  M-Helper.exe --report [<file.txt>]              Save a hardware report .txt (read-only; no file = Save dialog)");
             writer.WriteLine("  M-Helper.exe --battery <50-100>                 Set EC battery charge limit");
             writer.WriteLine("  M-Helper.exe --mode <eco|balanced|extreme>");
             writer.WriteLine("  M-Helper.exe --coolerboost <on|off>");
@@ -176,6 +177,33 @@ namespace MHelper
             using (var smu = new RyzenSmuController())
             using (var rgb = new KeyboardRgbController())
             {
+                // --report works even when MSI ACPI-WMI is missing: that is exactly the unsupported-model case.
+                if (cmd == "--report")
+                {
+                    if (args.Length == 2)
+                    {
+                        try
+                        {
+                            HardwareReport.SaveToPath(args[1], acpi, err, smu, rgb);
+                            Console.WriteLine("Hardware report saved to " + Path.GetFullPath(args[1]));
+                            return 0;
+                        }
+                        catch (Exception ex)
+                        {
+                            Console.Error.WriteLine("ERROR: Could not save report: " + ex.Message);
+                            return 1;
+                        }
+                    }
+                    if (args.Length == 1)
+                    {
+                        Application.EnableVisualStyles();
+                        HardwareReport.SaveWithDialog(null, acpi, err, smu, rgb);
+                        return 0;
+                    }
+                    Console.Error.WriteLine("ERROR: Usage: M-Helper.exe --report [<file.txt>]");
+                    return 2;
+                }
+
                 if (acpi == null)
                 {
                     Console.Error.WriteLine("ERROR: " + err);
@@ -184,42 +212,7 @@ namespace MHelper
 
                 if ((cmd == "--status" || cmd == "-s") && args.Length == 1)
                 {
-                    EcSnapshot s = acpi.ReadSnapshot();
-                    string gpuErr;
-                    FirmwareGpuInfo gpu = FirmwareGpuSwitch.Read(out gpuErr);
-                    int msiInstalled;
-                    int msiRunning = SystemTuning.CountRunningMsiServices(out msiInstalled);
-                    string pawnVer = RyzenSmuController.GetInstalledPawnIoVersion();
-                    string modStatus;
-                    RyzenSmuController.VerifyModuleIntegrity(out modStatus);
-
-                    Console.WriteLine("M-Helper Status");
-                    Console.WriteLine("  WMI Version   : {0}.{1}", acpi.WmiMajor, acpi.WmiMinor);
-                    Console.WriteLine("  EC Firmware   : {0}", acpi.EcFirmware);
-                    Console.WriteLine("  Write Safety  : {0}", acpi.CanWrite ? "OK" : ("LOCKED (" + acpi.WriteDisabledReason + ")"));
-                    Console.WriteLine("  CPU / GPU     : CPU {0}C ({1} RPM) | GPU {2}C ({3} RPM)", s.CpuTempC, s.CpuFanRpm, s.GpuTempC, s.GpuFanRpm);
-                    Console.WriteLine("  Battery       : {0}% ({1}) | Rate: {2:F1}W | Health: {3:F1}% | Limit: {4}%",
-                        s.BatteryPercent, s.AcOnline ? "AC" : "DC", s.BatteryWatts, s.BatteryHealthPct, s.ChargeLimitPct);
-                    Console.WriteLine("  Performance   : {0} | Win Power: {1} | CPU Boost: {2}",
-                        s.ShiftMode, SystemTuning.GetWindowsPowerMode(), SystemTuning.GetCpuBoostMode());
-                    Console.WriteLine("  Fan / Cooling : {0} | Cooler Boost: {1}", s.FanMode, s.CoolerBoost ? "ON" : "OFF");
-                    Console.WriteLine("  Extra (EC)    : Webcam={0} | FnWinSwap={1}",
-                        s.WebcamEnabled ? "ON" : "OFF", s.FnWinSwapped ? "SWAPPED" : "DEFAULT");
-                    Console.WriteLine("  MSI Services  : {0} running / {1} installed", msiRunning, msiInstalled);
-                    Console.WriteLine("  Ryzen SMU     : CPU={0} | PawnIO={1} | RyzenSMU.bin={2}",
-                        smu.IsCpuSupported ? ("Supported (" + smu.CpuKind + ")") : ("LOCKED (" + smu.CpuGuardReason + ")"),
-                        pawnVer != null ? ("v" + pawnVer) : "Not installed",
-                        modStatus);
-                    Console.WriteLine("  Keyboard RGB  : {0}", rgb.DeviceName);
-                    if (gpu != null)
-                    {
-                        Console.WriteLine("  GPU MUX Mode  : Active={0}, Requested={1} (MsiDCVarData[5]=0x{2:X2}, Supported={3}, FastStartup={4})",
-                            gpu.Current, gpu.Requested, gpu.RawByte5, gpu.SwitchSupported, FirmwareGpuSwitch.IsFastStartupEnabled() ? "ON" : "OFF");
-                    }
-                    else
-                    {
-                        Console.WriteLine("  GPU MUX Mode  : Unavailable ({0})", gpuErr);
-                    }
+                    HardwareReport.WriteStatus(Console.Out, acpi, smu, rgb);
                     return 0;
                 }
 

@@ -5,16 +5,21 @@ title: "[Hardware] "
 labels: enhancement
 ---
 
-### Laptop & Hardware Details
-- **MSI Laptop Model & SKU:**
-- **Did M-Helper work out of the box?** (Yes / Partial / EC Locked)
-- **If Keyboard RGB didn't work, USB VID/PID** (from Device Manager → HID → Hardware Ids, e.g. `VID_0DB0&PID_1605`):
+### Laptop
+- **MSI laptop model & SKU:** (e.g. Vector A18 HX A9WHG)
+- **Did M-Helper work out of the box?** (Yes / Partial / EC Locked / Did not start)
 
-### Output of `M-Helper.exe --status`
-Please run `.\M-Helper.exe --status` in an Administrator PowerShell window and paste the output below:
+### Hardware report
+1. Run `M-Helper.exe` (accept the Administrator prompt).
+2. Right-click the M-Helper tray icon → **Save Hardware Report...** and save the `.txt`.
+   (Or run `.\M-Helper.exe --report` from a terminal.)
+3. **Drag the `.txt` file into this box** (or paste its contents below).
+
+The report is read-only and contains no serial numbers, computer name or user name. Please glance over it before posting anyway.
+
 ```text
 
 ```
 
 ### Notes / Pull Request
-Feel free to attach screenshots, register findings, or open a PR to add support for your model!
+Anything else: what worked, what didn't, screenshots, register findings, or a link to your PR.

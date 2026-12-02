@@ -134,7 +134,7 @@ MSI's fan controller uses **`0–100%`** as the normal operating curve (~2,700 R
 Shared-heatpipe MSI gaming laptops automatically link Fan 2 (GPU) to Fan 1 (CPU) in hardware firmware whenever Fan 1 is running. M-Helper shows both live RPM sensors so you can still verify both fans are spinning properly.
 
 **Q: Why are controls greyed out / read-only on my non-Vector MSI laptop?**  
-M-Helper runs hardware signature checks at startup and automatically locks writes if your WMI version or EC registers differ from verified `v2.x` layouts. Run `.\M-Helper.exe --status` and paste the output in a **[GitHub Issue](https://github.com/Shadowjump/M-Helper/issues)** so we can check compatibility!
+M-Helper runs hardware signature checks at startup and automatically locks writes if your WMI version or EC registers differ from verified `v2.x` layouts. Right-click the M-Helper tray icon → **Save Hardware Report...**, choose where to save the `.txt`, then drag that file into a **[new Hardware Support issue](https://github.com/Shadowjump/M-Helper/issues/new?template=hardware_support.md)** so we can check compatibility. The report only reads your hardware (it changes nothing) and leaves out serial numbers, your computer name and your user name.
 
 **Q: How do I completely uninstall M-Helper?**  
 1. Uncheck **Run on Startup (no UAC)** on the main popup (if enabled).
@@ -149,6 +149,7 @@ You can also automate M-Helper from scripts, shortcuts, or PowerShell:
 
 ```powershell
 .\M-Helper.exe --status
+.\M-Helper.exe --report
 .\M-Helper.exe --battery 80
 .\M-Helper.exe --mode extreme
 .\M-Helper.exe --coolerboost on

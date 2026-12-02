@@ -499,6 +499,26 @@ namespace MHelper.Hardware
             return output[1];
         }
 
+        /// <summary>
+        /// Read-only dump of EC RAM 0x00..0xFF for hardware reports. Reads in 16-byte batches so the
+        /// machine-wide EC mutex is never held long enough to starve the tray app. Null = unreadable.
+        /// </summary>
+        public byte?[] DumpEcReadOnly()
+        {
+            var result = new byte?[256];
+            for (int row = 0; row < 16; row++)
+            {
+                int baseAddr = row * 16;
+                RunBatchLocked(delegate
+                {
+                    for (int i = 0; i < 16; i++)
+                        result[baseAddr + i] = ReadEcLocked((byte)(baseAddr + i));
+                    return true;
+                }, false);
+            }
+            return result;
+        }
+
         public bool WriteEc(byte address, byte value)
         {
             if (!CanWrite) return false;

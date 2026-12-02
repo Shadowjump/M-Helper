@@ -1,0 +1,296 @@
+using System;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Management;
+using System.Reflection;
+using System.Text;
+using System.Windows.Forms;
+using MHelper.Hardware;
+
+namespace MHelper
+{
+    /// <summary>
+    /// Read-only hardware report used for compatibility requests on other MSI models.
+    /// Never writes to the EC / SMU / HID. Deliberately omits serial numbers, UUIDs,
+    /// computer name and user name.
+    /// </summary>
+    internal static class HardwareReport
+    {
+        public const string IssueUrl = "https://github.com/Shadowjump/M-Helper/issues/new?template=hardware_support.md";
+
+        public static void WriteStatus(TextWriter w, MsiAcpi acpi, RyzenSmuController smu, KeyboardRgbController rgb, bool header = true)
+        {
+            EcSnapshot s = acpi.ReadSnapshot();
+            string gpuErr;
+            FirmwareGpuInfo gpu = FirmwareGpuSwitch.Read(out gpuErr);
+            int msiInstalled;
+            int msiRunning = SystemTuning.CountRunningMsiServices(out msiInstalled);
+            string pawnVer = RyzenSmuController.GetInstalledPawnIoVersion();
+            string modStatus;
+            RyzenSmuController.VerifyModuleIntegrity(out modStatus);
+
+            if (header) w.WriteLine("M-Helper Status");
+            w.WriteLine("  WMI Version   : {0}.{1}", acpi.WmiMajor, acpi.WmiMinor);
+            w.WriteLine("  EC Firmware   : {0}", acpi.EcFirmware);
+            w.WriteLine("  Write Safety  : {0}", acpi.CanWrite ? "OK" : ("LOCKED (" + acpi.WriteDisabledReason + ")"));
+            w.WriteLine("  CPU / GPU     : CPU {0}C ({1} RPM) | GPU {2}C ({3} RPM)", s.CpuTempC, s.CpuFanRpm, s.GpuTempC, s.GpuFanRpm);
+            w.WriteLine("  Battery       : {0}% ({1}) | Rate: {2:F1}W | Health: {3:F1}% | Limit: {4}%",
+                s.BatteryPercent, s.AcOnline ? "AC" : "DC", s.BatteryWatts, s.BatteryHealthPct, s.ChargeLimitPct);
+            w.WriteLine("  Performance   : {0} | Win Power: {1} | CPU Boost: {2}",
+                s.ShiftMode, SystemTuning.GetWindowsPowerMode(), SystemTuning.GetCpuBoostMode());
+            w.WriteLine("  Fan / Cooling : {0} | Cooler Boost: {1}", s.FanMode, s.CoolerBoost ? "ON" : "OFF");
+            w.WriteLine("  Extra (EC)    : Webcam={0} | FnWinSwap={1}",
+                s.WebcamEnabled ? "ON" : "OFF", s.FnWinSwapped ? "SWAPPED" : "DEFAULT");
+            w.WriteLine("  MSI Services  : {0} running / {1} installed", msiRunning, msiInstalled);
+            w.WriteLine("  Ryzen SMU     : CPU={0} | PawnIO={1} | RyzenSMU.bin={2}",
+                smu.IsCpuSupported ? ("Supported (" + smu.CpuKind + ")") : ("LOCKED (" + smu.CpuGuardReason + ")"),
+                pawnVer != null ? ("v" + pawnVer) : "Not installed",
+                modStatus);
+            w.WriteLine("  Keyboard RGB  : {0}", rgb.DeviceName);
+            if (gpu != null)
+            {
+                w.WriteLine("  GPU MUX Mode  : Active={0}, Requested={1} (MsiDCVarData[5]=0x{2:X2}, Supported={3}, FastStartup={4})",
+                    gpu.Current, gpu.Requested, gpu.RawByte5, gpu.SwitchSupported, FirmwareGpuSwitch.IsFastStartupEnabled() ? "ON" : "OFF");
+            }
+            else
+            {
+                w.WriteLine("  GPU MUX Mode  : Unavailable ({0})", gpuErr);
+            }
+        }
+
+        public static string Build(MsiAcpi acpi, string acpiError, RyzenSmuController smu, KeyboardRgbController rgb)
+        {
+            var sb = new StringBuilder();
+            var w = new StringWriter(sb, CultureInfo.InvariantCulture);
+
+            w.WriteLine("M-Helper Hardware Report");
+            w.WriteLine("  M-Helper      : v{0}", Assembly.GetExecutingAssembly().GetName().Version);
+            w.WriteLine("  Generated     : {0:yyyy-MM-dd HH:mm} UTC", DateTime.UtcNow);
+            w.WriteLine("  Read-only report. Contains no serial numbers, UUIDs, computer name or user name.");
+            w.WriteLine();
+
+            w.WriteLine("[System]");
+            Section(w, () =>
+            {
+                WmiLine(w, "Model         ", "SELECT Manufacturer, Model, SystemFamily, SystemSKUNumber FROM Win32_ComputerSystem",
+                    "Manufacturer", "Model", "SystemFamily", "SystemSKUNumber");
+                WmiLine(w, "Mainboard     ", "SELECT Manufacturer, Product, Version FROM Win32_BaseBoard",
+                    "Manufacturer", "Product", "Version");
+                WmiLine(w, "BIOS          ", "SELECT Manufacturer, SMBIOSBIOSVersion, ReleaseDate FROM Win32_BIOS",
+                    "Manufacturer", "SMBIOSBIOSVersion", "ReleaseDate");
+                WmiLine(w, "CPU           ", "SELECT Name, NumberOfCores, NumberOfLogicalProcessors FROM Win32_Processor",
+                    "Name", "NumberOfCores", "NumberOfLogicalProcessors");
+                WmiLine(w, "GPU           ", "SELECT Name, DriverVersion FROM Win32_VideoController",
+                    "Name", "DriverVersion");
+                WmiLine(w, "Windows       ", "SELECT Caption, Version, OSArchitecture FROM Win32_OperatingSystem",
+                    "Caption", "Version", "OSArchitecture");
+            });
+            w.WriteLine();
+
+            w.WriteLine("[M-Helper Status]");
+            if (acpi == null)
+            {
+                w.WriteLine("  MSI ACPI-WMI  : NOT AVAILABLE ({0})", acpiError ?? "unknown error");
+                Section(w, () =>
+                {
+                    w.WriteLine("  Ryzen SMU     : {0}", smu.IsCpuSupported ? ("Supported (" + smu.CpuKind + ")") : ("LOCKED (" + smu.CpuGuardReason + ")"));
+                    w.WriteLine("  Keyboard RGB  : {0}", rgb.DeviceName);
+                });
+            }
+            else
+            {
+                Section(w, () => WriteStatus(w, acpi, smu, rgb, false));
+            }
+            w.WriteLine();
+
+            w.WriteLine("[Keyboard RGB device]");
+            w.WriteLine("  Detected      : {0}", rgb.IsSupported
+                ? string.Format(CultureInfo.InvariantCulture, "VID_{0:X4} PID_{1:X4} ({2})", rgb.VendorId, rgb.ProductId, rgb.DeviceName)
+                : "None (no known MSI Mystic Light keyboard)");
+            w.WriteLine();
+
+            w.WriteLine("[MSI / SteelSeries USB + HID devices]");
+            Section(w, () => WriteMsiDevices(w));
+            w.WriteLine();
+
+            w.WriteLine("[EC RAM dump 0x00-0xFF] (read-only, '--' = unreadable)");
+            if (acpi == null)
+            {
+                w.WriteLine("  Skipped: MSI ACPI-WMI interface not available.");
+            }
+            else
+            {
+                Section(w, () => WriteEcDump(w, acpi.DumpEcReadOnly()));
+            }
+
+            w.Flush();
+            return sb.ToString();
+        }
+
+        /// <summary>Shows a Save dialog, writes the report, then offers to open the GitHub issue form.</summary>
+        public static void SaveWithDialog(IWin32Window owner, MsiAcpi acpi, string acpiError, RyzenSmuController smu, KeyboardRgbController rgb)
+        {
+            string model = SafeFileToken(QueryFirst("SELECT Model FROM Win32_ComputerSystem", "Model"));
+            using (var dlg = new SaveFileDialog())
+            {
+                dlg.Title = "Save M-Helper hardware report";
+                dlg.Filter = "Text file (*.txt)|*.txt";
+                dlg.FileName = "M-Helper-report" + (model.Length > 0 ? "-" + model : "") + ".txt";
+                dlg.InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+                dlg.OverwritePrompt = true;
+                if (dlg.ShowDialog(owner) != DialogResult.OK) return;
+
+                string text;
+                Cursor old = Cursor.Current;
+                Cursor.Current = Cursors.WaitCursor;
+                try { text = Build(acpi, acpiError, smu, rgb); }
+                finally { Cursor.Current = old; }
+
+                try
+                {
+                    File.WriteAllText(dlg.FileName, text, new UTF8Encoding(false));
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(owner, "Could not save the report:\n" + ex.Message, "M-Helper",
+                        MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    return;
+                }
+
+                DialogResult open = MessageBox.Show(owner,
+                    "Report saved to:\n" + dlg.FileName + "\n\n" +
+                    "To help add support for your laptop, open a GitHub issue and drag this .txt file into it.\n\n" +
+                    "Open the GitHub issue page now?",
+                    "M-Helper hardware report", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+                if (open == DialogResult.Yes)
+                {
+                    try { Process.Start(new ProcessStartInfo(IssueUrl) { UseShellExecute = true }); }
+                    catch { }
+                }
+            }
+        }
+
+        /// <summary>Writes the report straight to a path (CLI: --report &lt;file&gt;).</summary>
+        public static void SaveToPath(string path, MsiAcpi acpi, string acpiError, RyzenSmuController smu, KeyboardRgbController rgb)
+        {
+            File.WriteAllText(path, Build(acpi, acpiError, smu, rgb), new UTF8Encoding(false));
+        }
+
+        private static void Section(TextWriter w, Action body)
+        {
+            try { body(); }
+            catch (Exception ex) { w.WriteLine("  (error reading this section: {0})", ex.Message); }
+        }
+
+        private static void WmiLine(TextWriter w, string label, string wql, params string[] props)
+        {
+            try
+            {
+                using (var searcher = new ManagementObjectSearcher(wql))
+                using (ManagementObjectCollection col = searcher.Get())
+                {
+                    bool any = false;
+                    foreach (ManagementBaseObject mo in col)
+                    {
+                        using (mo)
+                        {
+                            var parts = new StringBuilder();
+                            foreach (string p in props)
+                            {
+                                object v = mo[p];
+                                string sv = v == null ? "" : Convert.ToString(v, CultureInfo.InvariantCulture).Trim();
+                                if (sv.Length == 0) continue;
+                                if (parts.Length > 0) parts.Append(" | ");
+                                parts.Append(sv);
+                            }
+                            w.WriteLine("  {0}: {1}", label, parts.Length > 0 ? parts.ToString() : "(empty)");
+                            any = true;
+                        }
+                    }
+                    if (!any) w.WriteLine("  {0}: (not reported)", label);
+                }
+            }
+            catch (Exception ex)
+            {
+                w.WriteLine("  {0}: (error: {1})", label, ex.Message);
+            }
+        }
+
+        private static string QueryFirst(string wql, string prop)
+        {
+            try
+            {
+                using (var searcher = new ManagementObjectSearcher(wql))
+                using (ManagementObjectCollection col = searcher.Get())
+                {
+                    foreach (ManagementBaseObject mo in col)
+                    {
+                        using (mo)
+                        {
+                            object v = mo[prop];
+                            if (v != null) return Convert.ToString(v, CultureInfo.InvariantCulture).Trim();
+                        }
+                    }
+                }
+            }
+            catch { }
+            return "";
+        }
+
+        private static string SafeFileToken(string s)
+        {
+            var sb = new StringBuilder();
+            foreach (char c in s ?? "")
+            {
+                if (char.IsLetterOrDigit(c) || c == '-' || c == '_') sb.Append(c);
+                else if (c == ' ' && sb.Length > 0 && sb[sb.Length - 1] != '-') sb.Append('-');
+                if (sb.Length >= 40) break;
+            }
+            return sb.ToString().Trim('-');
+        }
+
+        private static void WriteMsiDevices(TextWriter w)
+        {
+            // VID_1462 = MSI, VID_0DB0 = MSI (Mystic Light keyboards), VID_1038 = SteelSeries (older MSI keyboards).
+            const string wql = "SELECT Name, PNPDeviceID FROM Win32_PnPEntity WHERE " +
+                               "PNPDeviceID LIKE '%VID_1462%' OR PNPDeviceID LIKE '%VID_0DB0%' OR PNPDeviceID LIKE '%VID_1038%'";
+            int count = 0;
+            using (var searcher = new ManagementObjectSearcher(wql))
+            using (ManagementObjectCollection col = searcher.Get())
+            {
+                foreach (ManagementBaseObject mo in col)
+                {
+                    using (mo)
+                    {
+                        string id = Convert.ToString(mo["PNPDeviceID"], CultureInfo.InvariantCulture) ?? "";
+                        // Drop the per-machine instance suffix after the last backslash; keep the hardware ID.
+                        int cut = id.LastIndexOf('\\');
+                        if (cut > 0) id = id.Substring(0, cut);
+                        string name = Convert.ToString(mo["Name"], CultureInfo.InvariantCulture) ?? "";
+                        w.WriteLine("  {0}  ({1})", id, name);
+                        count++;
+                    }
+                }
+            }
+            if (count == 0) w.WriteLine("  None found.");
+        }
+
+        private static void WriteEcDump(TextWriter w, byte?[] ec)
+        {
+            w.WriteLine("        00 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F");
+            for (int row = 0; row < 16; row++)
+            {
+                var line = new StringBuilder();
+                line.AppendFormat(CultureInfo.InvariantCulture, "  0x{0:X2}:", row * 16);
+                for (int i = 0; i < 16; i++)
+                {
+                    byte? b = ec[row * 16 + i];
+                    line.Append(' ');
+                    line.Append(b.HasValue ? b.Value.ToString("X2", CultureInfo.InvariantCulture) : "--");
+                }
+                w.WriteLine(line.ToString());
+            }
+        }
+    }
+}

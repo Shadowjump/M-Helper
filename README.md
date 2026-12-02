@@ -72,7 +72,9 @@ Inspired by **[G-Helper](https://github.com/seerge/g-helper)** (for ASUS laptops
 > [!IMPORTANT]
 > **Tested on a single model only:** M-Helper has **only been tested on the MSI Vector A18 HX A9W (`A9WHG`)** (`MS-182L`, EC `182LIMS1.111`, MSI ACPI-WMI `v2.8`, `AMD Ryzen 9 9955HX` Fire Range, `NVIDIA GeForce RTX 5070 Ti Laptop GPU`, `USB\VID_0DB0&PID_1605`, Windows 11 x64 with HVCI enabled).
 >
-> Other MSI laptops have **not** been tested yet. Built-in safety gates automatically lock EC writes, Ryzen SMU writes, and USB HID RGB controls if your hardware signatures don't match, so feel free to test (`.\M-Helper.exe --status`), open an issue, or submit a Pull Request to expand support!
+> Other MSI laptops have **not** been tested yet. Built-in safety gates automatically lock EC writes, Ryzen SMU writes, and USB HID RGB controls if your hardware signatures don't match, so feel free to test it, open an issue, or submit a Pull Request to expand support!
+>
+> **Help add your laptop:** run `M-Helper.exe`, right-click the tray icon → **Save Hardware Report...**, then drag the saved `.txt` into a **[new Hardware Support issue](https://github.com/Shadowjump/M-Helper/issues/new?template=hardware_support.md)**. The report is read-only (it changes nothing) and contains no serial numbers, computer name or user name.
 
 - **Other MSI Models & CPUs (Expected / Unverified):**
   - **EC Controls:** Designed for modern MSI laptops exposing MSI ACPI-WMI `v2.x` (`{ABBC0F6E-8EA1-11d1-00A0-C90629100000}`) with standard Gen-2 EC layout (`msi-ec` `CONF_G2_*`). On unrecognized WMI versions or unexpected register values, M-Helper **automatically locks EC writes** (`Write Safety: LOCKED`) to protect hardware.
@@ -99,6 +101,7 @@ M-Helper also includes a scriptable command-line interface:
 
 ```powershell
 .\M-Helper.exe --status
+.\M-Helper.exe --report            # Save dialog; or: --report C:\path\report.txt
 .\M-Helper.exe --battery 60
 .\M-Helper.exe --mode balanced
 .\M-Helper.exe --coolerboost off
@@ -139,7 +142,7 @@ See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for full license attributio
 
 M-Helper is open source and contributions are very welcome:
 
-- **Report Bugs / Hardware Compatibility:** Run `.\M-Helper.exe --status` and open an **[Issue](https://github.com/Shadowjump/M-Helper/issues)** with your laptop model and output.
+- **Report Bugs / Hardware Compatibility:** Right-click the tray icon → **Save Hardware Report...** and drag the `.txt` into an **[Issue](https://github.com/Shadowjump/M-Helper/issues/new?template=hardware_support.md)** with your laptop model.
 - **Submit Pull Requests:** Feel free to fork the repository, add support for other MSI EC layouts, USB keyboard PIDs, or UI/feature improvements, and open a PR!
 - **Customize Freely:** Licensed under `GPL-3.0`, so anyone can adapt, share, and improve it.
 

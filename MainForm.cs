@@ -1737,6 +1737,20 @@ namespace MHelper
             }
         }
 
+        private void SaveHardwareReport()
+        {
+            if (_modalOpen) { FocusActiveModal(); return; }
+            _modalOpen = true;
+            try
+            {
+                HardwareReport.SaveWithDialog(Visible ? this : null, _acpi, _acpiError, _smu, _rgb);
+            }
+            finally
+            {
+                _modalOpen = false;
+            }
+        }
+
         private static ToolStripMenuItem CreateTrayItem(string text, EventHandler onClick, Font font = null, string tag = null)
         {
             var mi = new ToolStripMenuItem(text, null, onClick)
@@ -1784,6 +1798,7 @@ namespace MHelper
             menu.Items.Add(_miFansPower);
             menu.Items.Add(_miKeyboardRgb);
             menu.Items.Add(_miExtra);
+            menu.Items.Add(CreateTrayItem("Save Hardware Report...", delegate { SaveHardwareReport(); }));
 
             _miSepRgb = new ToolStripSeparator();
             _miRgbOff = CreateTrayItem("Keyboard RGB: Off", delegate { TurnOffKeyboardRgb(); });

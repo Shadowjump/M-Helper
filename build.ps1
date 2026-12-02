@@ -33,6 +33,7 @@ $outExe = Join-Path $dir "M-Helper.exe"
     "$(Join-Path $dir 'KeyboardRgbForm.cs')" `
     "$(Join-Path $dir 'FansPowerForm.cs')" `
     "$(Join-Path $dir 'ExtraForm.cs')" `
+    "$(Join-Path $dir 'HardwareReport.cs')" `
     "$(Join-Path $dir 'MainForm.cs')" `
     "$(Join-Path $dir 'Program.cs')"
 
