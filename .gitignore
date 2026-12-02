@@ -1,0 +1,24 @@
+# Compiled outputs & release archives (attach release zip to GitHub Releases instead)
+M-Helper.exe
+release/
+dist/
+bin/
+obj/
+*.pdb
+*.dll
+
+# Local runtime / staging / user config files
+m-helper.ini
+mhelper.ini
+*.tmp
+_task_*.xml
+_pawnio_stage_*/
+
+# IDE & OS metadata
+.vs/
+.vscode/
+*.user
+*.suo
+Thumbs.db
+Desktop.ini
+.DS_Store

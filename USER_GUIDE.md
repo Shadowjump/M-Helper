@@ -1,0 +1,157 @@
+# M-Helper User Manual
+
+Welcome to **M-Helper** — a tiny, fast tray app that lets you control your MSI laptop's performance, fans, battery limit, graphics mode, keyboard lighting, and Ryzen CPU tuning without keeping heavy MSI Center background services running.
+
+> [!NOTE]
+> **Tested hardware:** M-Helper has currently only been tested on the **MSI Vector A18 HX A9W (A9WHG)** on Windows 11. Other MSI laptops are welcome to test it — built-in safety checks automatically lock any setting that doesn't match your laptop cleanly, and bug reports or Pull Requests are always welcome!
+
+---
+
+## 1. Getting Started & Installing
+
+1. Download **`M-Helper-win-x64.zip`** from **[Releases](https://github.com/Shadowjump/M-Helper/releases/latest)** and extract the files into any folder (keep **`M-Helper.exe`** and **`RyzenSMU.bin`** together in the same folder).
+2. Double-click **`M-Helper.exe`** and click **Yes** on the Windows Administrator prompt.
+3. Look in the Windows taskbar corner (system tray, near the clock — click `^` if hidden):
+   - **Left-click** the M-Helper icon to open the main popup window.
+   - **Right-click** the M-Helper icon for a quick dark menu (open sub-windows, turn keyboard lights off, switch battery limits, or quit).
+
+### Optional: Start Automatically Without UAC Prompts
+1. Open the main M-Helper popup.
+2. Check **Run on Startup (no UAC)** at the bottom-left.
+3. M-Helper copies itself to a protected `C:\Program Files\M-Helper` folder and registers a Windows scheduled task so it launches silently in the background every time you sign in.
+
+### Optional: Replacing MSI Center
+If you want to stop or remove MSI Center completely:
+1. Click **Extra** at the bottom of the main popup.
+2. Click **Stop & Disable MSI** to shut down MSI Center's background services and processes (M-Helper remembers their original startup types so **Restore MSI** brings everything back if you ever change your mind).
+3. Once everything works the way you like, you can uninstall MSI Center normally in **Windows Settings → Apps**. M-Helper registers its own lightweight ACPI connection with Windows, so it keeps working even after MSI Center is removed.
+
+---
+
+## 2. The Main Tray Popup
+
+At the top of the popup you'll see:
+- **Live Temps & Fan Speeds:** CPU & GPU temperatures and real-time RPMs (reads directly from hardware sensors without waking the discrete NVIDIA GPU when idle).
+- **Battery Readout:** Current charge %, plugged-in (`AC`) or battery (`DC`) wattage, and battery health %.
+- **`aA` Button (100% / 150% Text Size):** Turns blue when active to switch the entire app between **100%** and **150%** text & window size (saved automatically).
+- **`⚙ Settings`:** Lets you hide any cards or buttons you don't care about.
+- **Circled `ⓘ` Icons:** Hover over (or click) any **`ⓘ`** badge in the top-right corner of a section to read a quick summary of what those buttons do.
+
+### Performance Mode
+- **Eco:** Low power limits and quietest fans to maximize battery life.
+- **Balanced:** Everyday mix of speed and acoustics. *(Note: MSI firmware may cap maximum manual fan speeds slightly in Balanced mode.)*
+- **Extreme:** Full power limits and highest fan headroom for gaming or heavy workloads.
+
+### Fans & Cooling
+- **Auto:** Laptop firmware manages fan speeds automatically based on temperature.
+- **Silent:** Quieter, lower-RPM automatic fan profile.
+- **Cooler Boost:** Instant full-blast max speed (**~5,400 RPM** on the Vector A18 HX). Also toggles directly with the **`Fn + ↑` (Up Arrow)** keyboard shortcut. Clicking **Auto** or **Silent**, or moving the manual slider, turns Cooler Boost off.
+
+### GPU Mode (MUX Switch)
+Changes how your display connects to graphics hardware:
+- **MSHybrid (Best for everyday use):** Uses efficient integrated graphics on the desktop and switches to the RTX GPU automatically for games.
+- **Discrete (Best for pure gaming FPS):** Routes the laptop screen directly through the RTX GPU, bypassing integrated graphics.
+- **Integrated (Longest battery life):** Powers down the discrete RTX GPU completely.
+
+> [!IMPORTANT]
+> Changing GPU mode updates your laptop's BIOS/UEFI setting and **requires a full Shut Down (`Start → Power → Shut down`), followed by pressing the power button** to take effect. Windows Restart is skipped by Windows Fast Startup if enabled — M-Helper warns you if Windows Fast Startup is turned on.
+
+### Battery Charge Limit
+- Caps maximum battery charging at **`60%`**, **`80%`**, **`100%`**, or anywhere from **`50%–100%`** with the slider.
+- Stored in the laptop's hardware controller so it keeps working even when M-Helper is closed or your PC is shut down.
+- **Rule of thumb:** Pick **`60%`** if plugged in at a desk most days, **`80%`** for mixed daily use, or **`100%`** before a long trip.
+
+---
+
+## 3. Fans + Power Window
+
+Click **Fans + Power** on the main popup to fine-tune fan behavior, Windows power modes, and AMD Ryzen CPU limits.
+
+### Fan Control (Manual Slider & Custom Curves)
+- **Manual Speed tab (`0% – 150%`):**
+  - Drag the slider and **release** — the speed applies automatically as soon as you let go (no separate Apply button needed).
+  - **Why does the slider go to `150%`?** MSI maps **`0–100%`** to the normal quiet-to-medium range (`~2,700 RPM` at `100%`) and **`101–150%`** to the boost range (`~4,000 RPM` at `150%`). For true **`~5,400 RPM`** max, use **Cooler Boost** (`Fn + ↑`).
+  - **Why is there one slider for both fans?** On shared-heatpipe MSI laptops like the Vector A18 HX, hardware firmware links the GPU fan to follow the CPU fan whenever it spins, so one manual slider controls both while showing both **CPU Fan RPM** and **GPU Fan RPM** live underneath.
+  - **Overheat protection stays active:** If you set a low manual speed (like `20%`) and launch a game, M-Helper keeps a safety floor (`40% / 50% / 60%`) on high temperature steps so the laptop still cools itself if temps rise.
+  - **Smooth ramp:** MSI's controller ramps fan speed smoothly over ~6–12 seconds after a change.
+- **Custom Curve tab:**
+  - Switch to **Custom Curve** to set individual fan speeds (`0–150%`) across each of the 7 CPU and GPU temperature steps, then click **Apply Custom Curves**.
+- **Switch Back to Auto:** Restores standard automatic fan control at any time.
+
+### Windows Power Mode & CPU Turbo Boost
+- Quickly switch **CPU Turbo Boost** (`Disabled` / `Efficient` / `Aggressive`) and Windows Power Mode (`Best Efficiency` / `Balanced` / `Best Performance`) without digging through Control Panel or Windows Settings.
+
+### Ryzen CPU Tuning (Optional — Supported AMD HX Processors)
+Uses the signed, HVCI-safe **PawnIO** driver (`RyzenSMU.bin`) — works safely with Windows 11 Memory Integrity enabled.
+
+1. Click **Install PawnIO** if prompted (one-time pinned download & signature check).
+2. Adjust any of the three sliders (or click a preset like **`Quiet 35W (-25)`** or **`Game 75C (-25)`**):
+   - **All-Core Undervolt (CO):** Negative values (`0` to `-30`, typically `-20` to `-25`) lower core voltage for cooler temps and better boost clocks.
+   - **TDP Watt Limit:** Caps sustained CPU package power (`15 W` to `115 W`). Great for silent browsing or cooler gaming.
+   - **CPU Temp Limit:** Caps maximum CPU temperature (`65 °C` to `95 °C`).
+3. Click **Apply Ryzen Tuning**.
+4. *(Optional)* Check **Auto-apply on startup / wake (60s guard)** to re-apply your Ryzen tuning automatically on boot/wake. If an aggressive undervolt ever causes a crash or reboot within **60 seconds**, M-Helper automatically disables startup auto-apply on next boot so you can't get stuck in a boot loop.
+5. **Resetting CPU tuning:** Rebooting the laptop always restores true BIOS factory CPU voltage & power defaults.
+
+---
+
+## 4. Keyboard RGB Window
+
+Click **Keyboard RGB** on the main popup to configure MSI Mystic Light USB keyboards on demand (uses zero background memory when closed):
+- **Modes:** `Off`, `Static`, `Breath`, `Cycle`, or `Wave`.
+- **Colors & Sliders:** Pick from 8 quick presets or open **Custom Color...**, adjust brightness (`0%–100%`), and pick animation speed (`Slow` / `Medium` / `Fast`).
+- **Quick Off:** Right-click the M-Helper tray icon and click **Keyboard RGB: Off** at any time.
+
+---
+
+## 5. Extra Window
+
+Click **Extra** on the main popup:
+- **Webcam Hardware Power:** Disconnects or reconnects the built-in webcam at the hardware level.
+- **Swap Fn ↔ Windows Key:** Swaps the left `Fn` and `Windows` keys to match desktop keyboards.
+- **Stop & Disable MSI / Restore MSI:** Safely pauses or restores MSI Center background services.
+
+---
+
+## 6. Customizing with `⚙ Settings`
+
+Click **`⚙ Settings`** (top-right of the main popup) to toggle any of the **11 categories** on or off:
+- Cards and buttons collapse cleanly with zero empty gaps.
+- Turning off sections you don't use also turns off their background polling.
+- Click **Enable All** or **Disable All** anytime, then **Save & Apply**.
+
+---
+
+## 7. Frequently Asked Questions
+
+**Q: Why didn't GPU Mode change after clicking Restart?**  
+Windows Fast Startup turns normal restarts/shutdowns in some configurations into a partial hibernation. Click **Start → Power → Shut down** completely, wait a few seconds, and press the power button.
+
+**Q: Why does 100% on the fan slider only reach ~2,700 RPM instead of ~5,400 RPM?**  
+MSI's fan controller uses **`0–100%`** as the normal operating curve (~2,700 RPM max), **`101–150%`** as the high-speed boost range (~4,000 RPM), and **Cooler Boost** (`Fn + ↑`) as the full **`~5,400 RPM`** maximum. Also switch **Performance Mode** from **Balanced** to **Extreme** if Balanced limits peak fan RPM.
+
+**Q: Why do CPU Fan and GPU Fan change together when I move the slider?**  
+Shared-heatpipe MSI gaming laptops automatically link Fan 2 (GPU) to Fan 1 (CPU) in hardware firmware whenever Fan 1 is running. M-Helper shows both live RPM sensors so you can still verify both fans are spinning properly.
+
+**Q: Why are controls greyed out / read-only on my non-Vector MSI laptop?**  
+M-Helper runs hardware signature checks at startup and automatically locks writes if your WMI version or EC registers differ from verified `v2.x` layouts. Run `.\M-Helper.exe --status` and paste the output in a **[GitHub Issue](https://github.com/Shadowjump/M-Helper/issues)** so we can check compatibility!
+
+**Q: How do I completely uninstall M-Helper?**  
+1. Uncheck **Run on Startup (no UAC)** on the main popup (if enabled).
+2. Open **Extra** → click **Restore MSI** if you previously disabled MSI services and want them back.
+3. Click **Quit**, then delete your M-Helper folder (and `C:\Program Files\M-Helper` / `%ProgramData%\M-Helper` if present).
+
+---
+
+## 8. Command-Line Shortcuts (Optional)
+
+You can also automate M-Helper from scripts, shortcuts, or PowerShell:
+
+```powershell
+.\M-Helper.exe --status
+.\M-Helper.exe --battery 80
+.\M-Helper.exe --mode extreme
+.\M-Helper.exe --coolerboost on
+.\M-Helper.exe --rgb static --color=#3B82F6 --brightness=80
+.\M-Helper.exe --ryzen --co=-25 --tdp=45 --temp=80
+```

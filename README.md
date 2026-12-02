@@ -1,0 +1,154 @@
+# M-Helper
+
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+[![Release](https://img.shields.io/badge/Release-v1.0.0-E11D48)](https://github.com/Shadowjump/M-Helper/releases/latest)
+[![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D4)](https://github.com/Shadowjump/M-Helper)
+[![HVCI Compatible](https://img.shields.io/badge/HVCI%20%2F%20Core%20Isolation-Compatible-10B981)](SECURITY.md)
+
+**M-Helper** is a tiny (**~176 KB** EXE), zero-bloat system tray replacement for **MSI Center** and **Universal x86 Tuning Utility (UXTU)** on MSI WMI v2 AMD Ryzen laptops.
+
+Inspired by **[G-Helper](https://github.com/seerge/g-helper)** (for ASUS laptops), M-Helper puts performance modes, fan control & custom EC fan curves, GPU MUX switching, battery charge limits, native USB HID keyboard RGB lighting, Ryzen Curve Optimizer / TDP tuning, and an MSI Center service killer into one fast, native dark popup — **without ever waking your discrete NVIDIA GPU in the background**.
+
+---
+
+## Why M-Helper? (Measured on MSI Vector A18 HX A9WHG)
+
+| Metric | MSI Center (+ UXTU) | M-Helper (`--tray` Idle) |
+| :--- | :--- | :--- |
+| **Disk Footprint** | ~1.5 GB+ | **~227 KB total** (`M-Helper.exe` + `RyzenSMU.bin`) |
+| **Background Processes** | **9 processes** (`DCv2`, `NVChecker`, `MSI.CentralServer`, 4 services…) | **1 process** (0 extra background services) |
+| **Private RAM** | **~500 MB** | **~27 MB** (~18× lighter) |
+| **Idle CPU Usage** | Continuous polling | **0.0% CPU** (telemetry timer stops completely when tray popup closes) |
+| **Discrete NVIDIA GPU Wakeups** | Spawns `NVChecker.exe` in background | **Zero** (pure GDI+ UI + EC register reads; zero DirectX/WPF/NVAPI) |
+| **Windows 11 HVCI / Memory Integrity** | Mixed | **100% Compatible** (WHQL-signed PawnIO — zero WinRing0) |
+
+---
+
+## Screenshots
+
+| Main Tray Popup | Minimal Custom View | Per-Category `⚙ Settings` |
+| :---: | :---: | :---: |
+| ![Main Popup](screenshots/mhelper_main.png) | ![Minimal View](screenshots/mhelper_main_minimal.png) | ![Settings](screenshots/mhelper_settings.png) |
+
+| Fans + Power (Ryzen SMU + Manual Fans & Curves) | Keyboard RGB (USB Mystic Light) | Extra Settings (EC Switches + MSI Services) |
+| :---: | :---: | :---: |
+| ![Fans + Power](screenshots/mhelper_fanspower.png) | ![Keyboard RGB](screenshots/mhelper_rgb.png) | ![Extra Settings](screenshots/mhelper_extra.png) |
+
+---
+
+## Features
+
+- **`⚙ Settings` — Modular Per-Category UI**
+  - Toggle any of the **11 categories** on or off (`Enable All` / `Disable All` / `Save & Apply`).
+  - Disabled categories collapse with **zero empty gaps** and disable their corresponding EC / WMI / UEFI reads.
+  - Unchecking *Ryzen CPU Tuning* automatically turns off background startup/wake SMU auto-apply.
+- **Main Tray Popup & Modern Dark Tray Menu**
+  - **Live Header Telemetry:** CPU & GPU temperatures, Fan 1 / Fan 2 RPMs, Battery %, AC/DC status, live charge/discharge Wattage, and Battery Health %.
+  - **Performance Modes (`EC 0xD2`):** `Eco` / `Balanced` / `Extreme`.
+  - **Fans & Cooling (`EC 0xD4` + `0x98`):** `Auto` / `Silent` / `Cooler Boost`.
+  - **GPU Mode — MUX Switch:** `MSHybrid` / `Discrete` / `Integrated` via UEFI `MsiDCVarData` + verified EC `0xD1`/`0xBE` handshake with automatic timeout/mismatch rollback and Windows Fast Startup detection.
+  - **Battery Charge Limit (`EC 0xD7`):** `60%` / `80%` / `100%` presets + `50%–100%` slider (stored in EC across reboots).
+  - **Keyboard RGB Sub-Window (`USB HID 0DB0:1605`):** Opens on demand via the **Keyboard RGB** button — driver-free Mystic Light control (`Off` / `Static` / `Breath` / `Cycle` / `Wave`), 8 color swatches + custom RGB picker, brightness slider, and `Slow / Medium / Fast` speed toggle.
+  - **`aA` Text Size Toggle (`100%` / `150%`):** Instant header toggle enlarges all fonts and UI cards to `150%` readability mode (persisted in settings) alongside a centered dark Windows 11 tray menu.
+  - **Run on Startup (No UAC):** Copies a protected build to `C:\Program Files\M-Helper` (Admin-only write ACLs) and registers a logon Scheduled Task.
+- **Fans + Power Sub-Window**
+  - **AMD Ryzen SMU Tuning** via WHQL-signed **[PawnIO](https://pawnio.eu/)** + signed `RyzenSMU.bin`:
+    - **All-Core Curve Optimizer (Undervolt):** `0` to `-30`
+    - **TDP Watt Limiter (`STAPM` / `Fast` / `Slow` / `PPT`):** `15 W` to `115 W`
+    - **CPU Temperature Limit (`Tctl` / `cHTC`):** `65 °C` to `95 °C`
+    - **1-Click PawnIO Auto-Installer** (pinned `v2.2.0` SHA-256 + `WinVerifyTrust` + signer certificate pinning)
+    - **60-Second Boot Crash-Loop Guard** on startup/wake auto-apply
+  - **Windows Power Mode & CPU Turbo Boost:** `Disabled` / `Efficient` / `Aggressive`.
+  - **Manual Fan Slider (0%–150%) & Custom 7-Point EC Fan Curves:** Uses MSI's full `0–150%` EC scale (`0–100%` normal range, `101–150%` boost), displays live CPU & GPU RPMs, applies instantly on release, and includes 7-step per-fan curve tuning with atomic write, verification, rollback, and overheat protection (`[0, 0, 20, 30, 40, 50, 60]%`).
+- **Extra Settings Sub-Window**
+  - **Hardware Switches:** Webcam Hardware Power (`EC 0x2E` bit 1) & Swap `Fn` ↔ `Windows` Key (`EC 0xE8` bit 4).
+  - **1-Click MSI Center Stopper:** Stops & disables MSI Center's 4 services (saving original `Start` types for clean restoration) and terminates companion background processes (`DCv2`, `NVChecker`, `OmApSvcBroker`, `MSI.CentralServer`, `MSI.TerminalServer`).
+  - **Works Even After Uninstalling MSI Center:** Self-registers its own `MHelper_MsiAcpi` WMI MOF schema directly against Windows' built-in `wmiacpi.sys`.
+
+---
+
+## Tested Hardware & Compatibility
+
+> [!IMPORTANT]
+> **Tested on a single model only:** M-Helper has **only been tested on the MSI Vector A18 HX A9W (`A9WHG`)** (`MS-182L`, EC `182LIMS1.111`, MSI ACPI-WMI `v2.8`, `AMD Ryzen 9 9955HX` Fire Range, `NVIDIA GeForce RTX 5070 Ti Laptop GPU`, `USB\VID_0DB0&PID_1605`, Windows 11 x64 with HVCI enabled).
+>
+> Other MSI laptops have **not** been tested yet. Built-in safety gates automatically lock EC writes, Ryzen SMU writes, and USB HID RGB controls if your hardware signatures don't match, so feel free to test (`.\M-Helper.exe --status`), open an issue, or submit a Pull Request to expand support!
+
+- **Other MSI Models & CPUs (Expected / Unverified):**
+  - **EC Controls:** Designed for modern MSI laptops exposing MSI ACPI-WMI `v2.x` (`{ABBC0F6E-8EA1-11d1-00A0-C90629100000}`) with standard Gen-2 EC layout (`msi-ec` `CONF_G2_*`). On unrecognized WMI versions or unexpected register values, M-Helper **automatically locks EC writes** (`Write Safety: LOCKED`) to protect hardware.
+  - **Keyboard RGB (`KeyboardRgb.cs`):** Built against the MSI Mystic Light 64-byte USB HID protocol (`0DB0:1605`, `MS-1565`, `MS-1603`, `MS-1801`). Desktop board PIDs (`0x7B00–0x7FFF`) are explicitly excluded.
+  - **Ryzen SMU Tuning:** Supports **AMD Socket AM5** mobile HX & desktop processors (`Family 26 Model 64–79` Fire Range / Granite Ridge such as `Ryzen 9 9955HX`, and `Family 25 Model 96–111` Dragon Range / Raphael such as `Ryzen 9 7945HX`). On Intel or other CPU families, SMU controls lock automatically while all MSI EC features continue to work normally.
+
+---
+
+## Quick Start
+
+> 📖 **New to M-Helper?** Read the plain-English **[User Manual (USER_GUIDE.md)](USER_GUIDE.md)** for clear explanations of every toggle, fan mode (`0–150%` vs Cooler Boost), GPU MUX switching, Ryzen tuning, and FAQ.
+
+1. Download the latest `M-Helper-win-x64.zip` from **[Releases](https://github.com/Shadowjump/M-Helper/releases/latest)** (or build from source below) and extract `M-Helper.exe` + `RyzenSMU.bin` into the same folder.
+2. Run **`M-Helper.exe`** (accept the Administrator prompt).
+3. *(Optional)* Open **Extra (Switches / MSI)** → click **Stop & Disable MSI** to stop MSI Center's background services and `NVChecker.exe` (you can uninstall MSI Center completely once happy).
+4. *(Optional)* Open **Fans + Power** → click **Install PawnIO** if you want Ryzen Curve Optimizer undervolting and TDP watt limiting.
+5. *(Optional)* Click **`⚙ Settings`** to hide any categories you don't use, or check **Run on Startup (no UAC)** to install to `C:\Program Files\M-Helper` and launch automatically in the tray at login.
+
+---
+
+## CLI Usage
+
+M-Helper also includes a scriptable command-line interface:
+
+```powershell
+.\M-Helper.exe --status
+.\M-Helper.exe --battery 60
+.\M-Helper.exe --mode balanced
+.\M-Helper.exe --coolerboost off
+.\M-Helper.exe --rgb static --color=#E11D48 --brightness=80
+.\M-Helper.exe --ryzen --co=-25 --tdp=35 --temp=75
+```
+
+---
+
+## Build from Source
+
+Zero external NuGet packages, SDK downloads, or Visual Studio installations required. Compiles directly using the `.NET Framework 4.8` x64 C# compiler (`csc.exe`) built into every copy of Windows 10/11:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
+```
+
+For a plain-English walkthrough of every feature see [USER_GUIDE.md](USER_GUIDE.md). For full EC/UEFI/SMU/HID register tables and the 10-pass security audit log, see [AUDIT_AND_HARDWARE_REFERENCE.md](AUDIT_AND_HARDWARE_REFERENCE.md) and [SECURITY.md](SECURITY.md).
+
+---
+
+## Credits & Acknowledgments
+
+M-Helper stands on the shoulders of awesome open-source projects and hardware researchers:
+
+- **[Sergei (`seerge`) — G-Helper](https://github.com/seerge/g-helper)**: Inspiration for the clean, lightweight, single-popup tray UX philosophy.
+- **[namazso — PawnIO](https://pawnio.eu/) ([PawnIO.Setup](https://github.com/namazso/PawnIO.Setup) & [PawnIO.Modules](https://github.com/namazso/PawnIO.Modules))**: Author of the WHQL-signed, HVCI-safe PawnIO driver and the bundled `RyzenSMU.bin` (`LGPL-2.1-or-later`) module.
+- **[BeardOverflow, ParkerReed & MControlSuite — msi-ec](https://github.com/BeardOverflow/msi-ec) ([MControlSuite/msi-ec](https://github.com/MControlSuite/msi-ec))**: Linux kernel MSI Embedded Controller register documentation (`CONF_G2_10` / `182LIMS1.1`).
+- **[JamesCJ60 — Universal x86 Tuning Utility (UXTU)](https://github.com/JamesCJ60/Universal-x86-Tuning-Utility)** & **[irusanov — SMUDebugTool](https://github.com/irusanov/SMUDebugTool)**: Reference documentation for AMD Socket AM5 / Fire Range SMU mailbox addresses and command opcodes.
+- **[LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor)**: Reference for user-mode PawnIO `DeviceIoControl` and `Global\Access_PCI` synchronization conventions.
+- **[OpenRGB](https://gitlab.com/CalcProgrammer1/OpenRGB)** (`MSIKeyboard1565Controller`), **[LightShow](https://github.com/nixfred/lightshow)** (`nixfred`), & **[mystickeys](https://github.com/blue0x1/mystickeys)** (`blue0x1`): Documentation of MSI's 64-byte USB HID Mystic Light keyboard protocol (`0DB0:1605` / `MS-1565` / `MS-1603` / `MS-1801`).
+
+See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for full license attributions and checksums.
+
+---
+
+## Contributing & Community
+
+M-Helper is open source and contributions are very welcome:
+
+- **Report Bugs / Hardware Compatibility:** Run `.\M-Helper.exe --status` and open an **[Issue](https://github.com/Shadowjump/M-Helper/issues)** with your laptop model and output.
+- **Submit Pull Requests:** Feel free to fork the repository, add support for other MSI EC layouts, USB keyboard PIDs, or UI/feature improvements, and open a PR!
+- **Customize Freely:** Licensed under `GPL-3.0`, so anyone can adapt, share, and improve it.
+
+---
+
+## Disclaimer & License
+
+> **Disclaimer:** M-Helper is an independent, unofficial open-source project and is **not** affiliated with or endorsed by MSI (Micro-Star International) or AMD. Modifying Embedded Controller registers, UEFI MUX variables, fan curves, or CPU Curve Optimizer / power limits carries inherent hardware stability risks. Use at your own risk.
+>
+> This is a personal hobby project that I'm sharing in case it helps others. It is provided **"as is", without warranty of any kind**, and has only been tested on the MSI Vector A18 HX A9W. **I am not responsible or liable for any damage, data loss, instability, crashes, bricked firmware, hardware failure, or voided warranty** that results from using, installing, or modifying this software. By using it, you accept full responsibility for your own device.
+
+Licensed under the **[GNU General Public License v3.0 (GPL-3.0)](LICENSE)**.

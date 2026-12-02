@@ -1,0 +1,1140 @@
+using System;
+using System.Management;
+using System.Runtime.InteropServices;
+using System.Security.AccessControl;
+using System.Security.Principal;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+
+namespace MHelper.Hardware
+{
+    /// <summary>
+    /// Registers M-Helper's own ACPI-WMI MOF classes for MSI's BIOS-provided GUID
+    /// {ABBC0F6E-8EA1-11d1-00A0-C90629100000} (served by Windows' built-in wmiacpi.sys),
+    /// so M-Helper works cleanly even after MSI Center is completely uninstalled.
+    /// </summary>
+    public static class WmiSchema
+    {
+        public const string AcpiClass = "MHelper_MsiAcpi";
+        public const string PackageClass = "MHelper_MsiPackage32";
+        private const string Version = "MHelper MSI ACPI v2";
+
+        private static readonly string Mof =
+            "#pragma namespace(\"\\\\\\\\.\\\\root\\\\WMI\")\r\n" +
+            "\r\n" +
+            "[WMI, Locale(\"MS\\\\0x409\"), Description(\"" + Version + ": 32-byte package\"), guid(\"{ABBC0F63-8EA1-11d1-00A0-C90629100000}\")]\r\n" +
+            "class " + PackageClass + "\r\n" +
+            "{\r\n" +
+            "    [WmiDataId(1), read, write, MAX(32)] uint8 Bytes[];\r\n" +
+            "};\r\n" +
+            "\r\n" +
+            "[WMI, dynamic: ToInstance, provider(\"WmiProv\"), Locale(\"MS\\\\0x409\"), Description(\"" + Version + "\"), guid(\"{ABBC0F6E-8EA1-11d1-00A0-C90629100000}\")]\r\n" +
+            "class " + AcpiClass + "\r\n" +
+            "{\r\n" +
+            "    [key, read] string InstanceName;\r\n" +
+            "    [read] boolean Active;\r\n" +
+            "    [WmiMethodId(3), Implemented, read, write] void Get_EC([out] " + PackageClass + " Data);\r\n" +
+            "    [WmiMethodId(9), Implemented, read, write] void Get_MasterBattery([in, out] " + PackageClass + " Data);\r\n" +
+            "    [WmiMethodId(13), Implemented, read, write] void Get_Temperature([in, out] " + PackageClass + " Data);\r\n" +
+            "    [WmiMethodId(17), Implemented, read, write] void Get_Fan([in, out] " + PackageClass + " Data);\r\n" +
+            "    [WmiMethodId(19), Implemented, read, write] void Get_Device([in, out] " + PackageClass + " Data);\r\n" +
+            "    [WmiMethodId(25), Implemented, read, write] void Get_AP([in, out] " + PackageClass + " Data);\r\n" +
+            "    [WmiMethodId(27), Implemented, read, write] void Get_Data([in, out] " + PackageClass + " Data);\r\n" +
+            "    [WmiMethodId(28), Implemented, read, write] void Set_Data([in, out] " + PackageClass + " Data);\r\n" +
+            "    [WmiMethodId(29), Implemented, read, write] void Get_WMI([out] " + PackageClass + " Data);\r\n" +
+            "};\r\n";
+
+        public static bool IsRegistered()
+        {
+            try
+            {
+                using (var cls = new ManagementClass(@"root\WMI", AcpiClass, null))
+                {
+                    cls.Get();
+                    return string.Equals(cls.Qualifiers["Description"].Value as string, Version, StringComparison.Ordinal);
+                }
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public static string EnsureRegistered()
+        {
+            using (Mutex gate = MsiAcpi.OpenGlobalEcMutex())
+            {
+                bool held = false;
+                try
+                {
+                    try { held = gate.WaitOne(2000); }
+                    catch (AbandonedMutexException) { held = true; }
+
+                    return EnsureRegisteredUnlocked();
+                }
+                finally
+                {
+                    if (held)
+                    {
+                        try { gate.ReleaseMutex(); } catch { }
+                    }
+                }
+            }
+        }
+
+        internal static string EnsureRegisteredUnlocked()
+        {
+            if (IsRegistered()) return null;
+
+            string err = Compile(Mof);
+            if (err != null)
+            {
+                Remove();
+                err = Compile(Mof);
+            }
+            return err;
+        }
+
+        public static void Remove()
+        {
+            foreach (var name in new[] { AcpiClass, PackageClass })
+            {
+                try
+                {
+                    using (var cls = new ManagementClass(@"root\WMI", name, null))
+                        cls.Delete();
+                }
+                catch { }
+            }
+        }
+
+        private static readonly Guid MofCompilerClsid = new Guid("6daf9757-2e37-11d2-aec9-00c04fb68820");
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct CompileStatus
+        {
+            public int PhaseError;
+            public int HResult;
+            public int ObjectNumber;
+            public int FirstLine;
+            public int LastLine;
+            public uint OutFlags;
+        }
+
+        [ComImport, Guid("6daf974e-2e37-11d2-aec9-00c04fb68820"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IMofCompiler
+        {
+            [PreserveSig]
+            int CompileFile(
+                [MarshalAs(UnmanagedType.LPWStr)] string fileName,
+                [MarshalAs(UnmanagedType.LPWStr)] string serverAndNamespace,
+                [MarshalAs(UnmanagedType.LPWStr)] string user,
+                [MarshalAs(UnmanagedType.LPWStr)] string authority,
+                [MarshalAs(UnmanagedType.LPWStr)] string password,
+                int optionFlags, int classFlags, int instanceFlags, ref CompileStatus info);
+
+            [PreserveSig]
+            int CompileBuffer(
+                int bufferSize,
+                [MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 0)] byte[] buffer,
+                [MarshalAs(UnmanagedType.LPWStr)] string serverAndNamespace,
+                [MarshalAs(UnmanagedType.LPWStr)] string user,
+                [MarshalAs(UnmanagedType.LPWStr)] string authority,
+                [MarshalAs(UnmanagedType.LPWStr)] string password,
+                int optionFlags, int classFlags, int instanceFlags, ref CompileStatus info);
+        }
+
+        private static string Compile(string mof)
+        {
+            object instance = null;
+            try
+            {
+                instance = Activator.CreateInstance(Type.GetTypeFromCLSID(MofCompilerClsid, true));
+                var compiler = instance as IMofCompiler;
+                if (compiler == null) return "WMI MOF compiler unavailable.";
+
+                byte[] bytes = Encoding.ASCII.GetBytes(mof);
+                CompileStatus status = new CompileStatus();
+                int hr = compiler.CompileBuffer(bytes.Length, bytes, null, null, null, null, 0, 0, 0, ref status);
+                return hr == 0 ? null : string.Format("MOF compile failed: 0x{0:X8} (phase {1}, lines {2}-{3})", hr, status.PhaseError, status.FirstLine, status.LastLine);
+            }
+            catch (Exception ex)
+            {
+                return ex.Message;
+            }
+            finally
+            {
+                if (instance != null && Marshal.IsComObject(instance))
+                    Marshal.ReleaseComObject(instance);
+            }
+        }
+    }
+
+    public enum ShiftMode
+    {
+        Unknown = -1,
+        Eco = 0xC2,
+        Balanced = 0xC1,
+        Sport = 0xC0,
+        Extreme = 0xC4
+    }
+
+    public enum FanMode
+    {
+        Unknown = -1,
+        Auto = 0x0D,
+        Silent = 0x1D,
+        Advanced = 0x8D
+    }
+
+    public sealed class FanTables
+    {
+        public int[] CpuTemps = new int[6];   // 0x6A - 0x6F
+        public int[] CpuSpeeds = new int[7];  // 0x72 - 0x78 (slot 0 = below T0, slots 1..6 = at T0..T5)
+        public int[] GpuTemps = new int[6];   // 0x82 - 0x87
+        public int[] GpuSpeeds = new int[7];  // 0x8A - 0x90
+    }
+
+    public sealed class FanApplyResult
+    {
+        public bool Ok;
+        public string Message;
+        public int[] AppliedCpuSpeeds;
+        public int[] AppliedGpuSpeeds;
+    }
+
+    public sealed class ExtraSwitchState
+    {
+        public bool Ok;
+        public bool WebcamEnabled;
+        public bool FnWinSwapped;
+    }
+
+    public sealed class EcSnapshot
+    {
+        public int CpuTempC;
+        public int GpuTempC;
+        public int CpuFanRpm;
+        public int GpuFanRpm;
+        public int ChargeLimitPct;
+        public ShiftMode ShiftMode;
+        public FanMode FanMode;
+        public bool CoolerBoost;
+        public bool GpuSwitchSupportedByEc;
+        public bool WebcamEnabled;
+        public bool FnWinSwapped;
+        public int BatteryPercent;
+        public bool AcOnline;
+        public double BatteryWatts;       // +charging, -discharging, 0 idle
+        public double BatteryHealthPct;   // 0 if unknown
+    }
+
+    /// <summary>
+    /// Serialized, driver-free access to MSI's WMI v2 Embedded Controller interface.
+    /// Self-heals if the Windows WMI service restarts, disposes all COM enumerators/objects cleanly,
+    /// and reads CPU/GPU temps & fan RPMs directly from EC registers so the discrete GPU is never woken.
+    /// </summary>
+    public sealed class MsiAcpi : IDisposable
+    {
+        public const int PackageSize = 32;
+
+        // Verified MSI EC registers (corroborated against upstream MControlSuite/msi-ec CONF_G2_10 for 182LIMS1.1)
+        public const byte RegWebcam = 0x2E;           // bit 1 (0x02) = Webcam enable
+        public const byte RegCapabilities = 0x2F;     // bit 6 (0x40) = GpuSwitch
+        public const byte RegCpuTemp = 0x68;
+        public const byte RegCpuFanTempsBase = 0x6A;  // 6 bytes (0x6A..0x6F)
+        public const byte RegCpuFanLiveDuty = 0x71;
+        public const byte RegCpuFanSpeedsBase = 0x72; // 7 bytes (0x72..0x78)
+        public const byte RegGpuTemp = 0x80;
+        public const byte RegGpuFanTempsBase = 0x82;  // 6 bytes (0x82..0x87)
+        public const byte RegGpuFanSpeedsBase = 0x8A; // 7 bytes (0x8A..0x90)
+        public const byte RegCoolerBoost = 0x98;      // bit 7 (0x80)
+        public const byte RegBiosStatus = 0xBE;
+        public const byte RegFan1RpmHi = 0xC8;
+        public const byte RegFan1RpmLo = 0xC9;
+        public const byte RegFan2RpmHi = 0xCA;
+        public const byte RegFan2RpmLo = 0xCB;
+        public const byte RegGpuSwitchRequest = 0xD1;
+        public const byte RegShiftMode = 0xD2;
+        public const byte RegFanMode = 0xD4;
+        public const byte RegChargeLimit = 0xD7;      // 0x80 + percentage
+        public const byte RegFnWinSwap = 0xE8;        // bit 4 (0x10) = Swap Fn <-> Windows key
+
+        // Per-slot minimum safe fan floor (%) — allows silent 0% at low idle (slots 0..1),
+        // enforces active cooling from step 2 upward so [0,0,0,0,0,0,45] is impossible.
+        public const int MaxFanSpeedPct = 150;
+        public static readonly int[] MinSafeFanFloor = { 0, 0, 20, 30, 40, 50, 60 };
+        public static readonly int[] DefaultAutoCpuSpeeds = { 20, 25, 30, 35, 45, 55, 65 };
+        public static readonly int[] DefaultAutoGpuSpeeds = { 0, 20, 25, 35, 45, 55, 65 };
+
+        private static readonly Regex EcFirmwarePattern = new Regex(@"^[0-9A-Z]{4}[A-Z0-9]{4}\.[0-9A-Z]{3}", RegexOptions.CultureInvariant);
+        private static readonly object ProcessGate = new object();
+        private static readonly TimeSpan ReconnectBackoff = TimeSpan.FromSeconds(5);
+
+        private readonly Mutex _machineGate = OpenGlobalEcMutex();
+
+        private static MutexSecurity BuildAdminMutexSecurity()
+        {
+            var sec = new MutexSecurity();
+            sec.SetAccessRuleProtection(true, false);
+            sec.AddAccessRule(new MutexAccessRule(
+                new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null),
+                MutexRights.FullControl,
+                AccessControlType.Allow));
+            sec.AddAccessRule(new MutexAccessRule(
+                new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null),
+                MutexRights.FullControl,
+                AccessControlType.Allow));
+            return sec;
+        }
+
+        internal static Mutex OpenGlobalEcMutex()
+        {
+            const string globalName = @"Global\M-Helper.EcCall";
+            MutexSecurity sec = BuildAdminMutexSecurity();
+            try
+            {
+                bool created;
+                return new Mutex(false, globalName, out created, sec);
+            }
+            catch
+            {
+                try { return Mutex.OpenExisting(globalName); }
+                catch
+                {
+                    bool localCreated;
+                    return new Mutex(false, @"Local\M-Helper.EcCall", out localCreated, sec);
+                }
+            }
+        }
+
+        private ManagementScope _scope;
+        private ManagementClass _packageClass;
+        private ManagementObject _instance;
+        private string _acpiClassName;
+        private string _pkgClassName;
+        private DateTime _nextReconnectUtc = DateTime.MinValue;
+        private bool _broken;
+        private double _cachedBatteryHealthPct;
+        private byte[] _stockAutoCpu;
+        private byte[] _stockAutoGpu;
+        private bool _disposed;
+
+        public int WmiMajor { get; private set; }
+        public int WmiMinor { get; private set; }
+        public string EcFirmware { get; private set; }
+        public string EcVersion
+        {
+            get { return EcFirmware != null && EcFirmware.Length >= 12 ? EcFirmware.Substring(0, 12) : (EcFirmware ?? ""); }
+        }
+        public bool CanWrite { get; private set; }
+        public string WriteDisabledReason { get; private set; }
+
+        private MsiAcpi(ManagementScope scope, ManagementObject instance, ManagementClass packageClass, string acpiClassName, string pkgClassName)
+        {
+            _scope = scope;
+            _instance = instance;
+            _packageClass = packageClass;
+            _acpiClassName = acpiClassName;
+            _pkgClassName = pkgClassName;
+            EcFirmware = "";
+        }
+
+        public static MsiAcpi TryOpen(out string error)
+        {
+            string regErr = WmiSchema.EnsureRegistered();
+            string acpiClassName = regErr == null ? WmiSchema.AcpiClass : "MSI_ACPI";
+            string pkgClassName = regErr == null ? WmiSchema.PackageClass : "Package_32";
+
+            ManagementScope scope;
+            ManagementObject inst;
+            ManagementClass pkgClass;
+            if (!TryBind(acpiClassName, pkgClassName, out scope, out inst, out pkgClass, out error))
+            {
+                return null;
+            }
+
+            var acpi = new MsiAcpi(scope, inst, pkgClass, acpiClassName, pkgClassName);
+
+            byte[] wmi = acpi.Call("Get_WMI", null);
+            if (wmi == null || wmi.Length < 3 || wmi[0] != 1)
+            {
+                acpi.Dispose();
+                error = "MSI ACPI-WMI interface did not respond.";
+                return null;
+            }
+
+            acpi.WmiMajor = wmi[1];
+            acpi.WmiMinor = wmi[2];
+
+            byte[] ec = acpi.Call("Get_EC", null);
+            if (ec != null && ec.Length >= 30 && ec[0] == 1)
+            {
+                acpi.EcFirmware = Encoding.ASCII.GetString(ec, 2, 28).TrimEnd('\0', ' ');
+            }
+
+            acpi.ValidateWriteSafety();
+            if (acpi.CanWrite)
+                acpi.RunBatchLocked(delegate { acpi.CaptureStockAutoCurvesIfValidLocked(); return true; }, false);
+            acpi._cachedBatteryHealthPct = acpi.QueryBatteryHealthPct();
+            error = null;
+            return acpi;
+        }
+
+        private void CaptureStockAutoCurvesIfValidLocked()
+        {
+            if (_stockAutoCpu != null && _stockAutoGpu != null) return;
+            byte? fm = ReadEcLocked(RegFanMode);
+            if (!fm.HasValue || fm.Value != (byte)FanMode.Auto) return;
+
+            var c = new byte[7];
+            var g = new byte[7];
+            for (int i = 0; i < 7; i++)
+            {
+                byte? cv = ReadEcLocked((byte)(RegCpuFanSpeedsBase + i));
+                byte? gv = ReadEcLocked((byte)(RegGpuFanSpeedsBase + i));
+                if (!cv.HasValue || !gv.HasValue) return;
+                c[i] = cv.Value;
+                g[i] = gv.Value;
+            }
+
+            if (c[0] == c[1] && c[1] == c[2] && c[2] == c[3]) return;
+            _stockAutoCpu = c;
+            _stockAutoGpu = g;
+        }
+
+        private static bool TryBind(string acpiClassName, string pkgClassName, out ManagementScope scope, out ManagementObject inst, out ManagementClass pkgClass, out string error)
+        {
+            scope = null;
+            inst = null;
+            pkgClass = null;
+            try
+            {
+                scope = new ManagementScope(@"\\.\root\WMI");
+                scope.Connect();
+
+                using (var searcher = new ManagementObjectSearcher(scope, new ObjectQuery("SELECT * FROM " + acpiClassName)))
+                using (ManagementObjectCollection col = searcher.Get())
+                {
+                    foreach (ManagementBaseObject baseObj in col)
+                    {
+                        var mo = baseObj as ManagementObject;
+                        if (mo != null && inst == null)
+                        {
+                            inst = mo;
+                        }
+                        else
+                        {
+                            baseObj.Dispose();
+                        }
+                    }
+                }
+
+                if (inst == null)
+                {
+                    error = "MSI ACPI-WMI interface not found on this machine.";
+                    return false;
+                }
+
+                pkgClass = new ManagementClass(scope, new ManagementPath(pkgClassName), null);
+                error = null;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                if (inst != null) { inst.Dispose(); inst = null; }
+                if (pkgClass != null) { pkgClass.Dispose(); pkgClass = null; }
+                error = "Failed to open MSI ACPI-WMI: " + ex.Message;
+                return false;
+            }
+        }
+
+        private void ValidateWriteSafety()
+        {
+            if (WmiMajor != 2)
+            {
+                CanWrite = false;
+                WriteDisabledReason = string.Format("Unsupported WMI version {0}.{1} (only v2.x writes are enabled).", WmiMajor, WmiMinor);
+                return;
+            }
+
+            if (string.IsNullOrEmpty(EcFirmware) || !EcFirmwarePattern.IsMatch(EcFirmware))
+            {
+                CanWrite = false;
+                WriteDisabledReason = "Unrecognized EC firmware version '" + (EcFirmware ?? "") + "'; writes locked for safety.";
+                return;
+            }
+
+            byte? charge = ReadEc(RegChargeLimit);
+            byte? shift = ReadEc(RegShiftMode);
+            if (!charge.HasValue || !shift.HasValue)
+            {
+                CanWrite = false;
+                WriteDisabledReason = "Could not read EC registers for safety validation.";
+                return;
+            }
+
+            int pct = charge.Value - 0x80;
+            bool chargeSane = pct >= 10 && pct <= 100;
+            bool shiftSane = shift.Value == 0xC0 || shift.Value == 0xC1 || shift.Value == 0xC2 || shift.Value == 0xC4;
+
+            if (!chargeSane || !shiftSane)
+            {
+                CanWrite = false;
+                WriteDisabledReason = string.Format("EC sanity check failed (0xD7=0x{0:X2}, 0xD2=0x{1:X2}); writes locked to protect hardware.", charge.Value, shift.Value);
+                return;
+            }
+
+            CanWrite = true;
+            WriteDisabledReason = null;
+        }
+
+        public byte? ReadEc(byte address)
+        {
+            byte[] input = new byte[PackageSize];
+            input[0] = address;
+            byte[] output = Call("Get_Data", input);
+            if (output == null || output.Length < 2 || output[0] != 1) return null;
+            return output[1];
+        }
+
+        public bool WriteEc(byte address, byte value)
+        {
+            if (!CanWrite) return false;
+            byte[] input = new byte[PackageSize];
+            input[0] = address;
+            input[1] = value;
+            byte[] output = Call("Set_Data", input);
+            return output != null && output.Length >= 1 && output[0] == 1;
+        }
+
+        private byte? ReadEcLocked(byte address)
+        {
+            byte[] input = new byte[PackageSize];
+            input[0] = address;
+            byte[] output = CallLocked("Get_Data", input);
+            if (output == null || output.Length < 2 || output[0] != 1) return null;
+            return output[1];
+        }
+
+        private bool WriteEcLocked(byte address, byte value)
+        {
+            if (!CanWrite) return false;
+            byte[] input = new byte[PackageSize];
+            input[0] = address;
+            input[1] = value;
+            byte[] output = CallLocked("Set_Data", input);
+            return output != null && output.Length >= 1 && output[0] == 1;
+        }
+
+        public bool WriteEcBits(byte address, byte mask, byte value, bool force)
+        {
+            if (!CanWrite) return false;
+            return RunBatchLocked(delegate
+            {
+                byte? current = ReadEcLocked(address);
+                if (!current.HasValue) return false;
+
+                byte next = (byte)((current.Value & ~mask) | (value & mask));
+                if (next == current.Value && !force) return true;
+
+                return WriteEcLocked(address, next);
+            });
+        }
+
+        private T RunBatchLocked<T>(Func<T> action, T failDefault = default(T))
+        {
+            lock (ProcessGate)
+            {
+                if (_disposed) return failDefault;
+                bool owned = false;
+                try
+                {
+                    try { owned = _machineGate.WaitOne(2000); }
+                    catch (AbandonedMutexException) { owned = true; }
+                    if (!owned) return failDefault;
+
+                    return action();
+                }
+                catch
+                {
+                    return failDefault;
+                }
+                finally
+                {
+                    if (owned)
+                    {
+                        try { _machineGate.ReleaseMutex(); } catch { }
+                    }
+                }
+            }
+        }
+
+        private static int DecodeRpm(byte? hi, byte? lo)
+        {
+            if (!hi.HasValue || !lo.HasValue) return 0;
+            int raw = (hi.Value << 8) | lo.Value;
+            if (raw <= 10 || raw >= 0xFFFF) return 0;
+            return 478000 / raw;
+        }
+
+        public bool TryReadFanLiveState(out int cpuRpm, out int gpuRpm, out int liveDutyPct, out FanMode fanMode, out bool coolerBoost)
+        {
+            int c = 0, g = 0, duty = -1;
+            FanMode mode = FanMode.Unknown;
+            bool cb = false;
+            bool ok = RunBatchLocked(delegate
+            {
+                byte? cHi = ReadEcLocked(RegFan1RpmHi);
+                byte? cLo = ReadEcLocked(RegFan1RpmLo);
+                byte? gHi = ReadEcLocked(RegFan2RpmHi);
+                byte? gLo = ReadEcLocked(RegFan2RpmLo);
+                if (!cHi.HasValue || !cLo.HasValue || !gHi.HasValue || !gLo.HasValue) return false;
+                c = DecodeRpm(cHi, cLo);
+                g = DecodeRpm(gHi, gLo);
+
+                byte? d = ReadEcLocked(RegCpuFanLiveDuty);
+                if (d.HasValue)
+                    duty = Math.Max(0, Math.Min(MaxFanSpeedPct, (int)d.Value));
+
+                byte? fm = ReadEcLocked(RegFanMode);
+                if (fm.HasValue)
+                {
+                    switch (fm.Value)
+                    {
+                        case 0x0D: mode = FanMode.Auto; break;
+                        case 0x1D: mode = FanMode.Silent; break;
+                        case 0x8D: mode = FanMode.Advanced; break;
+                        default: mode = FanMode.Unknown; break;
+                    }
+                }
+
+                byte? cbReg = ReadEcLocked(RegCoolerBoost);
+                cb = cbReg.HasValue && ((cbReg.Value & 0x80) != 0);
+                return true;
+            }, false);
+
+            cpuRpm = c;
+            gpuRpm = g;
+            liveDutyPct = duty;
+            fanMode = mode;
+            coolerBoost = cb;
+            return ok;
+        }
+
+        public bool TryReadFanRpms(out int cpuRpm, out int gpuRpm)
+        {
+            int duty;
+            FanMode mode;
+            bool cb;
+            return TryReadFanLiveState(out cpuRpm, out gpuRpm, out duty, out mode, out cb);
+        }
+
+        public ExtraSwitchState ReadExtraSwitches()
+        {
+            return RunBatchLocked(delegate
+            {
+                byte? cam = ReadEcLocked(RegWebcam);
+                byte? swap = ReadEcLocked(RegFnWinSwap);
+                if (!cam.HasValue || !swap.HasValue)
+                    return new ExtraSwitchState { Ok = false };
+                return new ExtraSwitchState
+                {
+                    Ok = true,
+                    WebcamEnabled = (cam.Value & 0x02) != 0,
+                    FnWinSwapped = (swap.Value & 0x10) != 0
+                };
+            }, new ExtraSwitchState { Ok = false });
+        }
+
+        public EcSnapshot ReadSnapshot(UiCategorySettings filter = null)
+        {
+            bool readTelemetry = filter == null || filter.ShowLiveTelemetry;
+            bool readPerf = filter == null || filter.ShowPerformanceModes;
+            bool readFans = filter == null || filter.ShowFansCooling || filter.ShowCustomFanCurves;
+            bool readBattery = filter == null || filter.ShowBatteryLimit;
+            bool readExtra = filter == null;
+
+            var snap = new EcSnapshot();
+            if (readTelemetry || readPerf || readFans || readBattery || readExtra)
+            {
+                RunBatchLocked(delegate
+                {
+                    if (readTelemetry)
+                    {
+                        snap.CpuTempC = ReadEcLocked(RegCpuTemp) ?? 0;
+                        snap.GpuTempC = ReadEcLocked(RegGpuTemp) ?? 0;
+                        snap.CpuFanRpm = DecodeRpm(ReadEcLocked(RegFan1RpmHi), ReadEcLocked(RegFan1RpmLo));
+                        snap.GpuFanRpm = DecodeRpm(ReadEcLocked(RegFan2RpmHi), ReadEcLocked(RegFan2RpmLo));
+                    }
+
+                    if (readExtra)
+                    {
+                        byte? cap = ReadEcLocked(RegCapabilities);
+                        snap.GpuSwitchSupportedByEc = cap.HasValue && ((cap.Value & 0x40) != 0);
+                    }
+
+                    if (readBattery)
+                    {
+                        byte? chg = ReadEcLocked(RegChargeLimit);
+                        snap.ChargeLimitPct = (chg.HasValue && chg.Value >= 0x8A && chg.Value <= 0xE4) ? (chg.Value - 0x80) : -1;
+                    }
+
+                    if (readPerf)
+                    {
+                        byte? sh = ReadEcLocked(RegShiftMode);
+                        if (sh.HasValue)
+                        {
+                            switch (sh.Value)
+                            {
+                                case 0xC2: snap.ShiftMode = ShiftMode.Eco; break;
+                                case 0xC1: snap.ShiftMode = ShiftMode.Balanced; break;
+                                case 0xC0: snap.ShiftMode = ShiftMode.Sport; break;
+                                case 0xC4: snap.ShiftMode = ShiftMode.Extreme; break;
+                                default: snap.ShiftMode = ShiftMode.Unknown; break;
+                            }
+                        }
+                    }
+
+                    if (readFans)
+                    {
+                        byte? fm = ReadEcLocked(RegFanMode);
+                        if (fm.HasValue)
+                        {
+                            switch (fm.Value)
+                            {
+                                case 0x0D: snap.FanMode = FanMode.Auto; break;
+                                case 0x1D: snap.FanMode = FanMode.Silent; break;
+                                case 0x8D: snap.FanMode = FanMode.Advanced; break;
+                                default: snap.FanMode = FanMode.Unknown; break;
+                            }
+                        }
+
+                        byte? cb = ReadEcLocked(RegCoolerBoost);
+                        snap.CoolerBoost = cb.HasValue && ((cb.Value & 0x80) != 0);
+                    }
+
+                    if (readExtra)
+                    {
+                        byte? cam = ReadEcLocked(RegWebcam);
+                        snap.WebcamEnabled = cam.HasValue && ((cam.Value & 0x02) != 0);
+
+                        byte? swap = ReadEcLocked(RegFnWinSwap);
+                        snap.FnWinSwapped = swap.HasValue && ((swap.Value & 0x10) != 0);
+                    }
+                    return true;
+                }, false);
+            }
+
+            if (readTelemetry)
+            {
+                var ps = System.Windows.Forms.SystemInformation.PowerStatus;
+                snap.BatteryPercent = (int)Math.Round(ps.BatteryLifePercent * 100.0);
+                snap.AcOnline = ps.PowerLineStatus == System.Windows.Forms.PowerLineStatus.Online;
+                snap.BatteryWatts = QueryBatteryWatts();
+                snap.BatteryHealthPct = _cachedBatteryHealthPct;
+            }
+            return snap;
+        }
+
+        /// <summary>
+        /// Reads all 26 EC fan curve registers atomically. Fails cleanly (returns false)
+        /// if any register read fails rather than substituting invented values.
+        /// </summary>
+        public bool TryReadFanTables(out FanTables tables)
+        {
+            var result = new FanTables();
+            bool ok = RunBatchLocked(delegate
+            {
+                for (int i = 0; i < 6; i++)
+                {
+                    byte? ct = ReadEcLocked((byte)(RegCpuFanTempsBase + i));
+                    byte? gt = ReadEcLocked((byte)(RegGpuFanTempsBase + i));
+                    if (!ct.HasValue || !gt.HasValue) return false;
+                    result.CpuTemps[i] = ct.Value;
+                    result.GpuTemps[i] = gt.Value;
+                }
+                for (int i = 0; i < 7; i++)
+                {
+                    byte? cs = ReadEcLocked((byte)(RegCpuFanSpeedsBase + i));
+                    byte? gs = ReadEcLocked((byte)(RegGpuFanSpeedsBase + i));
+                    if (!cs.HasValue || !gs.HasValue) return false;
+                    result.CpuSpeeds[i] = cs.Value;
+                    result.GpuSpeeds[i] = gs.Value;
+                }
+                return true;
+            }, false);
+
+            tables = ok ? result : null;
+            return ok;
+        }
+
+        /// <summary>
+        /// Holds both ProcessGate and the cross-process EC mutex across the entire snapshot,
+        /// 14-point curve write, mode switch, verification, and rollback sequence.
+        /// </summary>
+        public FanApplyResult ApplyCustomFanSpeeds(int[] cpuSpeeds, int[] gpuSpeeds)
+        {
+            if (!CanWrite)
+                return new FanApplyResult { Ok = false, Message = "EC writes are locked." };
+            if (cpuSpeeds == null || gpuSpeeds == null || cpuSpeeds.Length != 7 || gpuSpeeds.Length != 7)
+                return new FanApplyResult { Ok = false, Message = "Invalid 7-point fan curve array." };
+
+            int[] cpu = SanitizeFanSpeeds(cpuSpeeds);
+            int[] gpu = SanitizeFanSpeeds(gpuSpeeds);
+
+            return RunBatchLocked(delegate
+            {
+                CaptureStockAutoCurvesIfValidLocked();
+                byte[] origCpu = new byte[7];
+                byte[] origGpu = new byte[7];
+                for (int i = 0; i < 7; i++)
+                {
+                    byte? c = ReadEcLocked((byte)(RegCpuFanSpeedsBase + i));
+                    byte? g = ReadEcLocked((byte)(RegGpuFanSpeedsBase + i));
+                    if (!c.HasValue || !g.HasValue)
+                    {
+                        return new FanApplyResult
+                        {
+                            Ok = false,
+                            Message = "Could not snapshot existing EC fan table; aborted without writing."
+                        };
+                    }
+                    origCpu[i] = c.Value;
+                    origGpu[i] = g.Value;
+                }
+
+                byte? origMode = ReadEcLocked(RegFanMode);
+                byte? origCb = ReadEcLocked(RegCoolerBoost);
+                if (!origMode.HasValue || !origCb.HasValue)
+                {
+                    return new FanApplyResult
+                    {
+                        Ok = false,
+                        Message = "Could not snapshot existing EC fan mode; aborted without writing."
+                    };
+                }
+
+                bool ok = true;
+                for (int i = 0; i < 7; i++)
+                {
+                    if (!WriteEcLocked((byte)(RegCpuFanSpeedsBase + i), (byte)cpu[i]) ||
+                        !WriteEcLocked((byte)(RegGpuFanSpeedsBase + i), (byte)gpu[i]))
+                    {
+                        ok = false;
+                        break;
+                    }
+                }
+
+                if (ok && (origCb.Value & 0x80) != 0)
+                {
+                    ok = WriteEcLocked(RegCoolerBoost, (byte)(origCb.Value & ~0x80));
+                }
+
+                if (ok)
+                {
+                    ok = WriteEcLocked(RegFanMode, (byte)FanMode.Advanced);
+                }
+
+                if (ok)
+                {
+                    byte? verifyMode = ReadEcLocked(RegFanMode);
+                    ok = verifyMode.HasValue && verifyMode.Value == (byte)FanMode.Advanced;
+                }
+
+                if (!ok)
+                {
+                    bool rollbackOk = true;
+                    for (int i = 0; i < 7; i++)
+                    {
+                        if (!WriteEcLocked((byte)(RegCpuFanSpeedsBase + i), origCpu[i])) rollbackOk = false;
+                        if (!WriteEcLocked((byte)(RegGpuFanSpeedsBase + i), origGpu[i])) rollbackOk = false;
+                    }
+                    if (!WriteEcLocked(RegCoolerBoost, origCb.Value)) rollbackOk = false;
+                    if (!WriteEcLocked(RegFanMode, origMode.Value)) rollbackOk = false;
+
+                    return new FanApplyResult
+                    {
+                        Ok = false,
+                        Message = rollbackOk
+                            ? "Failed to apply custom fan curve; original curve & fan mode verified restored."
+                            : "Failed to apply custom fan curve and rollback was incomplete — click 'Switch Back to Auto'."
+                    };
+                }
+
+                return new FanApplyResult
+                {
+                    Ok = true,
+                    AppliedCpuSpeeds = cpu,
+                    AppliedGpuSpeeds = gpu,
+                    Message = "Custom CPU & GPU fan curves applied."
+                };
+            }, new FanApplyResult { Ok = false, Message = "Timed out acquiring EC hardware lock." });
+        }
+
+        public static int[] SanitizeFanSpeeds(int[] raw)
+        {
+            int[] res = new int[7];
+            int prev = 0;
+            for (int i = 0; i < 7; i++)
+            {
+                int floor = Math.Max(prev, MinSafeFanFloor[i]);
+                int v = Math.Max(floor, Math.Min(MaxFanSpeedPct, raw[i]));
+                res[i] = v;
+                prev = v;
+            }
+            return res;
+        }
+
+        public bool SetChargeLimit(int percent)
+        {
+            if (!CanWrite) return false;
+            if (percent < 50) percent = 50;
+            if (percent > 100) percent = 100;
+            byte val = (byte)(0x80 + percent);
+            return RunBatchLocked(delegate
+            {
+                if (!WriteEcLocked(RegChargeLimit, val)) return false;
+                byte? verify = ReadEcLocked(RegChargeLimit);
+                return verify.HasValue && verify.Value == val;
+            }, false);
+        }
+
+        public bool SetShiftMode(ShiftMode mode)
+        {
+            if (mode == ShiftMode.Unknown || !CanWrite) return false;
+            byte target = (byte)mode;
+            return RunBatchLocked(delegate
+            {
+                if (!WriteEcLocked(RegShiftMode, target)) return false;
+                byte? verify = ReadEcLocked(RegShiftMode);
+                if (verify.HasValue && verify.Value == target) return true;
+                Thread.Sleep(25);
+                verify = ReadEcLocked(RegShiftMode);
+                return verify.HasValue && verify.Value == target;
+            }, false);
+        }
+
+        public bool RestoreAutoFanMode(FanMode targetMode = FanMode.Auto)
+        {
+            if (!CanWrite) return false;
+            if (targetMode != FanMode.Auto && targetMode != FanMode.Silent) return false;
+
+            return RunBatchLocked(delegate
+            {
+                byte? cb = ReadEcLocked(RegCoolerBoost);
+                if (cb.HasValue && (cb.Value & 0x80) != 0)
+                {
+                    if (!WriteEcLocked(RegCoolerBoost, (byte)(cb.Value & ~0x80))) return false;
+                }
+
+                for (int i = 0; i < 7; i++)
+                {
+                    byte cpuVal = _stockAutoCpu != null ? _stockAutoCpu[i] : (byte)DefaultAutoCpuSpeeds[i];
+                    byte gpuVal = _stockAutoGpu != null ? _stockAutoGpu[i] : (byte)DefaultAutoGpuSpeeds[i];
+                    if (!WriteEcLocked((byte)(RegCpuFanSpeedsBase + i), cpuVal) ||
+                        !WriteEcLocked((byte)(RegGpuFanSpeedsBase + i), gpuVal))
+                    {
+                        return false;
+                    }
+                }
+
+                byte target = (byte)targetMode;
+                if (!WriteEcLocked(RegFanMode, target)) return false;
+                byte? verify = ReadEcLocked(RegFanMode);
+                if (verify.HasValue && verify.Value == target) return true;
+                Thread.Sleep(25);
+                verify = ReadEcLocked(RegFanMode);
+                return verify.HasValue && verify.Value == target;
+            }, false);
+        }
+
+        public bool SetFanMode(FanMode mode)
+        {
+            if (mode == FanMode.Unknown || !CanWrite) return false;
+            byte target = (byte)mode;
+            return RunBatchLocked(delegate
+            {
+                if (!WriteEcLocked(RegFanMode, target)) return false;
+                byte? verify = ReadEcLocked(RegFanMode);
+                if (verify.HasValue && verify.Value == target) return true;
+                Thread.Sleep(25);
+                verify = ReadEcLocked(RegFanMode);
+                return verify.HasValue && verify.Value == target;
+            }, false);
+        }
+
+        public bool SetCoolerBoost(bool enabled)
+        {
+            return WriteEcBits(RegCoolerBoost, 0x80, enabled ? (byte)0x80 : (byte)0x00, false);
+        }
+
+        public bool SetWebcamEnabled(bool enabled)
+        {
+            return WriteEcBits(RegWebcam, 0x02, enabled ? (byte)0x02 : (byte)0x00, false);
+        }
+
+        public bool SetFnWinSwap(bool swapped)
+        {
+            return WriteEcBits(RegFnWinSwap, 0x10, swapped ? (byte)0x10 : (byte)0x00, false);
+        }
+
+        private static double QueryBatteryWatts()
+        {
+            try
+            {
+                double netWatts = 0.0;
+                using (var s = new ManagementObjectSearcher(@"\\.\root\WMI", "SELECT Active, ChargeRate, DischargeRate FROM BatteryStatus"))
+                using (ManagementObjectCollection col = s.Get())
+                {
+                    foreach (ManagementBaseObject obj in col)
+                    {
+                        using (obj)
+                        {
+                            if (obj["Active"] is bool && !(bool)obj["Active"]) continue;
+                            long chg = obj["ChargeRate"] != null ? Convert.ToInt64(obj["ChargeRate"]) : 0L;
+                            long dis = obj["DischargeRate"] != null ? Convert.ToInt64(obj["DischargeRate"]) : 0L;
+                            if (chg > 0 && chg < 500000) netWatts += chg / 1000.0;
+                            else if (dis > 0 && dis < 500000) netWatts -= dis / 1000.0;
+                        }
+                    }
+                }
+                return netWatts;
+            }
+            catch
+            {
+                return 0.0;
+            }
+        }
+
+        private double QueryBatteryHealthPct()
+        {
+            try
+            {
+                double fullMwh = 0;
+                using (var s = new ManagementObjectSearcher(@"\\.\root\WMI", "SELECT FullChargedCapacity FROM BatteryFullChargedCapacity"))
+                using (ManagementObjectCollection col = s.Get())
+                {
+                    foreach (ManagementBaseObject obj in col)
+                    {
+                        using (obj)
+                        {
+                            if (fullMwh <= 0 && obj["FullChargedCapacity"] != null)
+                            {
+                                fullMwh = Convert.ToDouble(obj["FullChargedCapacity"]);
+                            }
+                        }
+                    }
+                }
+                if (fullMwh <= 0) return 0;
+
+                double designMwh = 0;
+                byte[] input = new byte[PackageSize];
+                input[0] = 1;
+                byte[] mb1 = Call("Get_MasterBattery", input);
+                if (mb1 != null && mb1.Length >= 5 && mb1[0] == 1)
+                {
+                    ushort mah = BitConverter.ToUInt16(mb1, 1);
+                    ushort mv = BitConverter.ToUInt16(mb1, 3);
+                    if (mah > 0 && mv > 0) designMwh = (mah * (double)mv) / 1000.0;
+                }
+                if (designMwh <= 0) return 0;
+                double pct = (fullMwh / designMwh) * 100.0;
+                return Math.Min(100.0, Math.Round(pct, 1));
+            }
+            catch
+            {
+                return 0;
+            }
+        }
+
+        private byte[] Call(string method, byte[] input)
+        {
+            return RunBatchLocked(() => CallLocked(method, input), null);
+        }
+
+        private byte[] CallLocked(string method, byte[] input)
+        {
+            if (_broken && !TryReconnectLocked())
+                return null;
+
+            try
+            {
+                if (input == null)
+                {
+                    using (var plain = _instance.InvokeMethod(method, null, null))
+                        return Extract(plain);
+                }
+
+                using (var inParams = _instance.GetMethodParameters(method))
+                using (var pkg = _packageClass.CreateInstance())
+                {
+                    pkg["Bytes"] = input;
+                    inParams["Data"] = pkg;
+                    using (var result = _instance.InvokeMethod(method, inParams, null))
+                        return Extract(result);
+                }
+            }
+            catch (COMException)
+            {
+                _broken = true;
+                return null;
+            }
+            catch (ManagementException)
+            {
+                _broken = true;
+                return null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private bool TryReconnectLocked()
+        {
+            if (DateTime.UtcNow < _nextReconnectUtc) return false;
+            _nextReconnectUtc = DateTime.UtcNow + ReconnectBackoff;
+
+            WmiSchema.EnsureRegisteredUnlocked();
+            ManagementScope scope;
+            ManagementObject inst;
+            ManagementClass pkgClass;
+            string err;
+            if (!TryBind(_acpiClassName, _pkgClassName, out scope, out inst, out pkgClass, out err))
+                return false;
+
+            if (_instance != null) _instance.Dispose();
+            if (_packageClass != null) _packageClass.Dispose();
+            _scope = scope;
+            _instance = inst;
+            _packageClass = pkgClass;
+            _broken = false;
+            return true;
+        }
+
+        private static byte[] Extract(ManagementBaseObject result)
+        {
+            if (result == null) return null;
+            var data = result["Data"] as ManagementBaseObject;
+            if (data == null) return null;
+            using (data)
+            {
+                return data["Bytes"] as byte[];
+            }
+        }
+
+        public void Dispose()
+        {
+            lock (ProcessGate)
+            {
+                if (_disposed) return;
+                _disposed = true;
+                if (_instance != null) _instance.Dispose();
+                if (_packageClass != null) _packageClass.Dispose();
+                _machineGate.Dispose();
+            }
+        }
+    }
+}
