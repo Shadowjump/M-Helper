@@ -15,6 +15,8 @@ labels: enhancement
    (Or run `.\M-Helper.exe --report` from a terminal.)
 3. **Drag the `.txt` file into this box** (or paste its contents below).
 
+No GitHub account? Paste the report on [pastebin.com](https://pastebin.com/) instead and send the link to u/Shadowjump on Reddit.
+
 The report is read-only and contains no serial numbers, computer name or user name. Please glance over it before posting anyway.
 
 ```text

@@ -74,7 +74,11 @@ Inspired by **[G-Helper](https://github.com/seerge/g-helper)** (for ASUS laptops
 >
 > Other MSI laptops have **not** been tested yet. Built-in safety gates automatically lock EC writes, Ryzen SMU writes, and USB HID RGB controls if your hardware signatures don't match, so feel free to test it, open an issue, or submit a Pull Request to expand support!
 >
-> **Help add your laptop:** run `M-Helper.exe`, right-click the tray icon → **Save Hardware Report...**, then drag the saved `.txt` into a **[new Hardware Support issue](https://github.com/Shadowjump/M-Helper/issues/new?template=hardware_support.md)**. The report is read-only (it changes nothing) and contains no serial numbers, computer name or user name.
+> **Help add your laptop:** run `M-Helper.exe`, right-click the tray icon → **Save Hardware Report...** and save the `.txt` (it is also copied to your clipboard). Then either:
+> - **Easiest (no account):** paste it on **[pastebin.com](https://pastebin.com/)**, click **Create New Paste**, and send the link to **u/Shadowjump** on Reddit (comment or chat), or
+> - drag the `.txt` into a **[new Hardware Support issue](https://github.com/Shadowjump/M-Helper/issues/new?template=hardware_support.md)** on GitHub.
+>
+> The report is read-only (it changes nothing) and contains no serial numbers, computer name or user name.
 
 - **Other MSI Models & CPUs (Expected / Unverified):**
   - **EC Controls:** Designed for modern MSI laptops exposing MSI ACPI-WMI `v2.x` (`{ABBC0F6E-8EA1-11d1-00A0-C90629100000}`) with standard Gen-2 EC layout (`msi-ec` `CONF_G2_*`). On unrecognized WMI versions or unexpected register values, M-Helper **automatically locks EC writes** (`Write Safety: LOCKED`) to protect hardware.
@@ -142,7 +146,7 @@ See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for full license attributio
 
 M-Helper is open source and contributions are very welcome:
 
-- **Report Bugs / Hardware Compatibility:** Right-click the tray icon → **Save Hardware Report...** and drag the `.txt` into an **[Issue](https://github.com/Shadowjump/M-Helper/issues/new?template=hardware_support.md)** with your laptop model.
+- **Report Bugs / Hardware Compatibility:** Right-click the tray icon → **Save Hardware Report...**, then paste it on **[pastebin.com](https://pastebin.com/)** and send the link to **u/Shadowjump** on Reddit, or drag the `.txt` into an **[Issue](https://github.com/Shadowjump/M-Helper/issues/new?template=hardware_support.md)** with your laptop model.
 - **Submit Pull Requests:** Feel free to fork the repository, add support for other MSI EC layouts, USB keyboard PIDs, or UI/feature improvements, and open a PR!
 - **Customize Freely:** Licensed under `GPL-3.0`, so anyone can adapt, share, and improve it.
 

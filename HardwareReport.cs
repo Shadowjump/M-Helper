@@ -17,7 +17,8 @@ namespace MHelper
     /// </summary>
     internal static class HardwareReport
     {
-        public const string IssueUrl = "https://github.com/Shadowjump/M-Helper/issues/new?template=hardware_support.md";
+        public const string PastebinUrl = "https://pastebin.com/";
+        public const string IssueUrl ="https://github.com/Shadowjump/M-Helper/issues/new?template=hardware_support.md";
 
         public static void WriteStatus(TextWriter w, MsiAcpi acpi, RyzenSmuController smu, KeyboardRgbController rgb, bool header = true)
         {
@@ -158,14 +159,22 @@ namespace MHelper
                     return;
                 }
 
+                bool copied = false;
+                try { Clipboard.SetText(text); copied = true; } catch { }
+
                 DialogResult open = MessageBox.Show(owner,
                     "Report saved to:\n" + dlg.FileName + "\n\n" +
-                    "To help add support for your laptop, open a GitHub issue and drag this .txt file into it.\n\n" +
-                    "Open the GitHub issue page now?",
-                    "M-Helper hardware report", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
-                if (open == DialogResult.Yes)
+                    (copied ? "The report is also copied to your clipboard.\n\n" : "") +
+                    "To help add support for your laptop, send it to the developer (u/Shadowjump on Reddit):\n" +
+                    "  • Easiest: paste it on pastebin.com, click \"Create New Paste\" and send the link\n" +
+                    "    in a Reddit comment or chat.\n" +
+                    "  • Or attach the .txt to a GitHub issue.\n\n" +
+                    "Yes = open pastebin.com     No = open GitHub issue     Cancel = close",
+                    "M-Helper hardware report", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Information);
+                string url = open == DialogResult.Yes ? PastebinUrl : open == DialogResult.No ? IssueUrl : null;
+                if (url != null)
                 {
-                    try { Process.Start(new ProcessStartInfo(IssueUrl) { UseShellExecute = true }); }
+                    try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
                     catch { }
                 }
             }
