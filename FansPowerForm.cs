@@ -568,6 +568,10 @@ namespace MHelper
                         bool autoOk = _acpi.RestoreAutoFanMode(FanMode.Auto);
                         if (autoOk)
                         {
+                            _settings.ClearCustomFanAutoApply();
+                            string ignoreErr;
+                            _settings.Save(out ignoreErr);
+
                             FanTables restoredTables;
                             if (_acpi.TryReadFanTables(out restoredTables))
                             {
@@ -1070,17 +1074,29 @@ namespace MHelper
                     _cpuNum[i].Value = Math.Max(0, Math.Min(MsiAcpi.MaxFanSpeedPct, shownCpu[i]));
                     _gpuNum[i].Value = Math.Max(0, Math.Min(MsiAcpi.MaxFanSpeedPct, shownGpu[i]));
                 }
+                _settings.UpdateCustomFanSettings(true, res.AppliedCpuSpeeds, res.AppliedGpuSpeeds);
+                string saveErr;
+                bool saved = _settings.Save(out saveErr);
+
                 _liveFanMode = FanMode.Advanced;
                 _liveCoolerBoost = false;
                 _liveDutyPct = pct;
                 UpdateManualFanLabels();
-                if (pct < 60)
-                    _lblFanResult.Text = string.Format("Fans set to {0}% (will still speed up if temps get high).", pct);
-                else if (pct <= 100)
-                    _lblFanResult.Text = string.Format("Fans set to {0}%.", pct);
+                if (!saved)
+                {
+                    _lblFanResult.Text = string.Format("Fans set to {0}%, but save failed: {1}", pct, saveErr);
+                    _lblFanResult.ForeColor = AccentAmber;
+                }
                 else
-                    _lblFanResult.Text = string.Format("Fans set to {0}% (high-speed range — switch to Extreme if capped).", pct);
-                _lblFanResult.ForeColor = AccentGreen;
+                {
+                    if (pct < 60)
+                        _lblFanResult.Text = string.Format("Fans set to {0}% & saved (will still speed up if temps get high).", pct);
+                    else if (pct <= 100)
+                        _lblFanResult.Text = string.Format("Fans set to {0}% & saved (auto-restored on startup/wake).", pct);
+                    else
+                        _lblFanResult.Text = string.Format("Fans set to {0}% & saved (high-speed range — switch to Extreme if capped).", pct);
+                    _lblFanResult.ForeColor = AccentGreen;
+                }
                 RefreshFanRpmsAsync();
                 if (_onChanged != null) _onChanged();
             }
@@ -1121,11 +1137,23 @@ namespace MHelper
                     _cpuNum[i].Value = Math.Max(0, Math.Min(MsiAcpi.MaxFanSpeedPct, shownCpu[i]));
                     _gpuNum[i].Value = Math.Max(0, Math.Min(MsiAcpi.MaxFanSpeedPct, shownGpu[i]));
                 }
+                _settings.UpdateCustomFanSettings(true, res.AppliedCpuSpeeds, res.AppliedGpuSpeeds);
+                string saveErr;
+                bool saved = _settings.Save(out saveErr);
+
                 _liveFanMode = FanMode.Advanced;
                 _liveCoolerBoost = false;
                 UpdateManualFanLabels();
-                _lblFanResult.Text = res.Message;
-                _lblFanResult.ForeColor = AccentGreen;
+                if (saved)
+                {
+                    _lblFanResult.Text = "Custom CPU & GPU fan curves applied & saved (auto-restored on startup/wake).";
+                    _lblFanResult.ForeColor = AccentGreen;
+                }
+                else
+                {
+                    _lblFanResult.Text = "Custom fan curves applied, but save failed: " + saveErr;
+                    _lblFanResult.ForeColor = AccentAmber;
+                }
                 RefreshFanRpmsAsync();
                 if (_onChanged != null) _onChanged();
             }

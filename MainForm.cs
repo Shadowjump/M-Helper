@@ -905,6 +905,12 @@ namespace MHelper
                 }
             }
 
+            CustomFanSettings initFans = _settings.GetCustomFanSettings();
+            if (initFans.Enabled && initCats.ShowCustomFanCurves && _acpi != null && _acpi.CanWrite)
+            {
+                ScheduleAutoApplyCustomFan(500);
+            }
+
             if (startHidden)
             {
                 Opacity = 0;
@@ -941,7 +947,48 @@ namespace MHelper
                 {
                     ScheduleAutoApplyRyzen(2500);
                 }
+                CustomFanSettings fanSnap = _settings.GetCustomFanSettings();
+                if (fanSnap.Enabled && cats.ShowCustomFanCurves && _acpi != null && _acpi.CanWrite)
+                {
+                    ScheduleAutoApplyCustomFan(2500);
+                }
             }
+        }
+
+        private void ScheduleAutoApplyCustomFan(int delayMs)
+        {
+            if (_acpi == null || !_acpi.CanWrite) return;
+            if (!_settings.GetCategories().ShowCustomFanCurves) return;
+            CustomFanSettings initial = _settings.GetCustomFanSettings();
+            if (!initial.Enabled || initial.CpuSpeeds == null || initial.GpuSpeeds == null) return;
+
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    if (delayMs > 0) Thread.Sleep(delayMs);
+                    if (IsDisposed || _acpi == null || !_acpi.CanWrite) return;
+                    if (!_settings.GetCategories().ShowCustomFanCurves) return;
+
+                    CustomFanSettings fs = _settings.GetCustomFanSettings();
+                    if (!fs.Enabled || fs.CpuSpeeds == null || fs.GpuSpeeds == null) return;
+
+                    FanApplyResult res = _acpi.ApplyCustomFanSpeeds(fs.CpuSpeeds, fs.GpuSpeeds);
+                    if (res.Ok && !IsDisposed && IsHandleCreated)
+                    {
+                        try
+                        {
+                            BeginInvoke((Action)(() =>
+                            {
+                                if (!IsDisposed && Visible)
+                                    RefreshHardwareStateAsync(false);
+                            }));
+                        }
+                        catch { }
+                    }
+                }
+                catch { }
+            });
         }
 
         private void ScheduleAutoApplyRyzen(int delayMs)
@@ -2089,6 +2136,12 @@ namespace MHelper
             bool ok = (mode == FanMode.Auto || mode == FanMode.Silent)
                 ? _acpi.RestoreAutoFanMode(mode)
                 : (_acpi.SetCoolerBoost(false) && _acpi.SetFanMode(mode));
+            if (ok && (mode == FanMode.Auto || mode == FanMode.Silent))
+            {
+                _settings.ClearCustomFanAutoApply();
+                string ignoreErr;
+                _settings.Save(out ignoreErr);
+            }
             SetStatus(ok ? "Fan mode set to " + mode + "." : "Failed to set fan mode.", !ok);
             RefreshHardwareStateAsync(false);
         }

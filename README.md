@@ -1,7 +1,7 @@
 # M-Helper
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-[![Release](https://img.shields.io/badge/Release-v1.0.0-E11D48)](https://github.com/Shadowjump/M-Helper/releases/latest)
+[![Release](https://img.shields.io/badge/Release-v1.0.1-E11D48)](https://github.com/Shadowjump/M-Helper/releases/latest)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D4)](https://github.com/Shadowjump/M-Helper)
 [![HVCI Compatible](https://img.shields.io/badge/HVCI%20%2F%20Core%20Isolation-Compatible-10B981)](SECURITY.md)
 
@@ -59,7 +59,7 @@ Inspired by **[G-Helper](https://github.com/seerge/g-helper)** (for ASUS laptops
     - **1-Click PawnIO Auto-Installer** (pinned `v2.2.0` SHA-256 + `WinVerifyTrust` + signer certificate pinning)
     - **60-Second Boot Crash-Loop Guard** on startup/wake auto-apply
   - **Windows Power Mode & CPU Turbo Boost:** `Disabled` / `Efficient` / `Aggressive`.
-  - **Manual Fan Slider (0%–150%) & Custom 7-Point EC Fan Curves:** Uses MSI's full `0–150%` EC scale (`0–100%` normal range, `101–150%` boost), displays live CPU & GPU RPMs, applies instantly on release, and includes 7-step per-fan curve tuning with atomic write, verification, rollback, and overheat protection (`[0, 0, 20, 30, 40, 50, 60]%`).
+  - **Manual Fan Slider (0%–150%) & Custom 7-Point EC Fan Curves:** Uses MSI's full `0–150%` EC scale (`0–100%` normal range, `101–150%` boost), displays live CPU & GPU RPMs, applies instantly on release, persists in `m-helper.ini` and auto-restores on startup/wake, and includes 7-step per-fan curve tuning with atomic write, verification, rollback, and overheat protection (`[0, 0, 20, 30, 40, 50, 60]%`).
 - **Extra Settings Sub-Window**
   - **Hardware Switches:** Webcam Hardware Power (`EC 0x2E` bit 1) & Swap `Fn` ↔ `Windows` Key (`EC 0xE8` bit 4).
   - **1-Click MSI Center Stopper:** Stops & disables MSI Center's 4 services (saving original `Start` types for clean restoration) and terminates companion background processes (`DCv2`, `NVChecker`, `OmApSvcBroker`, `MSI.CentralServer`, `MSI.TerminalServer`).
@@ -69,10 +69,14 @@ Inspired by **[G-Helper](https://github.com/seerge/g-helper)** (for ASUS laptops
 
 ## Tested Hardware & Compatibility
 
-> [!IMPORTANT]
-> **Tested on a single model only:** M-Helper has **only been tested on the MSI Vector A18 HX A9W (`A9WHG`)** (`MS-182L`, EC `182LIMS1.111`, MSI ACPI-WMI `v2.8`, `AMD Ryzen 9 9955HX` Fire Range, `NVIDIA GeForce RTX 5070 Ti Laptop GPU`, `USB\VID_0DB0&PID_1605`, Windows 11 x64 with HVCI enabled).
->
-> Other MSI laptops have **not** been tested yet. Built-in safety gates automatically lock EC writes, Ryzen SMU writes, and USB HID RGB controls if your hardware signatures don't match, so feel free to test it, open an issue, or submit a Pull Request to expand support!
+| Model | Board / EC FW | CPU & GPU | WMI | EC / Fans / MUX | Ryzen SMU | Keyboard RGB | Status |
+| :--- | :--- | :--- | :---: | :---: | :---: | :---: | :--- |
+| **MSI Vector A18 HX A9WHG** | `MS-182L` / `182LIMS1.111` | Ryzen 9 9955HX + RTX 5070 Ti | `v2.8` | ✅ | ✅ Fire Range | ✅ `0DB0:1605` | Primary test machine |
+| **MSI Crosshair A16 HX D8WGKG** | `MS-15PL` / `15PLIMS1.106` | Ryzen 9 8940HX + RTX 5070 | `v2.8` | ✅ (EC dump verified) | ✅ `MobileHxAm5` | ✅ `1462:1603` | Community verified ([#2](https://github.com/Shadowjump/M-Helper/issues/2)) |
+| **MSI Vector 16 HX AI A2XWHG** | `15M3EMS1.113` | Intel Core Ultra 9 275HX | `v2.8` | ✅ | 🔒 Auto-locked (Intel) | ✅ `1462:1603` | Community reported ([#1](https://github.com/Shadowjump/M-Helper/issues/1)) |
+
+> [!NOTE]
+> Built-in safety gates automatically lock EC writes, Ryzen SMU writes, and USB HID RGB controls if your hardware signatures don't match, so feel free to test M-Helper on other MSI WMI v2 laptops, open an issue, or submit a Pull Request!
 >
 > **Help add your laptop:** run `M-Helper.exe`, right-click the tray icon → **Save Hardware Report...** and save the `.txt` (it is also copied to your clipboard). Then either:
 > - **Easiest (no account):** paste it on **[pastebin.com](https://pastebin.com/)**, click **Create New Paste**, and send the link to **u/Shadowjump** on Reddit (comment or chat), or

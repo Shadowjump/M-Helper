@@ -49,6 +49,13 @@ namespace MHelper.Hardware
         public KeyboardRgbSpeed Speed;
     }
 
+    public sealed class CustomFanSettings
+    {
+        public bool Enabled;
+        public int[] CpuSpeeds;
+        public int[] GpuSpeeds;
+    }
+
     public sealed class UiCategorySettings
     {
         public bool ShowLiveTelemetry = true;
@@ -109,6 +116,9 @@ namespace MHelper.Hardware
         private int _rgbBrightness = 100;
         private KeyboardRgbSpeed _rgbSpeed = KeyboardRgbSpeed.Medium;
         private bool _uiLargeText;
+        private bool _customFanEnabled;
+        private int[] _customFanCpuSpeeds;
+        private int[] _customFanGpuSpeeds;
 
         public AppSettings(string customSettingsPath = null)
         {
@@ -255,6 +265,72 @@ namespace MHelper.Hardware
             }
         }
 
+        public CustomFanSettings GetCustomFanSettings()
+        {
+            lock (_gate)
+            {
+                bool valid = _customFanCpuSpeeds != null && _customFanCpuSpeeds.Length == 7 &&
+                             _customFanGpuSpeeds != null && _customFanGpuSpeeds.Length == 7;
+                return new CustomFanSettings
+                {
+                    Enabled = _customFanEnabled && valid,
+                    CpuSpeeds = valid ? (int[])_customFanCpuSpeeds.Clone() : null,
+                    GpuSpeeds = valid ? (int[])_customFanGpuSpeeds.Clone() : null
+                };
+            }
+        }
+
+        public void UpdateCustomFanSettings(bool enabled, int[] cpuSpeeds, int[] gpuSpeeds)
+        {
+            lock (_gate)
+            {
+                if (enabled && cpuSpeeds != null && gpuSpeeds != null && cpuSpeeds.Length == 7 && gpuSpeeds.Length == 7)
+                {
+                    _customFanCpuSpeeds = MsiAcpi.SanitizeFanSpeeds(cpuSpeeds);
+                    _customFanGpuSpeeds = MsiAcpi.SanitizeFanSpeeds(gpuSpeeds);
+                    _customFanEnabled = _categories.ShowCustomFanCurves;
+                }
+                else
+                {
+                    _customFanEnabled = false;
+                }
+            }
+        }
+
+        public void ClearCustomFanAutoApply()
+        {
+            lock (_gate)
+            {
+                _customFanEnabled = false;
+            }
+        }
+
+        private static bool TryParseFanCurve(string raw, out int[] speeds)
+        {
+            speeds = null;
+            if (string.IsNullOrEmpty(raw)) return false;
+            string[] parts = raw.Split(',');
+            if (parts.Length != 7) return false;
+            int[] parsed = new int[7];
+            for (int i = 0; i < 7; i++)
+            {
+                int val;
+                if (!int.TryParse(parts[i].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out val))
+                    return false;
+                parsed[i] = val;
+            }
+            speeds = MsiAcpi.SanitizeFanSpeeds(parsed);
+            return true;
+        }
+
+        private static string FormatFanCurve(int[] speeds)
+        {
+            string[] parts = new string[7];
+            for (int i = 0; i < 7; i++)
+                parts[i] = speeds[i].ToString(CultureInfo.InvariantCulture);
+            return string.Join(",", parts);
+        }
+
         public UiCategorySettings GetCategories()
         {
             lock (_gate)
@@ -272,6 +348,11 @@ namespace MHelper.Hardware
                 if (!_categories.ShowRyzenTuning)
                 {
                     _ryzenAutoApplyOnStartup = false;
+                }
+                // Never run background custom fan startup/wake auto-apply if Custom Fan Curves category is disabled
+                if (!_categories.ShowCustomFanCurves)
+                {
+                    _customFanEnabled = false;
                 }
             }
         }
@@ -409,12 +490,25 @@ namespace MHelper.Hardware
                         case "CatHardwareSwitches": if (bool.TryParse(v, out bv)) s._categories.ShowHardwareSwitches = bv; break;
                         case "CatMsiServices": if (bool.TryParse(v, out bv)) s._categories.ShowMsiServices = bv; break;
                         case "UiLargeText": if (bool.TryParse(v, out bv)) s._uiLargeText = bv; break;
+                        case "CustomFanEnabled": if (bool.TryParse(v, out bv)) s._customFanEnabled = bv; break;
+                        case "CustomFanCpu":
+                            int[] cpuCurve;
+                            if (TryParseFanCurve(v, out cpuCurve)) s._customFanCpuSpeeds = cpuCurve;
+                            break;
+                        case "CustomFanGpu":
+                            int[] gpuCurve;
+                            if (TryParseFanCurve(v, out gpuCurve)) s._customFanGpuSpeeds = gpuCurve;
+                            break;
                     }
                 }
 
                 if (!s._categories.ShowRyzenTuning)
                 {
                     s._ryzenAutoApplyOnStartup = false;
+                }
+                if (!s._categories.ShowCustomFanCurves || s._customFanCpuSpeeds == null || s._customFanGpuSpeeds == null)
+                {
+                    s._customFanEnabled = false;
                 }
 
                 // H4 Crash Guard: if RyzenApplyPending is still True on startup, clear pending & auto-apply
@@ -480,6 +574,11 @@ namespace MHelper.Hardware
                 sb.AppendLine("CatHardwareSwitches=" + _categories.ShowHardwareSwitches);
                 sb.AppendLine("CatMsiServices=" + _categories.ShowMsiServices);
                 sb.AppendLine("UiLargeText=" + _uiLargeText);
+                sb.AppendLine("CustomFanEnabled=" + _customFanEnabled);
+                if (_customFanCpuSpeeds != null && _customFanCpuSpeeds.Length == 7)
+                    sb.AppendLine("CustomFanCpu=" + FormatFanCurve(_customFanCpuSpeeds));
+                if (_customFanGpuSpeeds != null && _customFanGpuSpeeds.Length == 7)
+                    sb.AppendLine("CustomFanGpu=" + FormatFanCurve(_customFanGpuSpeeds));
                 foreach (KeyValuePair<string, int> kv in _msiServiceOriginalStart)
                 {
                     sb.AppendLine("MsiSvcStart_" + kv.Key + "=" + kv.Value);
