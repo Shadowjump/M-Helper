@@ -10,8 +10,9 @@
   Intel DTT did not rewrite anything. **Key finding:** HWiNFO reads PL1/PL2 "Static" only at startup, which
   explains "no change in HWiNFO". Fixed from the test: PL2 is raised to PL1 when PL1 > PL2; after Apply (GUI + CLI)
   a hint says to restart HWiNFO; USER_GUIDE has the same hint.
-- Next: bump to v1.0.4, push, tag, release zip, reply to the GitHub user (restart HWiNFO; close ThrottleStop;
-  103 °C now possible; send a fresh report right after Apply).
+- **Released v1.0.4** (tag v1.0.4, workflow-built zip verified: exe 1.0.4.0 + all 3 modules). Replied on issue #1
+  to tomek98543 (HWiNFO restart + ThrottleStop overwriting + power-mode cap + v1.0.4 notes).
+- Next: wait for tomek98543's fresh report; issue #3 (Crosshair 17 HX AI, fans 0 RPM in report) still unanswered.
 
 ## 2026-12-05
 - Intel feedback (Vector 16 HX AI, Ultra 9 275HX): "TDP change not seen in HWiNFO, PROCHOT doesn't work, wants 103 °C".
