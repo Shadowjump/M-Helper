@@ -12,4 +12,6 @@
   - Report: MMIO line, saved settings, other tuning software running (ThrottleStop, XTU, Intel DTT/IPF).
   - `--intel` CLI no longer needs MSI ACPI (works on any Intel laptop). `build.ps1 -Out <path>`.
 - Test zip: `release/M-Helper-intel-test.zip` (untested on Intel; this PC is AMD).
-- Next: owner tests on the 10th-gen i5 laptop (non-MSI); then bump version, push, release, reply to the user.
+- Next: owner tests on the 10th-gen i5 laptop (non-MSI) following `release/INTEL-TEST.md` (results go to
+  `release/INTEL-TEST-RESULTS.md`); then bump version, push, release, and reply to the user. Ask that user whether
+  ThrottleStop was running and for a fresh report with ThrottleStop closed right after Apply.
