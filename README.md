@@ -1,7 +1,7 @@
 # M-Helper
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-[![Release](https://img.shields.io/badge/Release-v1.0.2-E11D48)](https://github.com/Shadowjump/M-Helper/releases/latest)
+[![Release](https://img.shields.io/badge/Release-v1.0.3-E11D48)](https://github.com/Shadowjump/M-Helper/releases/latest)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D4)](https://github.com/Shadowjump/M-Helper)
 [![HVCI Compatible](https://img.shields.io/badge/HVCI%20%2F%20Core%20Isolation-Compatible-10B981)](SECURITY.md)
 
@@ -57,12 +57,13 @@ Inspired by **[G-Helper](https://github.com/seerge/g-helper)** (for ASUS laptops
     - **TDP Watt Limiter (`STAPM` / `Fast` / `Slow` / `PPT`):** `15 W` to `115 W`
     - **CPU Temperature Limit (`Tctl` / `cHTC`):** `65 °C` to `95 °C`
     - **1-Click PawnIO Auto-Installer** (pinned `v2.2.0` SHA-256 + `WinVerifyTrust` + signer certificate pinning)
-    - **60-Second Boot Crash-Loop Guard** on startup/wake auto-apply
+    - **Kept after reboot & sleep:** auto-apply is on by default (needs **Run on Startup**), protected by a **60-second boot crash-loop guard**
   - **Intel CPU Tuning** (shown automatically on Intel laptops) via the same PawnIO driver + signed `IntelMSR.bin`:
     - **Sustained Watt Limit (`PL1`):** `15 W` to `175 W`
     - **Turbo Burst Limit (`PL2`):** `15 W` to `200 W`
     - **CPU Temp Limit (`PROCHOT` / `TCC`):** `65 °C` to `100 °C`
-    - Presets (`Quiet` / `Cool` / `Perf` / `Max`), live readout of the current limits, BIOS lock detection with a plain-English unlock hint, read-back verification, and the same 60-second crash guard
+    - Presets (`Quiet` / `Cool` / `Perf` / `Max`), live readout of the current limits, BIOS lock detection with a plain-English unlock hint, read-back verification, and the same reboot/sleep auto-apply with 60-second crash guard
+    - **Live CPU power:** shows the watts the CPU is really using (measured from the CPU's energy counter) and what is holding it back right now (`power limit` / `temp limit` / `laptop limit`), so you can see your limits working
   - **Windows Power Mode & CPU Turbo Boost:** `Disabled` / `Efficient` / `Aggressive`.
   - **Manual Fan Slider (0%–150%) & Custom 7-Point EC Fan Curves:** Uses MSI's full `0–150%` EC scale (`0–100%` normal range, `101–150%` boost), displays live CPU & GPU RPMs, applies instantly on release, persists in `m-helper.ini` and auto-restores on startup/wake, and includes 7-step per-fan curve tuning with atomic write, verification, rollback, and overheat protection (`[0, 0, 20, 30, 40, 50, 60]%`).
 - **Extra Settings Sub-Window**

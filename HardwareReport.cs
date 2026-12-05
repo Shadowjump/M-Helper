@@ -225,6 +225,21 @@ namespace MHelper
                 w.WriteLine("  MSR 0x614 (Power Info)  : 0x{0:X16} | Thermal Spec={1:F1}W", d.Raw614, d.ThermalSpecWatts);
             w.WriteLine("  MSR 0x1A2 (Temp Target) : 0x{0:X16} | TjMax={1}C | TCC Offset={2}C (Limit={3}C) | BIOS Lock={4}",
                 d.Raw1A2, d.TjMaxC, d.TccOffsetC, d.EffectiveTempLimitC, d.TccOffsetLocked ? "LOCKED" : "UNLOCKED");
+
+            // Measured package power over 1 s (MSR 0x611) + what limits the CPU (MSR 0x64F), read-only
+            double watts; uint bits;
+            intel.TryReadLivePower(out watts, out bits); // baseline
+            System.Threading.Thread.Sleep(1000);
+            if (intel.TryReadLivePower(out watts, out bits))
+            {
+                w.WriteLine("  CPU power now (1 s)     : {0:F1} W", watts);
+                w.WriteLine("  Limited right now by    : {0}", IntelMsrController.ListLimitReasonBits(bits & 0xFFFFu));
+                w.WriteLine("  Limited earlier (log)   : {0}", IntelMsrController.ListLimitReasonBits(bits >> 16));
+            }
+            else
+            {
+                w.WriteLine("  CPU power now (1 s)     : unavailable (MSR 0x611 read failed)");
+            }
         }
 
         private static void Section(TextWriter w, Action body)

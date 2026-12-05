@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Management;
@@ -360,6 +361,76 @@ namespace MHelper.Hardware
             }
         }
 
+        // --- Live package power (MSR 0x611 energy counter) & throttle reasons (MSR 0x64F). Read-only. ---
+        private const uint MsrPkgEnergyStatus = 0x00000611;
+        private const uint MsrPerfLimitReasons = 0x0000064F;
+        private uint _lastEnergyRaw;
+        private long _lastEnergyTicks;
+        private bool _haveEnergySample;
+
+        /// <summary>
+        /// Measures CPU package power from the RAPL energy counter between two calls (call every 1-2 s;
+        /// the first call only takes a baseline and returns false). reasonBits = MSR 0x64F low 32 bits
+        /// (bits 0-15 = limiting right now, bits 16-31 = sticky log).
+        /// </summary>
+        public bool TryReadLivePower(out double packageWatts, out uint reasonBits)
+        {
+            packageWatts = 0;
+            reasonBits = 0;
+            lock (_sync)
+            {
+                if (_disposed || !_isIntelCpu) return false;
+                string loadErr;
+                if (!EnsureLoadedLocked(out loadErr)) return false;
+
+                ulong r606, r611, r64f;
+                if (!ReadMsrLocked(MsrRaplPowerUnit, out r606) || !ReadMsrLocked(MsrPkgEnergyStatus, out r611))
+                    return false;
+                if (ReadMsrLocked(MsrPerfLimitReasons, out r64f))
+                    reasonBits = (uint)(r64f & 0xFFFFFFFFUL);
+
+                int esu = (int)((r606 >> 8) & 0x1Fu);
+                double energyUnitJ = 1.0 / (1L << esu);
+                uint raw = (uint)(r611 & 0xFFFFFFFFUL);
+                long now = Stopwatch.GetTimestamp();
+
+                bool ok = false;
+                if (_haveEnergySample)
+                {
+                    double secs = (now - _lastEnergyTicks) / (double)Stopwatch.Frequency;
+                    if (secs < 0.2) return false; // too soon; keep the older baseline
+                    uint delta = unchecked(raw - _lastEnergyRaw); // 32-bit counter wraps
+                    packageWatts = delta * energyUnitJ / secs;
+                    ok = packageWatts >= 0 && packageWatts < 1000;
+                }
+                _lastEnergyRaw = raw;
+                _lastEnergyTicks = now;
+                _haveEnergySample = true;
+                return ok;
+            }
+        }
+
+        /// <summary>Plain-English main reason the CPU is held back right now, or null when it isn't.</summary>
+        public static string DescribeLimitReason(uint reasonBits)
+        {
+            uint now = reasonBits & 0xFFFFu;
+            if ((now & ((1u << 9) | (1u << 10) | (1u << 11))) != 0) return "power limit";
+            if ((now & ((1u << 0) | (1u << 1))) != 0) return "temp limit";
+            if ((now & ((1u << 6) | (1u << 8))) != 0) return "laptop limit";
+            return null;
+        }
+
+        /// <summary>Technical names of the set limit-reason bits (for the hardware report).</summary>
+        public static string ListLimitReasonBits(uint bits16)
+        {
+            string[] names = { "PROCHOT", "Thermal", "bit2", "bit3", "Graphics", "Auto-HWP", "VR-Thermal", "bit7",
+                               "Current (EDP)", "Core power", "PL1", "PL2", "Multi-core turbo", "Turbo transitions", "bit14", "bit15" };
+            var set = new List<string>();
+            for (int i = 0; i < 16; i++)
+                if ((bits16 & (1u << i)) != 0) set.Add(names[i]);
+            return set.Count == 0 ? "none" : string.Join(", ", set.ToArray());
+        }
+
         public IntelApplyResult ApplyTuning(int? pl1Watts, int? pl2Watts, int? tempLimitC)
         {
             if (!pl1Watts.HasValue && !pl2Watts.HasValue && !tempLimitC.HasValue)
@@ -489,7 +560,7 @@ namespace MHelper.Hardware
                                     int rbOff = (int)((verify1a2 >> 24) & 0x3Fu);
                                     if (rbOff == offset)
                                     {
-                                        applied.Add(string.Format(CultureInfo.InvariantCulture, "Temp {0}°C (TjMax {1}°C - {2})", tjMax - offset, tjMax, offset));
+                                        applied.Add(string.Format(CultureInfo.InvariantCulture, "Temp {0}°C", tjMax - offset));
                                     }
                                     else
                                     {

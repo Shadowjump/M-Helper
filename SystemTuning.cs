@@ -114,7 +114,7 @@ namespace MHelper.Hardware
         private Timer _stabilityTimer;
         private bool _disposed;
 
-        private bool _ryzenAutoApplyOnStartup;
+        private bool _ryzenAutoApplyOnStartup = true;   // on by default (crash guard protects)
         private bool _ryzenApplyPending;
         private bool _crashGuardTriggered;
         private bool _ryzenCoEnabled;
@@ -123,7 +123,7 @@ namespace MHelper.Hardware
         private int _ryzenTdpWatts = 35;
         private bool _ryzenTempEnabled;
         private int _ryzenTempLimitC = 75;
-        private bool _intelAutoApplyOnStartup;
+        private bool _intelAutoApplyOnStartup = true;
         private bool _intelApplyPending;
         private bool _intelCrashGuardTriggered;
         private bool _intelPl1Enabled;

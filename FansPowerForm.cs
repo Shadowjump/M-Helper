@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Globalization;
 using System.Drawing.Drawing2D;
 using System.Threading;
 using System.Windows.Forms;
@@ -71,6 +72,9 @@ namespace MHelper
         private Button _btnResetAuto;
         private Label _lblFanResult;
         private System.Windows.Forms.Timer _rpmTimer;
+        private System.Windows.Forms.Timer _intelLiveTimer;
+        private Label _lblIntelLive;
+        private bool _intelLiveBusy;
         private int _liveCpuRpm = -1;
         private int _liveGpuRpm = -1;
         private int _liveDutyPct = -1;
@@ -143,6 +147,12 @@ namespace MHelper
                 _rpmTimer.Stop();
                 _rpmTimer.Dispose();
                 _rpmTimer = null;
+            }
+            if (_intelLiveTimer != null)
+            {
+                _intelLiveTimer.Stop();
+                _intelLiveTimer.Dispose();
+                _intelLiveTimer = null;
             }
             _toolTip.Dispose();
             base.OnFormClosed(e);
@@ -254,17 +264,17 @@ namespace MHelper
                         {
                             if (diag.PowerLimitLocked && diag.TccOffsetLocked)
                             {
-                                statusText = "BIOS Lock detected on PL1/PL2 & Temp — unlock in MSI Advanced BIOS";
+                                statusText = "Power & temp limits are locked by the BIOS";
                                 statusColor = AccentAmber;
                             }
                             else if (diag.PowerLimitLocked)
                             {
-                                statusText = string.Format("PawnIO v{0} — PL1/PL2 BIOS-locked (Temp unlocked, TjMax {1}°C)", pawnVer, diag.TjMaxC);
+                                statusText = string.Format("Power limits BIOS-locked · Temp limit {0}°C", diag.EffectiveTempLimitC);
                                 statusColor = AccentAmber;
                             }
                             else
                             {
-                                statusText = string.Format("PawnIO v{0} — Live PL1 {1:F0}W / PL2 {2:F0}W / Temp {3}°C", pawnVer, diag.Pl1Watts, diag.Pl2Watts, diag.EffectiveTempLimitC);
+                                statusText = IntelLimitsText(diag);
                                 statusColor = AccentGreen;
                             }
                         }
@@ -288,6 +298,29 @@ namespace MHelper
                     UseMnemonic = false
                 };
                 cardRyzen.Controls.Add(_lblPawnStatus);
+
+                // Intel: live measured CPU power + what is holding it back, on the right of the status row
+                if (_isIntelMode && cpuSupported && modOk && pawnVer != null)
+                {
+                    _lblPawnStatus.Size = new Size(w - cpad - S(206), S(18));
+                    _lblIntelLive = new Label
+                    {
+                        Text = "Using -- W",
+                        Font = UiFonts.Semibold90,
+                        ForeColor = AccentBlue,
+                        TextAlign = ContentAlignment.TopRight,
+                        Location = new Point(w - S(202), cy - S(1)),
+                        Size = new Size(S(190), S(20)),
+                        UseMnemonic = false
+                    };
+                    _toolTip.SetToolTip(_lblIntelLive,
+                        "CPU power measured right now (updates every 1.5 s).\n" +
+                        "\"power limit\" = held back by your PL1 / PL2 watt limits.\n" +
+                        "\"temp limit\" = slowing down to stay under the temp limit.\n" +
+                        "\"laptop limit\" = held back by the laptop's own power delivery.");
+                    cardRyzen.Controls.Add(_lblIntelLive);
+                    StartIntelLiveTimer();
+                }
 
                 if (cpuSupported && modOk && pawnVer == null)
                 {
@@ -1016,8 +1049,7 @@ namespace MHelper
             }
             else
             {
-                _lblRyzenResult.Text = "Applied: " + res.Summary + (enableAuto ? " (60s crash-guard active)" : "");
-                _lblRyzenResult.ForeColor = AccentGreen;
+                SetAppliedMessage(res.Summary, enableAuto);
             }
         }
 
@@ -1084,9 +1116,79 @@ namespace MHelper
             }
             else
             {
-                _lblRyzenResult.Text = "Applied: " + res.Summary + (enableAuto ? " (60s crash-guard active)" : "");
-                _lblRyzenResult.ForeColor = AccentGreen;
+                SetAppliedMessage(res.Summary, enableAuto);
             }
+        }
+
+        private void SetAppliedMessage(string summary, bool autoApply)
+        {
+            string tail;
+            Color color = AccentGreen;
+            if (!autoApply)
+                tail = " Not kept after a reboot (tick Auto-apply to keep it).";
+            else if (StartupTask.IsEnabled())
+                tail = " Kept after reboot and sleep (60 s safety check).";
+            else
+            {
+                tail = " To keep it after a reboot, turn on Run on Startup in the main window.";
+                color = AccentAmber;
+            }
+            _lblRyzenResult.Text = "Applied: " + summary + "." + tail;
+            _lblRyzenResult.ForeColor = color;
+        }
+
+        private static string IntelLimitsText(IntelMsrDiagnostics d)
+        {
+            return string.Format(CultureInfo.InvariantCulture, "Limits now: PL1 {0:F0} W · PL2 {1:F0} W · {2}°C", d.Pl1Watts, d.Pl2Watts, d.EffectiveTempLimitC);
+        }
+
+        private void StartIntelLiveTimer()
+        {
+            if (_intel == null) return;
+            _intel.TryReadLivePower(out _intelLiveW, out _intelLiveBits); // baseline sample
+            _intelLiveTimer = new System.Windows.Forms.Timer { Interval = 1500 };
+            _intelLiveTimer.Tick += delegate { RefreshIntelLive(); };
+            _intelLiveTimer.Start();
+        }
+
+        private double _intelLiveW;
+        private uint _intelLiveBits;
+
+        private void RefreshIntelLive()
+        {
+            if (_intelLiveBusy || _intel == null || IsDisposed) return;
+            _intelLiveBusy = true;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                double watts; uint bits;
+                bool ok = false;
+                IntelMsrDiagnostics diag = null;
+                try
+                {
+                    ok = _intel.TryReadLivePower(out watts, out bits);
+                    diag = _intel.ReadDiagnostics();
+                    if (ok) { _intelLiveW = watts; _intelLiveBits = bits; }
+                }
+                catch { }
+                try
+                {
+                    if (IsDisposed || !IsHandleCreated) { _intelLiveBusy = false; return; }
+                    BeginInvoke((Action)(() =>
+                    {
+                        _intelLiveBusy = false;
+                        if (IsDisposed || _lblIntelLive == null) return;
+                        if (ok)
+                        {
+                            string reason = IntelMsrController.DescribeLimitReason(_intelLiveBits);
+                            _lblIntelLive.Text = string.Format(CultureInfo.InvariantCulture, "Using {0:F0} W", _intelLiveW) + (reason != null ? " · " + reason : "");
+                            _lblIntelLive.ForeColor = reason == "temp limit" ? AccentAmber : AccentBlue;
+                        }
+                        if (diag != null && diag.Ok && !diag.PowerLimitLocked && !_installingPawnIo)
+                            _lblPawnStatus.Text = IntelLimitsText(diag);
+                    }));
+                }
+                catch { _intelLiveBusy = false; }
+            });
         }
 
         private void RefreshWinPower()

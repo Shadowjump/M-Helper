@@ -90,8 +90,8 @@ Uses the signed, HVCI-safe **PawnIO** driver (`RyzenSMU.bin`) — works safely w
    - **TDP Watt Limit:** Caps sustained CPU package power (`15 W` to `115 W`). Great for silent browsing or cooler gaming.
    - **CPU Temp Limit:** Caps maximum CPU temperature (`65 °C` to `95 °C`).
 3. Click **Apply Ryzen Tuning**.
-4. *(Optional)* Check **Auto-apply on startup / wake (60s guard)** to re-apply your Ryzen tuning automatically on boot/wake. If an aggressive undervolt ever causes a crash or reboot within **60 seconds**, M-Helper automatically disables startup auto-apply on next boot so you can't get stuck in a boot loop.
-5. **Resetting CPU tuning:** Rebooting the laptop always restores true BIOS factory CPU voltage & power defaults.
+4. **Keeping it after a reboot:** **Auto-apply on startup / wake (60s guard)** is ticked by default, so your Ryzen tuning is re-applied automatically after a reboot or sleep. This needs **Run on Startup** turned on in the main window (M-Helper tells you if it is off). If an aggressive undervolt ever causes a crash or reboot within **60 seconds**, M-Helper automatically disables startup auto-apply on next boot so you can't get stuck in a boot loop.
+5. **Resetting CPU tuning:** untick **Auto-apply** and reboot. The laptop then starts with the BIOS factory CPU voltage & power defaults.
 
 ### Intel CPU Tuning (Optional — Intel Laptops)
 On Intel laptops the same card shows **Intel CPU Tuning** instead. It uses the same signed PawnIO driver with `IntelMSR.bin`.
@@ -102,8 +102,13 @@ On Intel laptops the same card shows **Intel CPU Tuning** instead. It uses the s
    - **Turbo Burst Limit (PL2):** the power allowed for short bursts (`15 W` to `200 W`).
    - **CPU Temp Limit:** the temperature where the CPU starts slowing down to cool off (`65 °C` to `100 °C`).
 3. Click **Apply Intel Tuning**.
-4. *(Optional)* Check **Auto-apply on startup / wake (60s guard)**, same as on Ryzen.
-5. **"Locked by the BIOS"?** Some MSI laptops lock these limits. You can usually unlock them in the MSI Advanced BIOS (press **Left Alt + Right Ctrl + Right Shift + F2** in the BIOS). Rebooting always restores the factory limits.
+4. **Keeping it after a reboot:** same as on Ryzen. Auto-apply is ticked by default and needs **Run on Startup**.
+5. **Is it working?** The top-right of the card shows the watts your CPU is using right now, and what is holding it back:
+   - **power limit:** your PL1 / PL2 limits are doing their job.
+   - **temp limit:** the CPU is slowing down to stay under your temp limit.
+   - **laptop limit:** the laptop's own power delivery is the limit, not M-Helper.
+   Lowering limits (Quiet / Cool) always works. Raising them above what your BIOS allows may have no effect on some laptops.
+6. **"Locked by the BIOS"?** Some MSI laptops lock these limits. You can usually unlock them in the MSI Advanced BIOS (press **Left Alt + Right Ctrl + Right Shift + F2** in the BIOS). To go back to factory limits, untick **Auto-apply** and reboot.
 
 ---
 
