@@ -12,7 +12,10 @@
   a hint says to restart HWiNFO; USER_GUIDE has the same hint.
 - **Released v1.0.4** (tag v1.0.4, workflow-built zip verified: exe 1.0.4.0 + all 3 modules). Replied on issue #1
   to tomek98543 (HWiNFO restart + ThrottleStop overwriting + power-mode cap + v1.0.4 notes).
-- Next: wait for tomek98543's fresh report; issue #3 (Crosshair 17 HX AI, fans 0 RPM in report) still unanswered.
+- Replied on issue #3 (Crosshair 17 HX AI D2XWGKG, Ultra 9 275HX): Write Safety OK; 0 RPM was real (EC 0x71 duty
+  and 0xC8-0xCB RPM all 0; factory curve 0% on low steps); MSI Center still running; TCC limit 80 °C.
+- Next: wait for tomek98543's fresh report and #3's feedback; add Crosshair 17 HX AI to the README compatibility
+  table once confirmed.
 
 ## 2026-12-05
 - Intel feedback (Vector 16 HX AI, Ultra 9 275HX): "TDP change not seen in HWiNFO, PROCHOT doesn't work, wants 103 °C".
