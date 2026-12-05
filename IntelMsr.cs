@@ -1,0 +1,524 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Management;
+using System.Runtime.InteropServices;
+using System.Text;
+using Microsoft.Win32.SafeHandles;
+
+namespace MHelper.Hardware
+{
+    public sealed class IntelApplyResult
+    {
+        public bool Ok;
+        public string Summary;
+    }
+
+    public sealed class IntelMsrDiagnostics
+    {
+        public bool Ok;
+        public string Error;
+        public ulong Raw606;
+        public ulong Raw610;
+        public ulong Raw614;
+        public bool Has614;
+        public ulong Raw1A2;
+        public double PowerUnitW;
+        public double Pl1Watts;
+        public bool Pl1Enabled;
+        public double Pl2Watts;
+        public bool Pl2Enabled;
+        public bool PowerLimitLocked;
+        public double ThermalSpecWatts;
+        public int TjMaxC;
+        public int TccOffsetC;
+        public int EffectiveTempLimitC;
+        public bool TccOffsetLocked;
+    }
+
+    /// <summary>
+    /// Direct Intel CPU power-limit (PL1/PL2 via MSR 0x610) and temperature-limit
+    /// (TCC Activation Offset via MSR 0x1A2) tuning via the WHQL-signed PawnIO driver
+    /// + signed IntelMSR.bin module (HVCI / VBS compatible — zero WinRing0).
+    /// Always checks BIOS lock bits and reads back registers after writes so locked
+    /// firmware states produce clear, actionable guidance instead of silent failures.
+    /// </summary>
+    public sealed class IntelMsrController : IDisposable
+    {
+        private const string DevicePathNew = @"\\?\GLOBALROOT\Device\PawnIO";
+        private const string DevicePathOld = @"\\.\PawnIO";
+        private const uint ShareReadWrite = 0x00000003;
+        private const uint GenericReadWrite = 0xC0000000;
+        private const uint OpenExisting = 3;
+
+        private const uint DeviceType = 41394u << 16;
+        private const uint IoctlLoadBinary = DeviceType | (0x821u << 2);
+        private const uint IoctlExecuteFn = DeviceType | (0x841u << 2);
+        private const int FunctionNameBytes = 32;
+
+        // Pinned upstream PawnIO.Modules v0.2.12 IntelMSR.bin exact size & SHA-256
+        public const int ExpectedModuleSizeBytes = 5452;
+        public const string ExpectedModuleSha256 = "30A5A302283DE1E080DFEE99E686ECA91D7E53E911095CB91A320FB961F1CE12";
+
+        // Safe UI + CLI bounds
+        public const int MinPl1W = 15;
+        public const int MaxPl1W = 175;
+        public const int MinPl2W = 15;
+        public const int MaxPl2W = 200;
+        public const int MinTempC = 65;
+        public const int MaxTempC = 100;
+
+        // Intel MSR addresses (whitelisted in IntelMSR.p)
+        private const uint MsrTemperatureTarget = 0x000001A2;
+        private const uint MsrRaplPowerUnit = 0x00000606;
+        private const uint MsrPkgPowerLimit = 0x00000610;
+        private const uint MsrPkgPowerInfo = 0x00000614;
+
+        private const string BiosUnlockHint = "To unlock, open MSI Advanced BIOS (Left Alt + Right Ctrl + Right Shift + F2).";
+
+        private readonly object _sync = new object();
+        private readonly bool _isIntelCpu;
+        private readonly string _cpuName;
+        private readonly string _cpuGuardReason;
+        private SafeFileHandle _device;
+        private bool _disposed;
+
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Auto)]
+        private static extern IntPtr CreateFile(
+            string lpFileName, uint dwDesiredAccess, uint dwShareMode,
+            IntPtr lpSecurityAttributes, uint dwCreationDisposition,
+            uint dwFlagsAndAttributes, IntPtr hTemplateFile);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool DeviceIoControl(
+            SafeFileHandle hDevice, uint dwIoControlCode,
+            byte[] lpInBuffer, uint nInBufferSize,
+            byte[] lpOutBuffer, uint nOutBufferSize,
+            out uint lpBytesReturned, IntPtr lpOverlapped);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool DeviceIoControl(
+            IntPtr hDevice, uint dwIoControlCode,
+            byte[] lpInBuffer, uint nInBufferSize,
+            byte[] lpOutBuffer, uint nOutBufferSize,
+            out uint lpBytesReturned, IntPtr lpOverlapped);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool CloseHandle(IntPtr hObject);
+
+        public IntelMsrController()
+        {
+            string name, reason;
+            _isIntelCpu = DetectIntelCpu(out name, out reason);
+            _cpuName = name ?? "";
+            _cpuGuardReason = reason;
+        }
+
+        public bool IsCpuSupported { get { return _isIntelCpu; } }
+        public string CpuName { get { return _cpuName; } }
+        public string CpuGuardReason { get { return _cpuGuardReason; } }
+
+        public static string ModulePath
+        {
+            get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "IntelMSR.bin"); }
+        }
+
+        private static bool DetectIntelCpu(out string cpuName, out string reason)
+        {
+            cpuName = "";
+            try
+            {
+                using (var searcher = new ManagementObjectSearcher("SELECT Manufacturer, Name FROM Win32_Processor"))
+                using (ManagementObjectCollection col = searcher.Get())
+                {
+                    foreach (ManagementBaseObject obj in col)
+                    {
+                        using (obj)
+                        {
+                            string mfg = (obj["Manufacturer"] as string ?? "").Trim();
+                            string name = (obj["Name"] as string ?? "").Trim();
+                            cpuName = name;
+
+                            if (mfg.IndexOf("Intel", StringComparison.OrdinalIgnoreCase) >= 0)
+                            {
+                                reason = null;
+                                return true;
+                            }
+
+                            reason = "Non-Intel processor detected (" + name + "); Intel MSR disabled.";
+                            return false;
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                reason = "CPU detection failed (" + ex.Message + "); Intel MSR locked.";
+                return false;
+            }
+
+            reason = "No CPU detected; Intel MSR locked.";
+            return false;
+        }
+
+        internal static byte[] ReadVerifiedModuleBytes(out string status)
+        {
+            string modPath = ModulePath;
+            if (!File.Exists(modPath))
+            {
+                status = "Missing";
+                return null;
+            }
+            if (AppSettings.IsReparsePointOrSymlink(modPath))
+            {
+                status = "REJECTED (Symlink / Reparse Point)";
+                return null;
+            }
+            try
+            {
+                using (var fs = new FileStream(modPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    if (fs.Length != ExpectedModuleSizeBytes)
+                    {
+                        status = "TAMPERED / SIZE MISMATCH";
+                        return null;
+                    }
+                    byte[] bytes = new byte[ExpectedModuleSizeBytes];
+                    int offset = 0;
+                    while (offset < ExpectedModuleSizeBytes)
+                    {
+                        int n = fs.Read(bytes, offset, ExpectedModuleSizeBytes - offset);
+                        if (n <= 0) break;
+                        offset += n;
+                    }
+                    if (offset != ExpectedModuleSizeBytes || fs.ReadByte() != -1)
+                    {
+                        status = "TAMPERED / SIZE MISMATCH";
+                        return null;
+                    }
+                    string hex = RyzenSmuController.ComputeSha256Hex(bytes);
+                    if (!string.Equals(hex, ExpectedModuleSha256, StringComparison.OrdinalIgnoreCase))
+                    {
+                        status = "TAMPERED / SHA-256 MISMATCH";
+                        return null;
+                    }
+                    status = "Verified (SHA-256 OK)";
+                    return bytes;
+                }
+            }
+            catch (Exception ex)
+            {
+                status = "Unreadable (" + ex.Message + ")";
+                return null;
+            }
+        }
+
+        public static bool VerifyModuleIntegrity(out string status)
+        {
+            return ReadVerifiedModuleBytes(out status) != null;
+        }
+
+        private bool IsLoaded
+        {
+            get { return _device != null && !_device.IsInvalid && !_device.IsClosed; }
+        }
+
+        private bool EnsureLoadedLocked(out string error)
+        {
+            if (IsLoaded) { error = null; return true; }
+            if (!_isIntelCpu) { error = _cpuGuardReason ?? "Unsupported CPU."; return false; }
+
+            string modStatus;
+            byte[] moduleBytes = ReadVerifiedModuleBytes(out modStatus);
+            if (moduleBytes == null)
+            {
+                error = "IntelMSR.bin verification failed (" + modStatus + "); refusing to load into kernel driver.";
+                return false;
+            }
+
+            IntPtr raw = CreateFile(DevicePathNew, GenericReadWrite, ShareReadWrite, IntPtr.Zero, OpenExisting, 0, IntPtr.Zero);
+            if (raw == IntPtr.Zero || raw == new IntPtr(-1))
+                raw = CreateFile(DevicePathOld, GenericReadWrite, ShareReadWrite, IntPtr.Zero, OpenExisting, 0, IntPtr.Zero);
+
+            if (raw == IntPtr.Zero || raw == new IntPtr(-1))
+            {
+                error = RyzenSmuController.IsPawnIoInstalled()
+                    ? "PawnIO driver installed but device handle could not be opened (try rebooting)."
+                    : "PawnIO driver is not installed. Click 'Install PawnIO' first.";
+                return false;
+            }
+
+            uint returned;
+            if (!DeviceIoControl(raw, IoctlLoadBinary, moduleBytes, (uint)moduleBytes.Length, null, 0, out returned, IntPtr.Zero))
+            {
+                int err = Marshal.GetLastWin32Error();
+                CloseHandle(raw);
+                error = "PawnIO failed to load IntelMSR.bin (Win32 error " + err + ").";
+                return false;
+            }
+
+            _device = new SafeFileHandle(raw, true);
+            error = null;
+            return true;
+        }
+
+        private bool ReadMsrLocked(uint msr, out ulong value)
+        {
+            value = 0;
+            long[] outBuf = new long[1];
+            if (!ExecuteLocked("ioctl_read_msr", new long[] { unchecked((long)msr) }, outBuf))
+                return false;
+            value = unchecked((ulong)outBuf[0]);
+            return true;
+        }
+
+        private bool WriteMsrLocked(uint msr, ulong value)
+        {
+            return ExecuteLocked("ioctl_write_msr", new long[] { unchecked((long)msr), unchecked((long)value) }, new long[0]);
+        }
+
+        private bool ExecuteLocked(string fnName, long[] inArgs, long[] outArgs)
+        {
+            if (!IsLoaded) return false;
+
+            byte[] req = new byte[FunctionNameBytes + (inArgs.Length * 8)];
+            byte[] nameBytes = Encoding.ASCII.GetBytes(fnName);
+            Buffer.BlockCopy(nameBytes, 0, req, 0, Math.Min(FunctionNameBytes - 1, nameBytes.Length));
+            if (inArgs.Length > 0)
+                Buffer.BlockCopy(inArgs, 0, req, FunctionNameBytes, inArgs.Length * 8);
+
+            byte[] resp = outArgs.Length > 0 ? new byte[outArgs.Length * 8] : null;
+            uint respLen = resp != null ? (uint)resp.Length : 0u;
+            uint returned;
+            bool ok = DeviceIoControl(_device, IoctlExecuteFn, req, (uint)req.Length, resp, respLen, out returned, IntPtr.Zero);
+            if (!ok) return false;
+
+            if (resp != null && outArgs.Length > 0)
+            {
+                if (returned < respLen) return false;
+                Buffer.BlockCopy(resp, 0, outArgs, 0, outArgs.Length * 8);
+            }
+            return true;
+        }
+
+        public IntelMsrDiagnostics ReadDiagnostics()
+        {
+            lock (_sync)
+            {
+                if (_disposed) return new IntelMsrDiagnostics { Ok = false, Error = "Controller disposed." };
+                if (!_isIntelCpu) return new IntelMsrDiagnostics { Ok = false, Error = _cpuGuardReason ?? "Non-Intel CPU." };
+
+                string loadErr;
+                if (!EnsureLoadedLocked(out loadErr))
+                    return new IntelMsrDiagnostics { Ok = false, Error = loadErr };
+
+                ulong r606, r610, r1a2;
+                if (!ReadMsrLocked(MsrRaplPowerUnit, out r606))
+                    return new IntelMsrDiagnostics { Ok = false, Error = "Failed to read MSR 0x606 (RAPL Power Unit)." };
+                if (!ReadMsrLocked(MsrPkgPowerLimit, out r610))
+                    return new IntelMsrDiagnostics { Ok = false, Error = "Failed to read MSR 0x610 (PKG Power Limit)." };
+                if (!ReadMsrLocked(MsrTemperatureTarget, out r1a2))
+                    return new IntelMsrDiagnostics { Ok = false, Error = "Failed to read MSR 0x1A2 (Temperature Target)." };
+
+                ulong r614;
+                bool has614 = ReadMsrLocked(MsrPkgPowerInfo, out r614);
+
+                int powerUnitBits = (int)(r606 & 0x0Fu);
+                double powerUnitW = powerUnitBits <= 16 ? (1.0 / (1 << powerUnitBits)) : 0.125;
+
+                uint pl1Raw = (uint)(r610 & 0x7FFFu);
+                uint pl2Raw = (uint)((r610 >> 32) & 0x7FFFu);
+                bool pl1En = ((r610 >> 15) & 1UL) != 0;
+                bool pl2En = ((r610 >> 47) & 1UL) != 0;
+                bool plLocked = ((r610 >> 63) & 1UL) != 0;
+
+                int tjMax = (int)((r1a2 >> 16) & 0xFFu);
+                int tccOff = (int)((r1a2 >> 24) & 0x3Fu);
+                bool tccLocked = ((r1a2 >> 30) & 1UL) != 0;
+
+                return new IntelMsrDiagnostics
+                {
+                    Ok = true,
+                    Raw606 = r606,
+                    Raw610 = r610,
+                    Raw614 = has614 ? r614 : 0UL,
+                    Has614 = has614,
+                    Raw1A2 = r1a2,
+                    PowerUnitW = powerUnitW,
+                    Pl1Watts = Math.Round(pl1Raw * powerUnitW, 1),
+                    Pl1Enabled = pl1En,
+                    Pl2Watts = Math.Round(pl2Raw * powerUnitW, 1),
+                    Pl2Enabled = pl2En,
+                    PowerLimitLocked = plLocked,
+                    ThermalSpecWatts = has614 ? Math.Round((r614 & 0x7FFFu) * powerUnitW, 1) : 0.0,
+                    TjMaxC = tjMax,
+                    TccOffsetC = tccOff,
+                    EffectiveTempLimitC = tjMax > 0 ? Math.Max(0, tjMax - tccOff) : 0,
+                    TccOffsetLocked = tccLocked
+                };
+            }
+        }
+
+        public IntelApplyResult ApplyTuning(int? pl1Watts, int? pl2Watts, int? tempLimitC)
+        {
+            if (!pl1Watts.HasValue && !pl2Watts.HasValue && !tempLimitC.HasValue)
+                return new IntelApplyResult { Ok = false, Summary = "Select at least one limit (PL1, PL2, or Temp) to apply." };
+
+            lock (_sync)
+            {
+                if (_disposed) return new IntelApplyResult { Ok = false, Summary = "Intel MSR controller disposed." };
+                if (!_isIntelCpu) return new IntelApplyResult { Ok = false, Summary = _cpuGuardReason ?? "Non-Intel CPU." };
+
+                string loadErr;
+                if (!EnsureLoadedLocked(out loadErr))
+                    return new IntelApplyResult { Ok = false, Summary = loadErr };
+
+                var applied = new List<string>();
+                var failures = new List<string>();
+
+                // --- 1. PL1 / PL2 Power Limits (MSR 0x610) ---
+                if (pl1Watts.HasValue || pl2Watts.HasValue)
+                {
+                    ulong r606, r610;
+                    if (!ReadMsrLocked(MsrRaplPowerUnit, out r606) || !ReadMsrLocked(MsrPkgPowerLimit, out r610))
+                    {
+                        failures.Add("Could not read MSR 0x606/0x610.");
+                    }
+                    else if (((r610 >> 63) & 1UL) != 0)
+                    {
+                        failures.Add("Power limits are locked by the BIOS.");
+                    }
+                    else
+                    {
+                        int powerUnitBits = (int)(r606 & 0x0Fu);
+                        double powerUnitW = powerUnitBits <= 16 ? (1.0 / (1 << powerUnitBits)) : 0.125;
+
+                        int curPl1 = (int)Math.Round((r610 & 0x7FFFu) * powerUnitW);
+                        int curPl2 = (int)Math.Round(((r610 >> 32) & 0x7FFFu) * powerUnitW);
+
+                        int targetPl1 = pl1Watts.HasValue ? Math.Max(MinPl1W, Math.Min(MaxPl1W, pl1Watts.Value)) : curPl1;
+                        int targetPl2 = pl2Watts.HasValue ? Math.Max(MinPl2W, Math.Min(MaxPl2W, pl2Watts.Value)) : curPl2;
+
+                        if (pl1Watts.HasValue && pl2Watts.HasValue && targetPl2 < targetPl1)
+                            targetPl2 = targetPl1;
+
+                        ulong next610 = r610 & ~(1UL << 63); // Never set hardware lock bit
+                        if (pl1Watts.HasValue)
+                        {
+                            ulong rawPl1 = (ulong)Math.Max(1, Math.Min(0x7FFF, (int)Math.Round(targetPl1 / powerUnitW)));
+                            next610 = (next610 & ~0x7FFFUL) | rawPl1 | (1UL << 15);
+                        }
+                        if (pl2Watts.HasValue)
+                        {
+                            ulong rawPl2 = (ulong)Math.Max(1, Math.Min(0x7FFF, (int)Math.Round(targetPl2 / powerUnitW)));
+                            next610 = (next610 & ~(0x7FFFUL << 32)) | (rawPl2 << 32) | (1UL << 47);
+                        }
+
+                        if (!WriteMsrLocked(MsrPkgPowerLimit, next610))
+                        {
+                            failures.Add("Power limits were rejected by the BIOS.");
+                        }
+                        else
+                        {
+                            ulong verify610;
+                            if (!ReadMsrLocked(MsrPkgPowerLimit, out verify610))
+                            {
+                                failures.Add("PL1/PL2 written but read-back verification failed.");
+                            }
+                            else
+                            {
+                                double rbPl1 = (verify610 & 0x7FFFu) * powerUnitW;
+                                double rbPl2 = ((verify610 >> 32) & 0x7FFFu) * powerUnitW;
+                                bool pl1Match = !pl1Watts.HasValue || Math.Abs(rbPl1 - targetPl1) <= 1.5;
+                                bool pl2Match = !pl2Watts.HasValue || Math.Abs(rbPl2 - targetPl2) <= 1.5;
+                                if (pl1Match && pl2Match)
+                                {
+                                    if (pl1Watts.HasValue) applied.Add(string.Format(CultureInfo.InvariantCulture, "PL1 {0}W", targetPl1));
+                                    if (pl2Watts.HasValue) applied.Add(string.Format(CultureInfo.InvariantCulture, "PL2 {0}W", targetPl2));
+                                }
+                                else
+                                {
+                                    failures.Add("Power limits were ignored by the BIOS.");
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // --- 2. CPU Temp Limit / PROCHOT TCC Offset (MSR 0x1A2) ---
+                if (tempLimitC.HasValue)
+                {
+                    ulong r1a2;
+                    if (!ReadMsrLocked(MsrTemperatureTarget, out r1a2))
+                    {
+                        failures.Add("Could not read MSR 0x1A2 (Temperature Target).");
+                    }
+                    else
+                    {
+                        int tjMax = (int)((r1a2 >> 16) & 0xFFu);
+                        bool tccLocked = ((r1a2 >> 30) & 1UL) != 0;
+                        if (tjMax < 70 || tjMax > 120)
+                        {
+                            failures.Add("Unexpected TjMax (" + tjMax + "°C) in MSR 0x1A2; temp limit skipped for safety.");
+                        }
+                        else if (tccLocked)
+                        {
+                            failures.Add("Temp limit is locked by the BIOS.");
+                        }
+                        else
+                        {
+                            int reqTemp = Math.Max(MinTempC, Math.Min(tjMax, tempLimitC.Value));
+                            int offset = Math.Max(0, Math.Min(63, tjMax - reqTemp));
+                            ulong next1a2 = (r1a2 & ~(0x3FUL << 24)) | ((ulong)offset << 24);
+                            next1a2 &= ~(1UL << 30); // Never set lock bit
+
+                            if (!WriteMsrLocked(MsrTemperatureTarget, next1a2))
+                            {
+                                failures.Add("Temp limit was rejected by the BIOS.");
+                            }
+                            else
+                            {
+                                ulong verify1a2;
+                                if (!ReadMsrLocked(MsrTemperatureTarget, out verify1a2))
+                                {
+                                    failures.Add("Temp limit written but read-back verification failed.");
+                                }
+                                else
+                                {
+                                    int rbOff = (int)((verify1a2 >> 24) & 0x3Fu);
+                                    if (rbOff == offset)
+                                    {
+                                        applied.Add(string.Format(CultureInfo.InvariantCulture, "Temp {0}°C (TjMax {1}°C - {2})", tjMax - offset, tjMax, offset));
+                                    }
+                                    else
+                                    {
+                                        failures.Add("Temp limit is locked by the BIOS.");
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Show the BIOS unlock hint once, even when both power and temp limits are locked.
+                string biosHint = failures.Exists(f => f.Contains("BIOS")) ? " " + BiosUnlockHint : "";
+                if (failures.Count == 0 && applied.Count > 0)
+                    return new IntelApplyResult { Ok = true, Summary = string.Join(", ", applied.ToArray()) };
+                if (applied.Count > 0)
+                    return new IntelApplyResult { Ok = false, Summary = "Partly applied (" + string.Join(", ", applied.ToArray()) + "). " + string.Join(" ", failures.ToArray()) + biosHint };
+                return new IntelApplyResult { Ok = false, Summary = string.Join(" ", failures.ToArray()) + biosHint };
+            }
+        }
+
+        public void Dispose()
+        {
+            lock (_sync)
+            {
+                if (_disposed) return;
+                _disposed = true;
+                if (_device != null) { _device.Dispose(); _device = null; }
+            }
+        }
+    }
+}

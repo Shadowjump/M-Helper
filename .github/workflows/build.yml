@@ -20,7 +20,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Verify RyzenSMU.bin size & SHA-256
+      - name: Verify PawnIO modules (RyzenSMU.bin & IntelMSR.bin) size & SHA-256
         shell: powershell
         run: |
           $item = Get-Item .\RyzenSMU.bin
@@ -32,6 +32,15 @@ jobs:
           if ($actual -ne $expected) {
             throw "RyzenSMU.bin SHA-256 mismatch: $actual"
           }
+          $intelItem = Get-Item .\IntelMSR.bin
+          if ($intelItem.Length -ne 5452) {
+            throw "Unexpected IntelMSR.bin size: $($intelItem.Length)"
+          }
+          $intelActual = (Get-FileHash .\IntelMSR.bin -Algorithm SHA256).Hash
+          $intelExpected = "30A5A302283DE1E080DFEE99E686ECA91D7E53E911095CB91A320FB961F1CE12"
+          if ($intelActual -ne $intelExpected) {
+            throw "IntelMSR.bin SHA-256 mismatch: $intelActual"
+          }
 
       - name: Compile M-Helper.exe (strict warnings-as-errors)
         shell: powershell
@@ -42,7 +51,7 @@ jobs:
         shell: powershell
         run: |
           New-Item -ItemType Directory -Path .\dist\M-Helper -Force | Out-Null
-          Copy-Item .\M-Helper.exe, .\RyzenSMU.bin, .\README.md, .\USER_GUIDE.md, .\LICENSE, .\THIRD_PARTY_NOTICES.md -Destination .\dist\M-Helper\
+          Copy-Item .\M-Helper.exe, .\RyzenSMU.bin, .\IntelMSR.bin, .\README.md, .\USER_GUIDE.md, .\LICENSE, .\THIRD_PARTY_NOTICES.md -Destination .\dist\M-Helper\
           Compress-Archive -Path .\dist\M-Helper\* -DestinationPath .\dist\M-Helper-win-x64.zip -Force
 
       - name: Upload Build Artifact

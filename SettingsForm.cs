@@ -141,10 +141,10 @@ namespace MHelper
 
             // --- CARD 2: FANS + POWER SUB-WINDOW ---
             var cardFp = CreateCard(pad, y, w, S(138), "FANS + POWER SUB-WINDOW");
-            _chkRyzen = CreateCheck("Ryzen CPU Tuning (Curve Optimizer, TDP & Temp Limit)", cpad, S(30));
+            _chkRyzen = CreateCheck("CPU Tuning (Ryzen SMU / Intel PL1-PL2 & Temp)", cpad, S(30));
             var lblRyzenNote = new Label
             {
-                Text = "Unchecking also disables startup/wake SMU auto-apply.",
+                Text = "Unchecking also turns off CPU tuning auto-apply at startup/wake.",
                 Font = UiFonts.Regular80,
                 ForeColor = TextMuted,
                 Location = new Point(cpad + S(22), S(51)),
@@ -167,7 +167,7 @@ namespace MHelper
 
             _lblStatus = new Label
             {
-                Text = "Disabled categories are hidden and their polling is turned off.",
+                Text = "Disabled categories are hidden and stop polling.",
                 Font = UiFonts.Regular80,
                 ForeColor = TextMuted,
                 Location = new Point(pad, y),

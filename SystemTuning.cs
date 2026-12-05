@@ -41,6 +41,18 @@ namespace MHelper.Hardware
         public bool CrashGuardTriggered;
     }
 
+    public sealed class IntelSnapshotSettings
+    {
+        public bool AutoApplyOnStartup;
+        public bool Pl1Enabled;
+        public int Pl1Watts;
+        public bool Pl2Enabled;
+        public int Pl2Watts;
+        public bool TempEnabled;
+        public int TempLimitC;
+        public bool CrashGuardTriggered;
+    }
+
     public sealed class KeyboardRgbSettings
     {
         public KeyboardRgbMode Mode;
@@ -111,6 +123,15 @@ namespace MHelper.Hardware
         private int _ryzenTdpWatts = 35;
         private bool _ryzenTempEnabled;
         private int _ryzenTempLimitC = 75;
+        private bool _intelAutoApplyOnStartup;
+        private bool _intelApplyPending;
+        private bool _intelCrashGuardTriggered;
+        private bool _intelPl1Enabled;
+        private int _intelPl1Watts = 45;
+        private bool _intelPl2Enabled;
+        private int _intelPl2Watts = 65;
+        private bool _intelTempEnabled;
+        private int _intelTempLimitC = 85;
         private KeyboardRgbMode _rgbMode = KeyboardRgbMode.Static;
         private int _rgbColor = 0xE11D48;
         private int _rgbBrightness = 100;
@@ -221,6 +242,39 @@ namespace MHelper.Hardware
                 _ryzenTempEnabled = tempEn;
                 _ryzenTempLimitC = temp;
                 if (_ryzenAutoApplyOnStartup) _crashGuardTriggered = false;
+            }
+        }
+
+        public IntelSnapshotSettings GetIntelSnapshot()
+        {
+            lock (_gate)
+            {
+                return new IntelSnapshotSettings
+                {
+                    AutoApplyOnStartup = _intelAutoApplyOnStartup,
+                    Pl1Enabled = _intelPl1Enabled,
+                    Pl1Watts = _intelPl1Watts,
+                    Pl2Enabled = _intelPl2Enabled,
+                    Pl2Watts = _intelPl2Watts,
+                    TempEnabled = _intelTempEnabled,
+                    TempLimitC = _intelTempLimitC,
+                    CrashGuardTriggered = _intelCrashGuardTriggered
+                };
+            }
+        }
+
+        public void UpdateIntelPreferences(bool autoApply, bool pl1En, int pl1, bool pl2En, int pl2, bool tempEn, int temp)
+        {
+            lock (_gate)
+            {
+                _intelAutoApplyOnStartup = autoApply && _categories.ShowRyzenTuning;
+                _intelPl1Enabled = pl1En;
+                _intelPl1Watts = Math.Max(IntelMsrController.MinPl1W, Math.Min(IntelMsrController.MaxPl1W, pl1));
+                _intelPl2Enabled = pl2En;
+                _intelPl2Watts = Math.Max(IntelMsrController.MinPl2W, Math.Min(IntelMsrController.MaxPl2W, pl2));
+                _intelTempEnabled = tempEn;
+                _intelTempLimitC = Math.Max(IntelMsrController.MinTempC, Math.Min(IntelMsrController.MaxTempC, temp));
+                if (_intelAutoApplyOnStartup) _intelCrashGuardTriggered = false;
             }
         }
 
@@ -344,10 +398,11 @@ namespace MHelper.Hardware
             lock (_gate)
             {
                 _categories = updated != null ? updated.Clone() : new UiCategorySettings();
-                // Never run background SMU startup/wake auto-apply if Ryzen Tuning category is disabled
+                // Never run background SMU/MSR startup/wake auto-apply if CPU Tuning category is disabled
                 if (!_categories.ShowRyzenTuning)
                 {
                     _ryzenAutoApplyOnStartup = false;
+                    _intelAutoApplyOnStartup = false;
                 }
                 // Never run background custom fan startup/wake auto-apply if Custom Fan Curves category is disabled
                 if (!_categories.ShowCustomFanCurves)
@@ -462,6 +517,23 @@ namespace MHelper.Hardware
                             if (int.TryParse(v, out iv))
                                 s._ryzenTempLimitC = Math.Max(RyzenSmuController.MinTempC, Math.Min(RyzenSmuController.MaxTempC, iv));
                             break;
+                        case "IntelAutoApplyOnStartup": if (bool.TryParse(v, out bv)) s._intelAutoApplyOnStartup = bv; break;
+                        case "IntelApplyPending": if (bool.TryParse(v, out bv)) s._intelApplyPending = bv; break;
+                        case "IntelPl1Enabled": if (bool.TryParse(v, out bv)) s._intelPl1Enabled = bv; break;
+                        case "IntelPl1Watts":
+                            if (int.TryParse(v, out iv))
+                                s._intelPl1Watts = Math.Max(IntelMsrController.MinPl1W, Math.Min(IntelMsrController.MaxPl1W, iv));
+                            break;
+                        case "IntelPl2Enabled": if (bool.TryParse(v, out bv)) s._intelPl2Enabled = bv; break;
+                        case "IntelPl2Watts":
+                            if (int.TryParse(v, out iv))
+                                s._intelPl2Watts = Math.Max(IntelMsrController.MinPl2W, Math.Min(IntelMsrController.MaxPl2W, iv));
+                            break;
+                        case "IntelTempEnabled": if (bool.TryParse(v, out bv)) s._intelTempEnabled = bv; break;
+                        case "IntelTempLimitC":
+                            if (int.TryParse(v, out iv))
+                                s._intelTempLimitC = Math.Max(IntelMsrController.MinTempC, Math.Min(IntelMsrController.MaxTempC, iv));
+                            break;
                         case "CatLiveTelemetry": if (bool.TryParse(v, out bv)) s._categories.ShowLiveTelemetry = bv; break;
                         case "CatPerformanceModes": if (bool.TryParse(v, out bv)) s._categories.ShowPerformanceModes = bv; break;
                         case "CatFansCooling": if (bool.TryParse(v, out bv)) s._categories.ShowFansCooling = bv; break;
@@ -505,18 +577,31 @@ namespace MHelper.Hardware
                 if (!s._categories.ShowRyzenTuning)
                 {
                     s._ryzenAutoApplyOnStartup = false;
+                    s._intelAutoApplyOnStartup = false;
                 }
                 if (!s._categories.ShowCustomFanCurves || s._customFanCpuSpeeds == null || s._customFanGpuSpeeds == null)
                 {
                     s._customFanEnabled = false;
                 }
 
-                // H4 Crash Guard: if RyzenApplyPending is still True on startup, clear pending & auto-apply
+                // H4 Crash Guard: if RyzenApplyPending or IntelApplyPending is still True on startup, clear pending & auto-apply
+                bool needsGuardSave = false;
                 if (s._ryzenApplyPending)
                 {
                     s._crashGuardTriggered = true;
                     s._ryzenApplyPending = false;
                     s._ryzenAutoApplyOnStartup = false;
+                    needsGuardSave = true;
+                }
+                if (s._intelApplyPending)
+                {
+                    s._intelCrashGuardTriggered = true;
+                    s._intelApplyPending = false;
+                    s._intelAutoApplyOnStartup = false;
+                    needsGuardSave = true;
+                }
+                if (needsGuardSave)
+                {
                     string ignoreErr;
                     s.Save(out ignoreErr);
                 }
@@ -558,6 +643,14 @@ namespace MHelper.Hardware
                 sb.AppendLine("RyzenTdpWatts=" + _ryzenTdpWatts);
                 sb.AppendLine("RyzenTempEnabled=" + _ryzenTempEnabled);
                 sb.AppendLine("RyzenTempLimitC=" + _ryzenTempLimitC);
+                sb.AppendLine("IntelAutoApplyOnStartup=" + _intelAutoApplyOnStartup);
+                sb.AppendLine("IntelApplyPending=" + _intelApplyPending);
+                sb.AppendLine("IntelPl1Enabled=" + _intelPl1Enabled);
+                sb.AppendLine("IntelPl1Watts=" + _intelPl1Watts);
+                sb.AppendLine("IntelPl2Enabled=" + _intelPl2Enabled);
+                sb.AppendLine("IntelPl2Watts=" + _intelPl2Watts);
+                sb.AppendLine("IntelTempEnabled=" + _intelTempEnabled);
+                sb.AppendLine("IntelTempLimitC=" + _intelTempLimitC);
                 sb.AppendLine("CatLiveTelemetry=" + _categories.ShowLiveTelemetry);
                 sb.AppendLine("CatPerformanceModes=" + _categories.ShowPerformanceModes);
                 sb.AppendLine("CatFansCooling=" + _categories.ShowFansCooling);
@@ -677,12 +770,65 @@ namespace MHelper.Hardware
             return res;
         }
 
+        public IntelApplyResult ApplyIntelWithCrashGuard(IntelMsrController intel, int? pl1, int? pl2, int? temp)
+        {
+            if (intel == null)
+                return new IntelApplyResult { Ok = false, Summary = "Intel MSR controller unavailable." };
+
+            string saveErr;
+            lock (_gate)
+            {
+                _intelApplyPending = true;
+                if (!SaveLocked(out saveErr))
+                {
+                    _intelApplyPending = false;
+                    return new IntelApplyResult
+                    {
+                        Ok = false,
+                        Summary = "Cannot persist crash-guard marker (" + saveErr + "); Intel MSR apply aborted."
+                    };
+                }
+            }
+
+            IntelApplyResult res = intel.ApplyTuning(pl1, pl2, temp);
+
+            lock (_gate)
+            {
+                if (!res.Ok)
+                {
+                    _intelApplyPending = false;
+                    if (_stabilityTimer != null && !_ryzenApplyPending)
+                    {
+                        _stabilityTimer.Change(Timeout.Infinite, Timeout.Infinite);
+                    }
+                    string ignoreErr;
+                    SaveLocked(out ignoreErr);
+                    return res;
+                }
+
+                if (!_disposed)
+                {
+                    if (_stabilityTimer == null)
+                    {
+                        _stabilityTimer = new Timer(OnStabilityWindowElapsed, null, StabilityGuardWindowMs, Timeout.Infinite);
+                    }
+                    else
+                    {
+                        _stabilityTimer.Change(StabilityGuardWindowMs, Timeout.Infinite);
+                    }
+                }
+            }
+
+            return res;
+        }
+
         private void OnStabilityWindowElapsed(object state)
         {
             lock (_gate)
             {
-                if (_disposed || !_ryzenApplyPending) return;
+                if (_disposed || (!_ryzenApplyPending && !_intelApplyPending)) return;
                 _ryzenApplyPending = false;
+                _intelApplyPending = false;
                 string ignoreErr;
                 SaveLocked(out ignoreErr);
             }

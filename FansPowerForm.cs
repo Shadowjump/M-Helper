@@ -24,6 +24,8 @@ namespace MHelper
 
         private readonly MsiAcpi _acpi;
         private readonly RyzenSmuController _smu;
+        private readonly IntelMsrController _intel;
+        private readonly bool _isIntelMode;
         private readonly AppSettings _settings;
         private readonly UiCategorySettings _cats;
         private readonly Action _onChanged;
@@ -81,10 +83,12 @@ namespace MHelper
 
         private int S(int px) { return (int)Math.Round(px * _dpi); }
 
-        public FansPowerForm(MsiAcpi acpi, RyzenSmuController smu, AppSettings settings, Action onChanged)
+        public FansPowerForm(MsiAcpi acpi, RyzenSmuController smu, IntelMsrController intel, AppSettings settings, Action onChanged)
         {
             _acpi = acpi;
             _smu = smu;
+            _intel = intel;
+            _isIntelMode = intel != null && intel.IsCpuSupported;
             _settings = settings;
             _cats = settings.GetCategories();
             _onChanged = onChanged;
@@ -152,7 +156,7 @@ namespace MHelper
             int w = ClientSize.Width - pad * 2;
 
             var subParts = new List<string>();
-            if (_cats.ShowRyzenTuning) subParts.Add("Ryzen SMU");
+            if (_cats.ShowRyzenTuning) subParts.Add(_isIntelMode ? "Intel Power" : "Ryzen SMU");
             if (_cats.ShowWindowsPower) subParts.Add("Windows Power");
             if (_cats.ShowCustomFanCurves) subParts.Add("Fan Control");
 
@@ -201,40 +205,76 @@ namespace MHelper
             var body = new Panel { Location = new Point(1, hdr.Bottom), Width = ClientSize.Width - 2, BackColor = BgWindow };
             int y = S(4);
 
-            // --- CARD 1: RYZEN 9 9955HX SMU TUNING ---
+            // --- CARD 1: CPU TUNING (RYZEN SMU OR INTEL PL1/PL2 + TEMP) ---
             if (_cats.ShowRyzenTuning)
             {
-                var cardRyzen = CreateCard(pad - 1, y, w, S(286), "RYZEN CPU TUNING (CURVE OPTIMIZER + TDP LIMITER)");
-                cardRyzen.Controls.Add(CreateInfoBadge(w - cpad - S(18), S(7),
-                    "• Curve Optimizer (CO): Negative values undervolt all CPU cores for lower temps and higher clocks.\n" +
-                    "• TDP / Temp Limits: Caps sustained package power (W) and max CPU temperature (°C).\n" +
-                    "• 60s Safety Guard: Startup/wake auto-apply automatically disables itself if the system crashes within 60 seconds."));
+                string cardTitle = _isIntelMode
+                    ? "INTEL CPU TUNING (PL1 / PL2 WATT & TEMP LIMITS)"
+                    : "RYZEN CPU TUNING (CURVE OPTIMIZER + TDP LIMITER)";
+                string cardTip = _isIntelMode
+                    ? "• PL1 / PL2 Watt Limits: Caps sustained (PL1) and short burst (PL2) CPU power in Watts via MSR 0x610.\n" +
+                      "• CPU Temp Limit: Sets PROCHOT TCC Activation Offset via MSR 0x1A2 so the CPU throttles at your target °C.\n" +
+                      "• BIOS Locks: If your BIOS locks MSR 0x610 or 0x1A2, unlock it in MSI Advanced BIOS (Left Alt + Right Ctrl + Right Shift + F2).\n" +
+                      "• 60s Safety Guard: Startup/wake auto-apply automatically disables itself if the system crashes within 60 seconds."
+                    : "• Curve Optimizer (CO): Negative values undervolt all CPU cores for lower temps and higher clocks.\n" +
+                      "• TDP / Temp Limits: Caps sustained package power (W) and max CPU temperature (°C).\n" +
+                      "• 60s Safety Guard: Startup/wake auto-apply automatically disables itself if the system crashes within 60 seconds.";
+
+                var cardRyzen = CreateCard(pad - 1, y, w, S(298), cardTitle);
+                cardRyzen.Controls.Add(CreateInfoBadge(w - cpad - S(18), S(7), cardTip));
                 int cy = S(28);
 
                 string pawnVer = RyzenSmuController.GetInstalledPawnIoVersion();
                 string modStatus;
-                bool modOk = RyzenSmuController.VerifyModuleIntegrity(out modStatus);
+                bool modOk = _isIntelMode
+                    ? IntelMsrController.VerifyModuleIntegrity(out modStatus)
+                    : RyzenSmuController.VerifyModuleIntegrity(out modStatus);
+                bool cpuSupported = _isIntelMode ? _intel.IsCpuSupported : _smu.IsCpuSupported;
 
                 string statusText;
                 Color statusColor;
-                if (!_smu.IsCpuSupported)
+                if (!cpuSupported)
                 {
-                    statusText = _smu.CpuGuardReason;
+                    statusText = _isIntelMode ? _intel.CpuGuardReason : _smu.CpuGuardReason;
                     statusColor = AccentAmber;
                 }
                 else if (!modOk)
                 {
-                    statusText = "RyzenSMU.bin " + modStatus + " — SMU writes disabled";
+                    statusText = (_isIntelMode ? "IntelMSR.bin " : "RyzenSMU.bin ") + modStatus + " — CPU writes disabled";
                     statusColor = AccentAmber;
                 }
                 else if (pawnVer != null)
                 {
                     statusText = "PawnIO v" + pawnVer + " (WHQL-signed, HVCI safe) — Ready";
                     statusColor = AccentGreen;
+                    if (_isIntelMode)
+                    {
+                        IntelMsrDiagnostics diag = _intel.ReadDiagnostics();
+                        if (diag.Ok)
+                        {
+                            if (diag.PowerLimitLocked && diag.TccOffsetLocked)
+                            {
+                                statusText = "BIOS Lock detected on PL1/PL2 & Temp — unlock in MSI Advanced BIOS";
+                                statusColor = AccentAmber;
+                            }
+                            else if (diag.PowerLimitLocked)
+                            {
+                                statusText = string.Format("PawnIO v{0} — PL1/PL2 BIOS-locked (Temp unlocked, TjMax {1}°C)", pawnVer, diag.TjMaxC);
+                                statusColor = AccentAmber;
+                            }
+                            else
+                            {
+                                statusText = string.Format("PawnIO v{0} — Live PL1 {1:F0}W / PL2 {2:F0}W / Temp {3}°C", pawnVer, diag.Pl1Watts, diag.Pl2Watts, diag.EffectiveTempLimitC);
+                                statusColor = AccentGreen;
+                            }
+                        }
+                    }
                 }
                 else
                 {
-                    statusText = "PawnIO driver not installed (needed for Ryzen SMU undervolt & TDP)";
+                    statusText = _isIntelMode
+                        ? "PawnIO driver not installed (needed for Intel Watt & Temp limits)"
+                        : "PawnIO driver not installed (needed for Ryzen SMU undervolt & TDP)";
                     statusColor = AccentAmber;
                 }
 
@@ -249,7 +289,7 @@ namespace MHelper
                 };
                 cardRyzen.Controls.Add(_lblPawnStatus);
 
-                if (_smu.IsCpuSupported && modOk && pawnVer == null)
+                if (cpuSupported && modOk && pawnVer == null)
                 {
                     _btnInstallPawn = CreateButton("Install PawnIO", w - S(118), cy - S(3), S(106), S(24));
                     _btnInstallPawn.BackColor = AccentBlue;
@@ -260,78 +300,144 @@ namespace MHelper
 
                 cy += S(26);
                 int pw = (w - cpad * 2 - gap * 3) / 4;
-                var btnP1 = CreateButton("Quiet 35W (-25)", cpad, cy, pw, S(26));
-                var btnP2 = CreateButton("Game 75C (-25)", cpad + pw + gap, cy, pw, S(26));
-                var btnP3 = CreateButton("Only -25 CO", cpad + (pw + gap) * 2, cy, pw, S(26));
-                var btnP4 = CreateButton("0 CO / 115W", cpad + (pw + gap) * 3, cy, pw, S(26));
-                btnP1.Click += delegate { LoadPreset(true, -25, true, 35, true, 75, null); };
-                btnP2.Click += delegate { LoadPreset(true, -25, false, 35, true, 75, null); };
-                btnP3.Click += delegate { LoadPreset(true, -25, false, 115, false, 95, null); };
-                btnP4.Click += delegate { LoadPreset(true, 0, true, 115, true, 95, "Preset loaded (0 CO, 115W, 95°C) — reboot restores true BIOS fused power defaults."); };
-                cardRyzen.Controls.AddRange(new Control[] { btnP1, btnP2, btnP3, btnP4 });
+                if (_isIntelMode)
+                {
+                    var btnP1 = CreateButton("Quiet 35/45W", cpad, cy, pw, S(26));
+                    var btnP2 = CreateButton("Cool 45/65W", cpad + pw + gap, cy, pw, S(26));
+                    var btnP3 = CreateButton("Perf 65/95W", cpad + (pw + gap) * 2, cy, pw, S(26));
+                    var btnP4 = CreateButton("Max 115/150W", cpad + (pw + gap) * 3, cy, pw, S(26));
+                    btnP1.Click += delegate { LoadPreset(true, 35, true, 45, true, 80, null); };
+                    btnP2.Click += delegate { LoadPreset(true, 45, true, 65, true, 85, null); };
+                    btnP3.Click += delegate { LoadPreset(true, 65, true, 95, true, 90, null); };
+                    btnP4.Click += delegate { LoadPreset(true, 115, true, 150, true, 95, "Preset loaded (115W / 150W, 95°C) — reboot restores stock BIOS power defaults."); };
+                    cardRyzen.Controls.AddRange(new Control[] { btnP1, btnP2, btnP3, btnP4 });
 
-                cy += S(36);
-                _chkCo = new CheckBox { Text = "All-Core Undervolt (CO)", ForeColor = TextPrimary, Location = new Point(cpad, cy), AutoSize = true, UseMnemonic = false };
-                _lblCoVal = new Label { Text = "-25", Font = UiFonts.Semibold90, ForeColor = AccentBlue, TextAlign = ContentAlignment.TopRight, Location = new Point(w - S(84), cy), Size = new Size(S(72), S(18)), UseMnemonic = false };
-                _sldCo = new ModernSlider(RyzenSmuController.MinCo, RyzenSmuController.MaxCo, -25, 1, AccentBlue)
-                {
-                    BackColor = BgCard,
-                    Location = new Point(cpad - S(4), cy + S(21)),
-                    Size = new Size(w - (cpad - S(4)) * 2, S(24))
-                };
-                _sldCo.ValueChanged += delegate
-                {
-                    if (_loading) return;
-                    _lblCoVal.Text = _sldCo.Value.ToString();
-                    _chkCo.Checked = true;
-                };
-                cardRyzen.Controls.AddRange(new Control[] { _chkCo, _lblCoVal, _sldCo });
+                    cy += S(36);
+                    _chkCo = new CheckBox { Text = "Sustained Watt Limit (PL1)", ForeColor = TextPrimary, Location = new Point(cpad, cy), AutoSize = true, UseMnemonic = false };
+                    _lblCoVal = new Label { Text = "45 W", Font = UiFonts.Semibold90, ForeColor = AccentBlue, TextAlign = ContentAlignment.TopRight, Location = new Point(w - S(84), cy), Size = new Size(S(72), S(18)), UseMnemonic = false };
+                    _sldCo = new ModernSlider(IntelMsrController.MinPl1W, IntelMsrController.MaxPl1W, 45, 5, AccentBlue)
+                    {
+                        BackColor = BgCard,
+                        Location = new Point(cpad - S(4), cy + S(21)),
+                        Size = new Size(w - (cpad - S(4)) * 2, S(24))
+                    };
+                    _sldCo.ValueChanged += delegate
+                    {
+                        if (_loading) return;
+                        _lblCoVal.Text = _sldCo.Value + " W";
+                        _chkCo.Checked = true;
+                    };
+                    cardRyzen.Controls.AddRange(new Control[] { _chkCo, _lblCoVal, _sldCo });
 
-                cy += S(48);
-                _chkTdp = new CheckBox { Text = "TDP Watt Limit (STAPM / PPT)", ForeColor = TextPrimary, Location = new Point(cpad, cy), AutoSize = true, UseMnemonic = false };
-                _lblTdpVal = new Label { Text = "35 W", Font = UiFonts.Semibold90, ForeColor = AccentAmber, TextAlign = ContentAlignment.TopRight, Location = new Point(w - S(84), cy), Size = new Size(S(72), S(18)), UseMnemonic = false };
-                _sldTdp = new ModernSlider(RyzenSmuController.MinTdpW, RyzenSmuController.MaxTdpW, 35, 5, AccentAmber)
-                {
-                    BackColor = BgCard,
-                    Location = new Point(cpad - S(4), cy + S(21)),
-                    Size = new Size(w - (cpad - S(4)) * 2, S(24))
-                };
-                _sldTdp.ValueChanged += delegate
-                {
-                    if (_loading) return;
-                    _lblTdpVal.Text = _sldTdp.Value + " W";
-                    _chkTdp.Checked = true;
-                };
-                cardRyzen.Controls.AddRange(new Control[] { _chkTdp, _lblTdpVal, _sldTdp });
+                    cy += S(48);
+                    _chkTdp = new CheckBox { Text = "Turbo Burst Limit (PL2)", ForeColor = TextPrimary, Location = new Point(cpad, cy), AutoSize = true, UseMnemonic = false };
+                    _lblTdpVal = new Label { Text = "65 W", Font = UiFonts.Semibold90, ForeColor = AccentAmber, TextAlign = ContentAlignment.TopRight, Location = new Point(w - S(84), cy), Size = new Size(S(72), S(18)), UseMnemonic = false };
+                    _sldTdp = new ModernSlider(IntelMsrController.MinPl2W, IntelMsrController.MaxPl2W, 65, 5, AccentAmber)
+                    {
+                        BackColor = BgCard,
+                        Location = new Point(cpad - S(4), cy + S(21)),
+                        Size = new Size(w - (cpad - S(4)) * 2, S(24))
+                    };
+                    _sldTdp.ValueChanged += delegate
+                    {
+                        if (_loading) return;
+                        _lblTdpVal.Text = _sldTdp.Value + " W";
+                        _chkTdp.Checked = true;
+                    };
+                    cardRyzen.Controls.AddRange(new Control[] { _chkTdp, _lblTdpVal, _sldTdp });
 
-                cy += S(48);
-                _chkTemp = new CheckBox { Text = "CPU Temp Limit (Tctl / cHTC)", ForeColor = TextPrimary, Location = new Point(cpad, cy), AutoSize = true, UseMnemonic = false };
-                _lblTempVal = new Label { Text = "75 °C", Font = UiFonts.Semibold90, ForeColor = AccentGreen, TextAlign = ContentAlignment.TopRight, Location = new Point(w - S(84), cy), Size = new Size(S(72), S(18)), UseMnemonic = false };
-                _sldTemp = new ModernSlider(RyzenSmuController.MinTempC, RyzenSmuController.MaxTempC, 75, 1, AccentGreen)
+                    cy += S(48);
+                    _chkTemp = new CheckBox { Text = "CPU Temp Limit (PROCHOT / TCC)", ForeColor = TextPrimary, Location = new Point(cpad, cy), AutoSize = true, UseMnemonic = false };
+                    _lblTempVal = new Label { Text = "85 °C", Font = UiFonts.Semibold90, ForeColor = AccentGreen, TextAlign = ContentAlignment.TopRight, Location = new Point(w - S(84), cy), Size = new Size(S(72), S(18)), UseMnemonic = false };
+                    _sldTemp = new ModernSlider(IntelMsrController.MinTempC, IntelMsrController.MaxTempC, 85, 1, AccentGreen)
+                    {
+                        BackColor = BgCard,
+                        Location = new Point(cpad - S(4), cy + S(21)),
+                        Size = new Size(w - (cpad - S(4)) * 2, S(24))
+                    };
+                    _sldTemp.ValueChanged += delegate
+                    {
+                        if (_loading) return;
+                        _lblTempVal.Text = _sldTemp.Value + " °C";
+                        _chkTemp.Checked = true;
+                    };
+                    cardRyzen.Controls.AddRange(new Control[] { _chkTemp, _lblTempVal, _sldTemp });
+                }
+                else
                 {
-                    BackColor = BgCard,
-                    Location = new Point(cpad - S(4), cy + S(21)),
-                    Size = new Size(w - (cpad - S(4)) * 2, S(24))
-                };
-                _sldTemp.ValueChanged += delegate
-                {
-                    if (_loading) return;
-                    _lblTempVal.Text = _sldTemp.Value + " °C";
-                    _chkTemp.Checked = true;
-                };
-                cardRyzen.Controls.AddRange(new Control[] { _chkTemp, _lblTempVal, _sldTemp });
+                    var btnP1 = CreateButton("Quiet 35W (-25)", cpad, cy, pw, S(26));
+                    var btnP2 = CreateButton("Game 75C (-25)", cpad + pw + gap, cy, pw, S(26));
+                    var btnP3 = CreateButton("Only -25 CO", cpad + (pw + gap) * 2, cy, pw, S(26));
+                    var btnP4 = CreateButton("0 CO / 115W", cpad + (pw + gap) * 3, cy, pw, S(26));
+                    btnP1.Click += delegate { LoadPreset(true, -25, true, 35, true, 75, null); };
+                    btnP2.Click += delegate { LoadPreset(true, -25, false, 35, true, 75, null); };
+                    btnP3.Click += delegate { LoadPreset(true, -25, false, 115, false, 95, null); };
+                    btnP4.Click += delegate { LoadPreset(true, 0, true, 115, true, 95, "Preset loaded (0 CO, 115W, 95°C) — reboot restores true BIOS fused power defaults."); };
+                    cardRyzen.Controls.AddRange(new Control[] { btnP1, btnP2, btnP3, btnP4 });
+
+                    cy += S(36);
+                    _chkCo = new CheckBox { Text = "All-Core Undervolt (CO)", ForeColor = TextPrimary, Location = new Point(cpad, cy), AutoSize = true, UseMnemonic = false };
+                    _lblCoVal = new Label { Text = "-25", Font = UiFonts.Semibold90, ForeColor = AccentBlue, TextAlign = ContentAlignment.TopRight, Location = new Point(w - S(84), cy), Size = new Size(S(72), S(18)), UseMnemonic = false };
+                    _sldCo = new ModernSlider(RyzenSmuController.MinCo, RyzenSmuController.MaxCo, -25, 1, AccentBlue)
+                    {
+                        BackColor = BgCard,
+                        Location = new Point(cpad - S(4), cy + S(21)),
+                        Size = new Size(w - (cpad - S(4)) * 2, S(24))
+                    };
+                    _sldCo.ValueChanged += delegate
+                    {
+                        if (_loading) return;
+                        _lblCoVal.Text = _sldCo.Value.ToString();
+                        _chkCo.Checked = true;
+                    };
+                    cardRyzen.Controls.AddRange(new Control[] { _chkCo, _lblCoVal, _sldCo });
+
+                    cy += S(48);
+                    _chkTdp = new CheckBox { Text = "TDP Watt Limit (STAPM / PPT)", ForeColor = TextPrimary, Location = new Point(cpad, cy), AutoSize = true, UseMnemonic = false };
+                    _lblTdpVal = new Label { Text = "35 W", Font = UiFonts.Semibold90, ForeColor = AccentAmber, TextAlign = ContentAlignment.TopRight, Location = new Point(w - S(84), cy), Size = new Size(S(72), S(18)), UseMnemonic = false };
+                    _sldTdp = new ModernSlider(RyzenSmuController.MinTdpW, RyzenSmuController.MaxTdpW, 35, 5, AccentAmber)
+                    {
+                        BackColor = BgCard,
+                        Location = new Point(cpad - S(4), cy + S(21)),
+                        Size = new Size(w - (cpad - S(4)) * 2, S(24))
+                    };
+                    _sldTdp.ValueChanged += delegate
+                    {
+                        if (_loading) return;
+                        _lblTdpVal.Text = _sldTdp.Value + " W";
+                        _chkTdp.Checked = true;
+                    };
+                    cardRyzen.Controls.AddRange(new Control[] { _chkTdp, _lblTdpVal, _sldTdp });
+
+                    cy += S(48);
+                    _chkTemp = new CheckBox { Text = "CPU Temp Limit (Tctl / cHTC)", ForeColor = TextPrimary, Location = new Point(cpad, cy), AutoSize = true, UseMnemonic = false };
+                    _lblTempVal = new Label { Text = "75 °C", Font = UiFonts.Semibold90, ForeColor = AccentGreen, TextAlign = ContentAlignment.TopRight, Location = new Point(w - S(84), cy), Size = new Size(S(72), S(18)), UseMnemonic = false };
+                    _sldTemp = new ModernSlider(RyzenSmuController.MinTempC, RyzenSmuController.MaxTempC, 75, 1, AccentGreen)
+                    {
+                        BackColor = BgCard,
+                        Location = new Point(cpad - S(4), cy + S(21)),
+                        Size = new Size(w - (cpad - S(4)) * 2, S(24))
+                    };
+                    _sldTemp.ValueChanged += delegate
+                    {
+                        if (_loading) return;
+                        _lblTempVal.Text = _sldTemp.Value + " °C";
+                        _chkTemp.Checked = true;
+                    };
+                    cardRyzen.Controls.AddRange(new Control[] { _chkTemp, _lblTempVal, _sldTemp });
+                }
 
                 cy += S(50);
                 _chkAutoApply = new CheckBox { Text = "Auto-apply on startup / wake (60s guard)", ForeColor = TextMuted, Location = new Point(cpad, cy + S(4)), AutoSize = true, UseMnemonic = false };
-                var btnApplyRyzen = CreateButton("Apply Ryzen Tuning", w - S(166), cy, S(154), S(28));
+                var btnApplyRyzen = CreateButton(_isIntelMode ? "Apply Intel Tuning" : "Apply Ryzen Tuning", w - S(166), cy, S(154), S(28));
                 btnApplyRyzen.BackColor = AccentRed;
                 btnApplyRyzen.FlatAppearance.BorderColor = AccentRed;
-                btnApplyRyzen.Enabled = _smu.IsCpuSupported && modOk;
-                btnApplyRyzen.Click += delegate { ApplyRyzenTuning(); };
+                btnApplyRyzen.Enabled = cpuSupported && modOk;
+                btnApplyRyzen.Click += delegate { if (_isIntelMode) ApplyIntelTuning(); else ApplyRyzenTuning(); };
                 cardRyzen.Controls.AddRange(new Control[] { _chkAutoApply, btnApplyRyzen });
 
                 cy += S(30);
-                _lblRyzenResult = new Label { Text = "", Font = UiFonts.Regular80, ForeColor = TextMuted, Location = new Point(cpad, cy), Size = new Size(w - cpad * 2, S(18)), UseMnemonic = false };
+                _lblRyzenResult = new Label { Text = "", Font = UiFonts.Regular80, ForeColor = TextMuted, Location = new Point(cpad, cy), Size = new Size(w - cpad * 2, S(30)), UseMnemonic = false };
                 cardRyzen.Controls.Add(_lblRyzenResult);
 
                 body.Controls.Add(cardRyzen);
@@ -686,33 +792,67 @@ namespace MHelper
         {
             if (_cats.ShowRyzenTuning && _chkCo != null)
             {
-                RyzenSnapshotSettings s = _settings.GetSnapshot();
-                _loading = true;
-                try
+                if (_isIntelMode)
                 {
-                    _chkCo.Checked = s.CoEnabled;
-                    _sldCo.SetValueSilently(s.CoAllCore);
-                    _lblCoVal.Text = _sldCo.Value.ToString();
+                    IntelSnapshotSettings s = _settings.GetIntelSnapshot();
+                    _loading = true;
+                    try
+                    {
+                        _chkCo.Checked = s.Pl1Enabled;
+                        _sldCo.SetValueSilently(s.Pl1Watts);
+                        _lblCoVal.Text = _sldCo.Value + " W";
 
-                    _chkTdp.Checked = s.TdpEnabled;
-                    _sldTdp.SetValueSilently(s.TdpWatts);
-                    _lblTdpVal.Text = _sldTdp.Value + " W";
+                        _chkTdp.Checked = s.Pl2Enabled;
+                        _sldTdp.SetValueSilently(s.Pl2Watts);
+                        _lblTdpVal.Text = _sldTdp.Value + " W";
 
-                    _chkTemp.Checked = s.TempEnabled;
-                    _sldTemp.SetValueSilently(s.TempLimitC);
-                    _lblTempVal.Text = _sldTemp.Value + " °C";
+                        _chkTemp.Checked = s.TempEnabled;
+                        _sldTemp.SetValueSilently(s.TempLimitC);
+                        _lblTempVal.Text = _sldTemp.Value + " °C";
 
-                    _chkAutoApply.Checked = s.AutoApplyOnStartup;
+                        _chkAutoApply.Checked = s.AutoApplyOnStartup;
+                    }
+                    finally
+                    {
+                        _loading = false;
+                    }
+
+                    if (s.CrashGuardTriggered)
+                    {
+                        _lblRyzenResult.Text = "Crash guard skipped auto-apply (previous Intel MSR apply did not pass 60s check).";
+                        _lblRyzenResult.ForeColor = AccentAmber;
+                    }
                 }
-                finally
+                else
                 {
-                    _loading = false;
-                }
+                    RyzenSnapshotSettings s = _settings.GetSnapshot();
+                    _loading = true;
+                    try
+                    {
+                        _chkCo.Checked = s.CoEnabled;
+                        _sldCo.SetValueSilently(s.CoAllCore);
+                        _lblCoVal.Text = _sldCo.Value.ToString();
 
-                if (s.CrashGuardTriggered)
-                {
-                    _lblRyzenResult.Text = "Crash guard skipped auto-apply (previous SMU apply did not pass 60s check).";
-                    _lblRyzenResult.ForeColor = AccentAmber;
+                        _chkTdp.Checked = s.TdpEnabled;
+                        _sldTdp.SetValueSilently(s.TdpWatts);
+                        _lblTdpVal.Text = _sldTdp.Value + " W";
+
+                        _chkTemp.Checked = s.TempEnabled;
+                        _sldTemp.SetValueSilently(s.TempLimitC);
+                        _lblTempVal.Text = _sldTemp.Value + " °C";
+
+                        _chkAutoApply.Checked = s.AutoApplyOnStartup;
+                    }
+                    finally
+                    {
+                        _loading = false;
+                    }
+
+                    if (s.CrashGuardTriggered)
+                    {
+                        _lblRyzenResult.Text = "Crash guard skipped auto-apply (previous SMU apply did not pass 60s check).";
+                        _lblRyzenResult.ForeColor = AccentAmber;
+                    }
                 }
             }
 
@@ -730,7 +870,7 @@ namespace MHelper
             {
                 _chkCo.Checked = coEn;
                 _sldCo.SetValueSilently(co);
-                _lblCoVal.Text = _sldCo.Value.ToString();
+                _lblCoVal.Text = _isIntelMode ? (_sldCo.Value + " W") : _sldCo.Value.ToString();
 
                 _chkTdp.Checked = tdpEn;
                 _sldTdp.SetValueSilently(tdp);
@@ -745,7 +885,9 @@ namespace MHelper
                 _loading = false;
             }
 
-            _lblRyzenResult.Text = customNote ?? "Preset loaded — click 'Apply Ryzen Tuning' to send to SMU.";
+            _lblRyzenResult.Text = customNote ?? (_isIntelMode
+                ? "Preset loaded — click 'Apply Intel Tuning' to write power & temp limits."
+                : "Preset loaded — click 'Apply Ryzen Tuning' to send to SMU.");
             _lblRyzenResult.ForeColor = AccentBlue;
         }
 
@@ -783,7 +925,9 @@ namespace MHelper
                                 _lblPawnStatus.Text = "PawnIO v" + ver + " (WHQL-signed, HVCI safe) — Ready";
                                 _lblPawnStatus.ForeColor = AccentGreen;
                                 _btnInstallPawn.Visible = false;
-                                _lblRyzenResult.Text = "PawnIO installed & verified! You can apply Ryzen CO & TDP tuning now.";
+                                _lblRyzenResult.Text = _isIntelMode
+                                    ? "PawnIO installed & verified! You can apply Intel Watt & Temp limits now."
+                                    : "PawnIO installed & verified! You can apply Ryzen CO & TDP tuning now.";
                                 _lblRyzenResult.ForeColor = AccentGreen;
                             }
                             else
@@ -852,6 +996,74 @@ namespace MHelper
             }
 
             _settings.UpdateRyzenPreferences(
+                enableAuto,
+                _chkCo.Checked, _sldCo.Value,
+                _chkTdp.Checked, _sldTdp.Value,
+                _chkTemp.Checked, _sldTemp.Value);
+
+            string saveErr;
+            bool saved = _settings.Save(out saveErr);
+
+            if (!res.Ok)
+            {
+                _lblRyzenResult.Text = res.Summary;
+                _lblRyzenResult.ForeColor = AccentAmber;
+            }
+            else if (!saved)
+            {
+                _lblRyzenResult.Text = "Applied (" + res.Summary + "), but settings save failed: " + saveErr;
+                _lblRyzenResult.ForeColor = AccentAmber;
+            }
+            else
+            {
+                _lblRyzenResult.Text = "Applied: " + res.Summary + (enableAuto ? " (60s crash-guard active)" : "");
+                _lblRyzenResult.ForeColor = AccentGreen;
+            }
+        }
+
+        private void ApplyIntelTuning()
+        {
+            if (_chkCo == null) return;
+
+            if (!_chkCo.Checked && !_chkTdp.Checked && !_chkTemp.Checked)
+            {
+                if (!_chkAutoApply.Checked)
+                {
+                    _settings.UpdateIntelPreferences(false, false, _sldCo.Value, false, _sldTdp.Value, false, _sldTemp.Value);
+                    string disErr;
+                    if (_settings.Save(out disErr))
+                    {
+                        _lblRyzenResult.Text = "Auto-apply disabled; check PL1, PL2, or Temp to apply Intel limits.";
+                        _lblRyzenResult.ForeColor = TextMuted;
+                    }
+                    else
+                    {
+                        _lblRyzenResult.Text = "Failed to save settings: " + disErr;
+                        _lblRyzenResult.ForeColor = AccentAmber;
+                    }
+                    return;
+                }
+
+                _lblRyzenResult.Text = "Check at least one option (PL1, PL2, or Temp) to apply.";
+                _lblRyzenResult.ForeColor = AccentAmber;
+                return;
+            }
+
+            IntelApplyResult res = _settings.ApplyIntelWithCrashGuard(
+                _intel,
+                _chkCo.Checked ? (int?)_sldCo.Value : null,
+                _chkTdp.Checked ? (int?)_sldTdp.Value : null,
+                _chkTemp.Checked ? (int?)_sldTemp.Value : null);
+
+            bool enableAuto = _chkAutoApply.Checked && res.Ok;
+            if (_chkAutoApply.Checked && !res.Ok)
+            {
+                _loading = true;
+                _chkAutoApply.Checked = false;
+                _loading = false;
+            }
+
+            _settings.UpdateIntelPreferences(
                 enableAuto,
                 _chkCo.Checked, _sldCo.Value,
                 _chkTdp.Checked, _sldTdp.Value,

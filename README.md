@@ -1,13 +1,13 @@
 # M-Helper
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-[![Release](https://img.shields.io/badge/Release-v1.0.1-E11D48)](https://github.com/Shadowjump/M-Helper/releases/latest)
+[![Release](https://img.shields.io/badge/Release-v1.0.2-E11D48)](https://github.com/Shadowjump/M-Helper/releases/latest)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D4)](https://github.com/Shadowjump/M-Helper)
 [![HVCI Compatible](https://img.shields.io/badge/HVCI%20%2F%20Core%20Isolation-Compatible-10B981)](SECURITY.md)
 
-**M-Helper** is a tiny (**~176 KB** EXE), zero-bloat system tray replacement for **MSI Center** and **Universal x86 Tuning Utility (UXTU)** on MSI WMI v2 AMD Ryzen laptops.
+**M-Helper** is a tiny (**~235 KB** EXE), zero-bloat system tray replacement for **MSI Center** and **Universal x86 Tuning Utility (UXTU)** on MSI WMI v2 laptops with AMD Ryzen or Intel CPUs.
 
-Inspired by **[G-Helper](https://github.com/seerge/g-helper)** (for ASUS laptops), M-Helper puts performance modes, fan control & custom EC fan curves, GPU MUX switching, battery charge limits, native USB HID keyboard RGB lighting, Ryzen Curve Optimizer / TDP tuning, and an MSI Center service killer into one fast, native dark popup — **without ever waking your discrete NVIDIA GPU in the background**.
+Inspired by **[G-Helper](https://github.com/seerge/g-helper)** (for ASUS laptops), M-Helper puts performance modes, fan control & custom EC fan curves, GPU MUX switching, battery charge limits, native USB HID keyboard RGB lighting, Ryzen Curve Optimizer / TDP tuning or Intel PL1 / PL2 power & temp limits, and an MSI Center service killer into one fast, native dark popup — **without ever waking your discrete NVIDIA GPU in the background**.
 
 ---
 
@@ -15,7 +15,7 @@ Inspired by **[G-Helper](https://github.com/seerge/g-helper)** (for ASUS laptops
 
 | Metric | MSI Center (+ UXTU) | M-Helper (`--tray` Idle) |
 | :--- | :--- | :--- |
-| **Disk Footprint** | ~1.5 GB+ | **~227 KB total** (`M-Helper.exe` + `RyzenSMU.bin`) |
+| **Disk Footprint** | ~1.5 GB+ | **~290 KB total** (`M-Helper.exe` + `RyzenSMU.bin` + `IntelMSR.bin`) |
 | **Background Processes** | **9 processes** (`DCv2`, `NVChecker`, `MSI.CentralServer`, 4 services…) | **1 process** (0 extra background services) |
 | **Private RAM** | **~500 MB** | **~27 MB** (~18× lighter) |
 | **Idle CPU Usage** | Continuous polling | **0.0% CPU** (telemetry timer stops completely when tray popup closes) |
@@ -30,7 +30,7 @@ Inspired by **[G-Helper](https://github.com/seerge/g-helper)** (for ASUS laptops
 | :---: | :---: | :---: |
 | ![Main Popup](screenshots/mhelper_main.png) | ![Minimal View](screenshots/mhelper_main_minimal.png) | ![Settings](screenshots/mhelper_settings.png) |
 
-| Fans + Power (Ryzen SMU + Manual Fans & Curves) | Keyboard RGB (USB Mystic Light) | Extra Settings (EC Switches + MSI Services) |
+| Fans + Power (Ryzen SMU / Intel limits + Manual Fans & Curves) | Keyboard RGB (USB Mystic Light) | Extra Settings (EC Switches + MSI Services) |
 | :---: | :---: | :---: |
 | ![Fans + Power](screenshots/mhelper_fanspower.png) | ![Keyboard RGB](screenshots/mhelper_rgb.png) | ![Extra Settings](screenshots/mhelper_extra.png) |
 
@@ -41,7 +41,7 @@ Inspired by **[G-Helper](https://github.com/seerge/g-helper)** (for ASUS laptops
 - **`⚙ Settings` — Modular Per-Category UI**
   - Toggle any of the **11 categories** on or off (`Enable All` / `Disable All` / `Save & Apply`).
   - Disabled categories collapse with **zero empty gaps** and disable their corresponding EC / WMI / UEFI reads.
-  - Unchecking *Ryzen CPU Tuning* automatically turns off background startup/wake SMU auto-apply.
+  - Unchecking *CPU Tuning* automatically turns off background startup/wake CPU tuning auto-apply.
 - **Main Tray Popup & Modern Dark Tray Menu**
   - **Live Header Telemetry:** CPU & GPU temperatures, Fan 1 / Fan 2 RPMs, Battery %, AC/DC status, live charge/discharge Wattage, and Battery Health %.
   - **Performance Modes (`EC 0xD2`):** `Eco` / `Balanced` / `Extreme`.
@@ -58,6 +58,11 @@ Inspired by **[G-Helper](https://github.com/seerge/g-helper)** (for ASUS laptops
     - **CPU Temperature Limit (`Tctl` / `cHTC`):** `65 °C` to `95 °C`
     - **1-Click PawnIO Auto-Installer** (pinned `v2.2.0` SHA-256 + `WinVerifyTrust` + signer certificate pinning)
     - **60-Second Boot Crash-Loop Guard** on startup/wake auto-apply
+  - **Intel CPU Tuning** (shown automatically on Intel laptops) via the same PawnIO driver + signed `IntelMSR.bin`:
+    - **Sustained Watt Limit (`PL1`):** `15 W` to `175 W`
+    - **Turbo Burst Limit (`PL2`):** `15 W` to `200 W`
+    - **CPU Temp Limit (`PROCHOT` / `TCC`):** `65 °C` to `100 °C`
+    - Presets (`Quiet` / `Cool` / `Perf` / `Max`), live readout of the current limits, BIOS lock detection with a plain-English unlock hint, read-back verification, and the same 60-second crash guard
   - **Windows Power Mode & CPU Turbo Boost:** `Disabled` / `Efficient` / `Aggressive`.
   - **Manual Fan Slider (0%–150%) & Custom 7-Point EC Fan Curves:** Uses MSI's full `0–150%` EC scale (`0–100%` normal range, `101–150%` boost), displays live CPU & GPU RPMs, applies instantly on release, persists in `m-helper.ini` and auto-restores on startup/wake, and includes 7-step per-fan curve tuning with atomic write, verification, rollback, and overheat protection (`[0, 0, 20, 30, 40, 50, 60]%`).
 - **Extra Settings Sub-Window**
@@ -69,11 +74,11 @@ Inspired by **[G-Helper](https://github.com/seerge/g-helper)** (for ASUS laptops
 
 ## Tested Hardware & Compatibility
 
-| Model | Board / EC FW | CPU & GPU | WMI | EC / Fans / MUX | Ryzen SMU | Keyboard RGB | Status |
+| Model | Board / EC FW | CPU & GPU | WMI | EC / Fans / MUX | CPU Tuning | Keyboard RGB | Status |
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :--- |
 | **MSI Vector A18 HX A9WHG** | `MS-182L` / `182LIMS1.111` | Ryzen 9 9955HX + RTX 5070 Ti | `v2.8` | ✅ | ✅ Fire Range | ✅ `0DB0:1605` | Primary test machine |
 | **MSI Crosshair A16 HX D8WGKG** | `MS-15PL` / `15PLIMS1.106` | Ryzen 9 8940HX + RTX 5070 | `v2.8` | ✅ (EC dump verified) | ✅ `MobileHxAm5` | ✅ `1462:1603` | Community verified ([#2](https://github.com/Shadowjump/M-Helper/issues/2)) |
-| **MSI Vector 16 HX AI A2XWHG** | `15M3EMS1.113` | Intel Core Ultra 9 275HX | `v2.8` | ✅ | 🔒 Auto-locked (Intel) | ✅ `1462:1603` | Community reported ([#1](https://github.com/Shadowjump/M-Helper/issues/1)) |
+| **MSI Vector 16 HX AI A2XWHG** | `15M3EMS1.113` | Intel Core Ultra 9 275HX | `v2.8` | ✅ | ✅ Intel PL1/PL2 & Temp *(needs user test)* | ✅ `1462:1603` | Community reported ([#1](https://github.com/Shadowjump/M-Helper/issues/1)) |
 
 > [!NOTE]
 > Built-in safety gates automatically lock EC writes, Ryzen SMU writes, and USB HID RGB controls if your hardware signatures don't match, so feel free to test M-Helper on other MSI WMI v2 laptops, open an issue, or submit a Pull Request!
@@ -87,18 +92,20 @@ Inspired by **[G-Helper](https://github.com/seerge/g-helper)** (for ASUS laptops
 - **Other MSI Models & CPUs (Expected / Unverified):**
   - **EC Controls:** Designed for modern MSI laptops exposing MSI ACPI-WMI `v2.x` (`{ABBC0F6E-8EA1-11d1-00A0-C90629100000}`) with standard Gen-2 EC layout (`msi-ec` `CONF_G2_*`). On unrecognized WMI versions or unexpected register values, M-Helper **automatically locks EC writes** (`Write Safety: LOCKED`) to protect hardware.
   - **Keyboard RGB (`KeyboardRgb.cs`):** Built against the MSI Mystic Light 64-byte USB HID protocol (`0DB0:1605`, `MS-1565`, `MS-1603`, `MS-1801`). Desktop board PIDs (`0x7B00–0x7FFF`) are explicitly excluded.
-  - **Ryzen SMU Tuning:** Supports **AMD Socket AM5** mobile HX & desktop processors (`Family 26 Model 64–79` Fire Range / Granite Ridge such as `Ryzen 9 9955HX`, and `Family 25 Model 96–111` Dragon Range / Raphael such as `Ryzen 9 7945HX`). On Intel or other CPU families, SMU controls lock automatically while all MSI EC features continue to work normally.
+  - **CPU Tuning (AMD Ryzen SMU & Intel MSR via PawnIO):**
+    - **AMD Ryzen:** Supports **AMD Socket AM5** mobile HX & desktop processors (`Family 26 Model 64–79` Fire Range / Granite Ridge such as `Ryzen 9 9955HX`, and `Family 25 Model 96–111` Dragon Range / Raphael such as `Ryzen 9 7945HX`) for Curve Optimizer, TDP, and Temp limits.
+    - **Intel:** Supports **PL1 / PL2 Watt Limits (`MSR 0x610`)** and **CPU Temp Limit / PROCHOT (`MSR 0x1A2`)** via signed `IntelMSR.bin` (HVCI-safe), with automatic BIOS lock detection and read-back verification.
 
 ---
 
 ## Quick Start
 
-> 📖 **New to M-Helper?** Read the plain-English **[User Manual (USER_GUIDE.md)](USER_GUIDE.md)** for clear explanations of every toggle, fan mode (`0–150%` vs Cooler Boost), GPU MUX switching, Ryzen tuning, and FAQ.
+> 📖 **New to M-Helper?** Read the plain-English **[User Manual (USER_GUIDE.md)](USER_GUIDE.md)** for clear explanations of every toggle, fan mode (`0–150%` vs Cooler Boost), GPU MUX switching, Ryzen & Intel CPU tuning, and FAQ.
 
-1. Download the latest `M-Helper-win-x64.zip` from **[Releases](https://github.com/Shadowjump/M-Helper/releases/latest)** (or build from source below) and extract `M-Helper.exe` + `RyzenSMU.bin` into the same folder.
+1. Download the latest `M-Helper-win-x64.zip` from **[Releases](https://github.com/Shadowjump/M-Helper/releases/latest)** (or build from source below) and extract all files (`M-Helper.exe`, `RyzenSMU.bin`, `IntelMSR.bin`) into the same folder.
 2. Run **`M-Helper.exe`** (accept the Administrator prompt).
 3. *(Optional)* Open **Extra (Switches / MSI)** → click **Stop & Disable MSI** to stop MSI Center's background services and `NVChecker.exe` (you can uninstall MSI Center completely once happy).
-4. *(Optional)* Open **Fans + Power** → click **Install PawnIO** if you want Ryzen Curve Optimizer undervolting and TDP watt limiting.
+4. *(Optional)* Open **Fans + Power** → click **Install PawnIO** if you want CPU tuning (Ryzen undervolt & TDP, or Intel PL1 / PL2 & temp limits).
 5. *(Optional)* Click **`⚙ Settings`** to hide any categories you don't use, or check **Run on Startup (no UAC)** to install to `C:\Program Files\M-Helper` and launch automatically in the tray at login.
 
 ---
@@ -115,6 +122,7 @@ M-Helper also includes a scriptable command-line interface:
 .\M-Helper.exe --coolerboost off
 .\M-Helper.exe --rgb static --color=#E11D48 --brightness=80
 .\M-Helper.exe --ryzen --co=-25 --tdp=35 --temp=75
+.\M-Helper.exe --intel --pl1=45 --pl2=65 --temp=85
 ```
 
 ---
@@ -158,7 +166,7 @@ M-Helper is open source and contributions are very welcome:
 
 ## Disclaimer & License
 
-> **Disclaimer:** M-Helper is an independent, unofficial open-source project and is **not** affiliated with or endorsed by MSI (Micro-Star International) or AMD. Modifying Embedded Controller registers, UEFI MUX variables, fan curves, or CPU Curve Optimizer / power limits carries inherent hardware stability risks. Use at your own risk.
+> **Disclaimer:** M-Helper is an independent, unofficial open-source project and is **not** affiliated with or endorsed by MSI (Micro-Star International), AMD or Intel. Modifying Embedded Controller registers, UEFI MUX variables, fan curves, or CPU Curve Optimizer / power limits carries inherent hardware stability risks. Use at your own risk.
 >
 > This is a personal hobby project that I'm sharing in case it helps others. It is provided **"as is", without warranty of any kind**, and has only been tested on the MSI Vector A18 HX A9W. **I am not responsible or liable for any damage, data loss, instability, crashes, bricked firmware, hardware failure, or voided warranty** that results from using, installing, or modifying this software. By using it, you accept full responsibility for your own device.
 

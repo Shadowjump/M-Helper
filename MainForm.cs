@@ -728,6 +728,7 @@ namespace MHelper
 
         private readonly MsiAcpi _acpi;
         private readonly RyzenSmuController _smu;
+        private readonly IntelMsrController _intel;
         private readonly KeyboardRgbController _rgb;
         private readonly AppSettings _settings;
         private readonly EventWaitHandle _activateEvent;
@@ -812,10 +813,11 @@ namespace MHelper
 
         private int S(int px) { return (int)Math.Round(px * _dpi); }
 
-        public MainForm(MsiAcpi acpi, RyzenSmuController smu, KeyboardRgbController rgb, AppSettings settings, EventWaitHandle activateEvent, string acpiError, bool startHidden)
+        public MainForm(MsiAcpi acpi, RyzenSmuController smu, IntelMsrController intel, KeyboardRgbController rgb, AppSettings settings, EventWaitHandle activateEvent, string acpiError, bool startHidden)
         {
             _acpi = acpi;
             _smu = smu;
+            _intel = intel;
             _rgb = rgb;
             _settings = settings;
             _activateEvent = activateEvent;
@@ -888,10 +890,11 @@ namespace MHelper
             SystemEvents.PowerModeChanged += OnPowerModeChanged;
 
             RyzenSnapshotSettings snap = _settings.GetSnapshot();
+            IntelSnapshotSettings intelSnap = _settings.GetIntelSnapshot();
             UiCategorySettings initCats = _settings.GetCategories();
-            if (snap.CrashGuardTriggered)
+            if (snap.CrashGuardTriggered || intelSnap.CrashGuardTriggered)
             {
-                SetStatus("Crash guard: previous Ryzen SMU apply didn't pass 60s check; auto-apply disabled.", true);
+                SetStatus("Crash guard: previous CPU tuning apply didn't pass 60s check; auto-apply disabled.", true);
             }
             else
             {
@@ -899,9 +902,13 @@ namespace MHelper
                 {
                     SetStatus("Startup copy in Program Files is older — re-toggle Startup to update.", true);
                 }
-                if (snap.AutoApplyOnStartup && initCats.ShowRyzenTuning)
+                if (snap.AutoApplyOnStartup && initCats.ShowRyzenTuning && _smu != null && _smu.IsCpuSupported)
                 {
                     ScheduleAutoApplyRyzen(500);
+                }
+                if (intelSnap.AutoApplyOnStartup && initCats.ShowRyzenTuning && _intel != null && _intel.IsCpuSupported)
+                {
+                    ScheduleAutoApplyIntel(500);
                 }
             }
 
@@ -943,9 +950,14 @@ namespace MHelper
             {
                 RyzenSnapshotSettings snap = _settings.GetSnapshot();
                 UiCategorySettings cats = _settings.GetCategories();
-                if (snap.AutoApplyOnStartup && cats.ShowRyzenTuning)
+                if (snap.AutoApplyOnStartup && cats.ShowRyzenTuning && _smu != null && _smu.IsCpuSupported)
                 {
                     ScheduleAutoApplyRyzen(2500);
+                }
+                IntelSnapshotSettings intelSnap = _settings.GetIntelSnapshot();
+                if (intelSnap.AutoApplyOnStartup && cats.ShowRyzenTuning && _intel != null && _intel.IsCpuSupported)
+                {
+                    ScheduleAutoApplyIntel(2500);
                 }
                 CustomFanSettings fanSnap = _settings.GetCustomFanSettings();
                 if (fanSnap.Enabled && cats.ShowCustomFanCurves && _acpi != null && _acpi.CanWrite)
@@ -1014,6 +1026,35 @@ namespace MHelper
                         rs.CoEnabled ? (int?)rs.CoAllCore : null,
                         rs.TdpEnabled ? (int?)rs.TdpWatts : null,
                         rs.TempEnabled ? (int?)rs.TempLimitC : null);
+                }
+                catch { }
+            });
+        }
+
+        private void ScheduleAutoApplyIntel(int delayMs)
+        {
+            if (_intel == null || !_intel.IsCpuSupported) return;
+            if (!_settings.GetCategories().ShowRyzenTuning) return;
+            IntelSnapshotSettings initial = _settings.GetIntelSnapshot();
+            if (!initial.Pl1Enabled && !initial.Pl2Enabled && !initial.TempEnabled) return;
+
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    if (delayMs > 0) Thread.Sleep(delayMs);
+                    if (IsDisposed || !RyzenSmuController.IsPawnIoInstalled()) return;
+                    if (!_settings.GetCategories().ShowRyzenTuning) return;
+
+                    IntelSnapshotSettings iset = _settings.GetIntelSnapshot();
+                    if (!iset.AutoApplyOnStartup) return;
+                    if (!iset.Pl1Enabled && !iset.Pl2Enabled && !iset.TempEnabled) return;
+
+                    _settings.ApplyIntelWithCrashGuard(
+                        _intel,
+                        iset.Pl1Enabled ? (int?)iset.Pl1Watts : null,
+                        iset.Pl2Enabled ? (int?)iset.Pl2Watts : null,
+                        iset.TempEnabled ? (int?)iset.TempLimitC : null);
                 }
                 catch { }
             });
@@ -1274,7 +1315,7 @@ namespace MHelper
             _btnFansPower.Click += delegate
             {
                 if (!_settings.GetCategories().AnyFansPower) return;
-                OpenSubWindow(() => new FansPowerForm(_acpi, _smu, _settings, () => RefreshHardwareStateAsync(false)));
+                OpenSubWindow(() => new FansPowerForm(_acpi, _smu, _intel, _settings, () => RefreshHardwareStateAsync(false)));
             };
 
             _btnKeyboardRgb = CreateToggleButton("Keyboard RGB", pad, y, bw2, S(32));
@@ -1407,7 +1448,7 @@ namespace MHelper
             if (compact)
                 return (c.ShowCustomFanCurves && customFanActive) ? "Fans (Custom)" : "Fans + Power";
             if (c.ShowCustomFanCurves && customFanActive) return "Fans + Power (Custom)";
-            if (c.ShowRyzenTuning) return "Fans + Power (Ryzen)";
+            if (c.ShowRyzenTuning) return (_intel != null && _intel.IsCpuSupported) ? "Fans + Power (Intel)" : "Fans + Power (Ryzen)";
             return "Fans + Power";
         }
 
@@ -1790,7 +1831,7 @@ namespace MHelper
             _modalOpen = true;
             try
             {
-                HardwareReport.SaveWithDialog(Visible ? this : null, _acpi, _acpiError, _smu, _rgb);
+                HardwareReport.SaveWithDialog(Visible ? this : null, _acpi, _acpiError, _smu, _intel, _rgb);
             }
             finally
             {
@@ -1826,7 +1867,7 @@ namespace MHelper
                 if (_modalOpen) { FocusActiveModal(); return; }
                 if (!_settings.GetCategories().AnyFansPower) return;
                 ShowPopup();
-                OpenSubWindow(() => new FansPowerForm(_acpi, _smu, _settings, () => RefreshHardwareStateAsync(false)));
+                OpenSubWindow(() => new FansPowerForm(_acpi, _smu, _intel, _settings, () => RefreshHardwareStateAsync(false)));
             });
             _miExtra = CreateTrayItem("Extra Settings...", delegate
             {
@@ -2543,6 +2584,18 @@ namespace MHelper
                 {
                     File.WriteAllBytes(dstMod, verifiedModBytes);
                     ApplyProtectedFileAcl(dstMod);
+                }
+
+                string dstIntelMod = Path.Combine(targetDir, "IntelMSR.bin");
+                if (AppSettings.IsReparsePointOrSymlink(dstIntelMod))
+                    return "Refusing to overwrite reparse point / symlink at '" + dstIntelMod + "'.";
+
+                string intelModStatus;
+                byte[] verifiedIntelBytes = IntelMsrController.ReadVerifiedModuleBytes(out intelModStatus);
+                if (verifiedIntelBytes != null && !string.Equals(Path.GetFullPath(IntelMsrController.ModulePath), Path.GetFullPath(dstIntelMod), StringComparison.OrdinalIgnoreCase))
+                {
+                    File.WriteAllBytes(dstIntelMod, verifiedIntelBytes);
+                    ApplyProtectedFileAcl(dstIntelMod);
                 }
 
                 installedExePath = dstExe;

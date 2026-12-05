@@ -28,6 +28,7 @@ $outExe = Join-Path $dir "M-Helper.exe"
     "$(Join-Path $dir 'FirmwareGpuSwitch.cs')" `
     "$(Join-Path $dir 'KeyboardRgb.cs')" `
     "$(Join-Path $dir 'RyzenSmu.cs')" `
+    "$(Join-Path $dir 'IntelMsr.cs')" `
     "$(Join-Path $dir 'SystemTuning.cs')" `
     "$(Join-Path $dir 'SettingsForm.cs')" `
     "$(Join-Path $dir 'KeyboardRgbForm.cs')" `

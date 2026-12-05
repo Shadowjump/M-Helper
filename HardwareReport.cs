@@ -20,7 +20,7 @@ namespace MHelper
         public const string PastebinUrl = "https://pastebin.com/";
         public const string IssueUrl ="https://github.com/Shadowjump/M-Helper/issues/new?template=hardware_support.md";
 
-        public static void WriteStatus(TextWriter w, MsiAcpi acpi, RyzenSmuController smu, KeyboardRgbController rgb, bool header = true)
+        public static void WriteStatus(TextWriter w, MsiAcpi acpi, RyzenSmuController smu, IntelMsrController intel, KeyboardRgbController rgb, bool header = true)
         {
             EcSnapshot s = acpi.ReadSnapshot();
             string gpuErr;
@@ -30,6 +30,8 @@ namespace MHelper
             string pawnVer = RyzenSmuController.GetInstalledPawnIoVersion();
             string modStatus;
             RyzenSmuController.VerifyModuleIntegrity(out modStatus);
+            string intelModStatus;
+            IntelMsrController.VerifyModuleIntegrity(out intelModStatus);
 
             if (header) w.WriteLine("M-Helper Status");
             w.WriteLine("  WMI Version   : {0}.{1}", acpi.WmiMajor, acpi.WmiMinor);
@@ -48,6 +50,13 @@ namespace MHelper
                 smu.IsCpuSupported ? ("Supported (" + smu.CpuKind + ")") : ("LOCKED (" + smu.CpuGuardReason + ")"),
                 pawnVer != null ? ("v" + pawnVer) : "Not installed",
                 modStatus);
+            if (intel != null)
+            {
+                w.WriteLine("  Intel MSR     : CPU={0} | PawnIO={1} | IntelMSR.bin={2}",
+                    intel.IsCpuSupported ? ("Supported (" + intel.CpuName + ")") : ("LOCKED (" + intel.CpuGuardReason + ")"),
+                    pawnVer != null ? ("v" + pawnVer) : "Not installed",
+                    intelModStatus);
+            }
             w.WriteLine("  Keyboard RGB  : {0}", rgb.DeviceName);
             if (gpu != null)
             {
@@ -60,7 +69,7 @@ namespace MHelper
             }
         }
 
-        public static string Build(MsiAcpi acpi, string acpiError, RyzenSmuController smu, KeyboardRgbController rgb)
+        public static string Build(MsiAcpi acpi, string acpiError, RyzenSmuController smu, IntelMsrController intel, KeyboardRgbController rgb)
         {
             var sb = new StringBuilder();
             var w = new StringWriter(sb, CultureInfo.InvariantCulture);
@@ -96,14 +105,23 @@ namespace MHelper
                 Section(w, () =>
                 {
                     w.WriteLine("  Ryzen SMU     : {0}", smu.IsCpuSupported ? ("Supported (" + smu.CpuKind + ")") : ("LOCKED (" + smu.CpuGuardReason + ")"));
+                    if (intel != null)
+                        w.WriteLine("  Intel MSR     : {0}", intel.IsCpuSupported ? ("Supported (" + intel.CpuName + ")") : ("LOCKED (" + intel.CpuGuardReason + ")"));
                     w.WriteLine("  Keyboard RGB  : {0}", rgb.DeviceName);
                 });
             }
             else
             {
-                Section(w, () => WriteStatus(w, acpi, smu, rgb, false));
+                Section(w, () => WriteStatus(w, acpi, smu, intel, rgb, false));
             }
             w.WriteLine();
+
+            if (intel != null && intel.IsCpuSupported)
+            {
+                w.WriteLine("[Intel MSR Diagnostics (read-only)]");
+                Section(w, () => WriteIntelDiagnostics(w, intel));
+                w.WriteLine();
+            }
 
             w.WriteLine("[Keyboard RGB device]");
             w.WriteLine("  Detected      : {0}", rgb.IsSupported
@@ -130,7 +148,7 @@ namespace MHelper
         }
 
         /// <summary>Shows a Save dialog, writes the report, then offers to open the GitHub issue form.</summary>
-        public static void SaveWithDialog(IWin32Window owner, MsiAcpi acpi, string acpiError, RyzenSmuController smu, KeyboardRgbController rgb)
+        public static void SaveWithDialog(IWin32Window owner, MsiAcpi acpi, string acpiError, RyzenSmuController smu, IntelMsrController intel, KeyboardRgbController rgb)
         {
             string model = SafeFileToken(QueryFirst("SELECT Model FROM Win32_ComputerSystem", "Model"));
             using (var dlg = new SaveFileDialog())
@@ -145,7 +163,7 @@ namespace MHelper
                 string text;
                 Cursor old = Cursor.Current;
                 Cursor.Current = Cursors.WaitCursor;
-                try { text = Build(acpi, acpiError, smu, rgb); }
+                try { text = Build(acpi, acpiError, smu, intel, rgb); }
                 finally { Cursor.Current = old; }
 
                 try
@@ -181,9 +199,32 @@ namespace MHelper
         }
 
         /// <summary>Writes the report straight to a path (CLI: --report &lt;file&gt;).</summary>
-        public static void SaveToPath(string path, MsiAcpi acpi, string acpiError, RyzenSmuController smu, KeyboardRgbController rgb)
+        public static void SaveToPath(string path, MsiAcpi acpi, string acpiError, RyzenSmuController smu, IntelMsrController intel, KeyboardRgbController rgb)
         {
-            File.WriteAllText(path, Build(acpi, acpiError, smu, rgb), new UTF8Encoding(false));
+            File.WriteAllText(path, Build(acpi, acpiError, smu, intel, rgb), new UTF8Encoding(false));
+        }
+
+        private static void WriteIntelDiagnostics(TextWriter w, IntelMsrController intel)
+        {
+            if (!RyzenSmuController.IsPawnIoInstalled())
+            {
+                w.WriteLine("  Skipped: PawnIO driver not installed (install PawnIO in Fans + Power to inspect Intel MSR power/temp locks).");
+                return;
+            }
+            IntelMsrDiagnostics d = intel.ReadDiagnostics();
+            if (!d.Ok)
+            {
+                w.WriteLine("  Unavailable: {0}", d.Error ?? "unknown error");
+                return;
+            }
+            w.WriteLine("  MSR 0x606 (Power Unit)  : 0x{0:X16} ({1:F4} W/unit)", d.Raw606, d.PowerUnitW);
+            w.WriteLine("  MSR 0x610 (PL1 / PL2)   : 0x{0:X16} | PL1={1:F1}W ({2}) | PL2={3:F1}W ({4}) | BIOS Lock={5}",
+                d.Raw610, d.Pl1Watts, d.Pl1Enabled ? "ON" : "OFF", d.Pl2Watts, d.Pl2Enabled ? "ON" : "OFF",
+                d.PowerLimitLocked ? "LOCKED" : "UNLOCKED");
+            if (d.Has614)
+                w.WriteLine("  MSR 0x614 (Power Info)  : 0x{0:X16} | Thermal Spec={1:F1}W", d.Raw614, d.ThermalSpecWatts);
+            w.WriteLine("  MSR 0x1A2 (Temp Target) : 0x{0:X16} | TjMax={1}C | TCC Offset={2}C (Limit={3}C) | BIOS Lock={4}",
+                d.Raw1A2, d.TjMaxC, d.TccOffsetC, d.EffectiveTempLimitC, d.TccOffsetLocked ? "LOCKED" : "UNLOCKED");
         }
 
         private static void Section(TextWriter w, Action body)

@@ -1,6 +1,6 @@
 # M-Helper User Manual
 
-Welcome to **M-Helper** — a tiny, fast tray app that lets you control your MSI laptop's performance, fans, battery limit, graphics mode, keyboard lighting, and Ryzen CPU tuning without keeping heavy MSI Center background services running.
+Welcome to **M-Helper** — a tiny, fast tray app that lets you control your MSI laptop's performance, fans, battery limit, graphics mode, keyboard lighting, and CPU tuning (AMD Ryzen or Intel) without keeping heavy MSI Center background services running.
 
 > [!NOTE]
 > **Tested hardware:** M-Helper has currently only been tested on the **MSI Vector A18 HX A9W (A9WHG)** on Windows 11. Other MSI laptops are welcome to test it — built-in safety checks automatically lock any setting that doesn't match your laptop cleanly, and bug reports or Pull Requests are always welcome!
@@ -9,7 +9,7 @@ Welcome to **M-Helper** — a tiny, fast tray app that lets you control your MSI
 
 ## 1. Getting Started & Installing
 
-1. Download **`M-Helper-win-x64.zip`** from **[Releases](https://github.com/Shadowjump/M-Helper/releases/latest)** and extract the files into any folder (keep **`M-Helper.exe`** and **`RyzenSMU.bin`** together in the same folder).
+1. Download **`M-Helper-win-x64.zip`** from **[Releases](https://github.com/Shadowjump/M-Helper/releases/latest)** and extract the files into any folder (keep **`M-Helper.exe`**, **`RyzenSMU.bin`** and **`IntelMSR.bin`** together in the same folder).
 2. Double-click **`M-Helper.exe`** and click **Yes** on the Windows Administrator prompt.
 3. Look in the Windows taskbar corner (system tray, near the clock — click `^` if hidden):
    - **Left-click** the M-Helper icon to open the main popup window.
@@ -65,7 +65,7 @@ Changes how your display connects to graphics hardware:
 
 ## 3. Fans + Power Window
 
-Click **Fans + Power** on the main popup to fine-tune fan behavior, Windows power modes, and AMD Ryzen CPU limits.
+Click **Fans + Power** on the main popup to fine-tune fan behavior, Windows power modes, and CPU limits (AMD Ryzen or Intel — M-Helper shows the right one for your laptop).
 
 ### Fan Control (Manual Slider & Custom Curves)
 - **Manual Speed tab (`0% – 150%`):**
@@ -92,6 +92,18 @@ Uses the signed, HVCI-safe **PawnIO** driver (`RyzenSMU.bin`) — works safely w
 3. Click **Apply Ryzen Tuning**.
 4. *(Optional)* Check **Auto-apply on startup / wake (60s guard)** to re-apply your Ryzen tuning automatically on boot/wake. If an aggressive undervolt ever causes a crash or reboot within **60 seconds**, M-Helper automatically disables startup auto-apply on next boot so you can't get stuck in a boot loop.
 5. **Resetting CPU tuning:** Rebooting the laptop always restores true BIOS factory CPU voltage & power defaults.
+
+### Intel CPU Tuning (Optional — Intel Laptops)
+On Intel laptops the same card shows **Intel CPU Tuning** instead. It uses the same signed PawnIO driver with `IntelMSR.bin`.
+
+1. Click **Install PawnIO** if prompted.
+2. Adjust the sliders (or click a preset: **Quiet**, **Cool**, **Perf**, **Max**):
+   - **Sustained Watt Limit (PL1):** the power the CPU can use for long periods (`15 W` to `175 W`). Lower = cooler and quieter.
+   - **Turbo Burst Limit (PL2):** the power allowed for short bursts (`15 W` to `200 W`).
+   - **CPU Temp Limit:** the temperature where the CPU starts slowing down to cool off (`65 °C` to `100 °C`).
+3. Click **Apply Intel Tuning**.
+4. *(Optional)* Check **Auto-apply on startup / wake (60s guard)**, same as on Ryzen.
+5. **"Locked by the BIOS"?** Some MSI laptops lock these limits. You can usually unlock them in the MSI Advanced BIOS (press **Left Alt + Right Ctrl + Right Shift + F2** in the BIOS). Rebooting always restores the factory limits.
 
 ---
 
@@ -159,4 +171,5 @@ You can also automate M-Helper from scripts, shortcuts, or PowerShell:
 .\M-Helper.exe --coolerboost on
 .\M-Helper.exe --rgb static --color=#3B82F6 --brightness=80
 .\M-Helper.exe --ryzen --co=-25 --tdp=45 --temp=80
+.\M-Helper.exe --intel --pl1=45 --pl2=65 --temp=85
 ```

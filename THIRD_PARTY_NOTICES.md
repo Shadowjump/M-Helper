@@ -4,14 +4,16 @@
 
 ---
 
-## 1. Bundled Binary Module — `RyzenSMU.bin` (PawnIO)
+## 1. Bundled Binary Modules — `RyzenSMU.bin` & `IntelMSR.bin` (PawnIO)
 
 - **Author:** [namazso](https://github.com/namazso)
-- **Project:** [PawnIO.Modules (`RyzenSMU`)](https://github.com/namazso/PawnIO.Modules) & [PawnIO](https://pawnio.eu/)
+- **Project:** [PawnIO.Modules (`RyzenSMU` & `IntelMSR`)](https://github.com/namazso/PawnIO.Modules) & [PawnIO](https://pawnio.eu/)
 - **License:** **GNU Lesser General Public License v2.1 or later (`LGPL-2.1-or-later`)**
-- **Bundled File:** `RyzenSMU.bin` (`50,764` bytes)
-- **Verified SHA-256:** `301D9CA397108E09F31BFBD5AC4C9BB4F352A5DE68532C32DB3BA7DDCDE93450`
-- **Corresponding Source:** The upstream PawnIO module source (`RyzenSMU.p`) is published by namazso at <https://github.com/namazso/PawnIO.Modules>. `RyzenSMU.bin` is distributed unmodified so its official PawnIO cryptographic module signature remains intact for HVCI / VBS kernel verification.
+- **Bundled File (AMD):** `RyzenSMU.bin` (`50,764` bytes)
+  - **Verified SHA-256:** `301D9CA397108E09F31BFBD5AC4C9BB4F352A5DE68532C32DB3BA7DDCDE93450`
+- **Bundled File (Intel):** `IntelMSR.bin` (`5,452` bytes, PawnIO.Modules `v0.2.12`)
+  - **Verified SHA-256:** `30A5A302283DE1E080DFEE99E686ECA91D7E53E911095CB91A320FB961F1CE12`
+- **Corresponding Source:** The upstream PawnIO module sources (`RyzenSMU.p`, `IntelMSR.p`) are published by namazso at <https://github.com/namazso/PawnIO.Modules>. Both `.bin` files are distributed unmodified so their official PawnIO cryptographic module signatures remain intact for HVCI / VBS kernel verification.
 
 ### PawnIO Driver Setup (Downloaded On-Demand Only)
 M-Helper does **not** bundle the PawnIO kernel driver installer in the repository. When the user clicks **Install PawnIO**, M-Helper downloads the pinned official release (`v2.2.0`) directly from:
