@@ -822,6 +822,25 @@ namespace MHelper.Hardware
             return res;
         }
 
+        /// <summary>
+        /// Windows is restarting / shutting down / signing out normally. A clean shutdown proves the
+        /// CPU tuning applied at startup did not crash the PC, so the 60 s crash guard must not fire on
+        /// the next boot. Crashes, power loss and hard resets never get here, so they are still caught.
+        /// </summary>
+        public void MarkCleanShutdown()
+        {
+            lock (_gate)
+            {
+                if (_disposed || (!_ryzenApplyPending && !_intelApplyPending)) return;
+                _ryzenApplyPending = false;
+                _intelApplyPending = false;
+                if (_stabilityTimer != null)
+                    _stabilityTimer.Change(Timeout.Infinite, Timeout.Infinite);
+                string ignoreErr;
+                SaveLocked(out ignoreErr);
+            }
+        }
+
         private void OnStabilityWindowElapsed(object state)
         {
             lock (_gate)

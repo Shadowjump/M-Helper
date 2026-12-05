@@ -1,7 +1,7 @@
 # M-Helper
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-[![Release](https://img.shields.io/badge/Release-v1.0.3-E11D48)](https://github.com/Shadowjump/M-Helper/releases/latest)
+[![Release](https://img.shields.io/badge/Release-v1.0.4-E11D48)](https://github.com/Shadowjump/M-Helper/releases/latest)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D4)](https://github.com/Shadowjump/M-Helper)
 [![HVCI Compatible](https://img.shields.io/badge/HVCI%20%2F%20Core%20Isolation-Compatible-10B981)](SECURITY.md)
 
@@ -57,7 +57,7 @@ Inspired by **[G-Helper](https://github.com/seerge/g-helper)** (for ASUS laptops
     - **TDP Watt Limiter (`STAPM` / `Fast` / `Slow` / `PPT`):** `15 W` to `115 W`
     - **CPU Temperature Limit (`Tctl` / `cHTC`):** `65 °C` to `95 °C`
     - **1-Click PawnIO Auto-Installer** (pinned `v2.2.0` SHA-256 + `WinVerifyTrust` + signer certificate pinning)
-    - **Kept after reboot & sleep:** auto-apply is on by default (needs **Run on Startup**), protected by a **60-second boot crash-loop guard**
+    - **Kept after reboot & sleep:** auto-apply is on by default (needs **Run on Startup**), protected by a **60-second boot crash-loop guard** (a normal restart or shutdown never trips it; only a real crash or power loss does)
   - **Intel CPU Tuning** (shown automatically on Intel laptops) via the same PawnIO driver + signed `IntelMSR.bin`:
     - **Sustained Watt Limit (`PL1`):** `15 W` to `175 W`
     - **Turbo Burst Limit (`PL2`):** `15 W` to `200 W`

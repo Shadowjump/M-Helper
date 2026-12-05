@@ -894,7 +894,7 @@ namespace MHelper
             UiCategorySettings initCats = _settings.GetCategories();
             if (snap.CrashGuardTriggered || intelSnap.CrashGuardTriggered)
             {
-                SetStatus("Crash guard: previous CPU tuning apply didn't pass 60s check; auto-apply disabled.", true);
+                SetStatus("Auto-apply off: PC crashed after CPU tuning.", true);
             }
             else
             {
@@ -1073,8 +1073,25 @@ namespace MHelper
                 e.Graphics.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
         }
 
+        private const int WM_QUERYENDSESSION = 0x0011;
+        private const int WM_ENDSESSION = 0x0016;
+
+        protected override void WndProc(ref Message m)
+        {
+            // Normal restart / shutdown / sign-out: tell the crash guard this was not a crash.
+            if (m.Msg == WM_QUERYENDSESSION || (m.Msg == WM_ENDSESSION && m.WParam != IntPtr.Zero))
+            {
+                try { _settings.MarkCleanShutdown(); } catch { }
+            }
+            base.WndProc(ref m);
+        }
+
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
+            if (e.CloseReason == CloseReason.WindowsShutDown)
+            {
+                try { _settings.MarkCleanShutdown(); } catch { }
+            }
             bool systemClosing = e.CloseReason == CloseReason.WindowsShutDown || e.CloseReason == CloseReason.TaskManagerClosing;
             if (!_allowClose && !systemClosing && e.CloseReason == CloseReason.UserClosing)
             {

@@ -90,7 +90,7 @@ Uses the signed, HVCI-safe **PawnIO** driver (`RyzenSMU.bin`) — works safely w
    - **TDP Watt Limit:** Caps sustained CPU package power (`15 W` to `115 W`). Great for silent browsing or cooler gaming.
    - **CPU Temp Limit:** Caps maximum CPU temperature (`65 °C` to `95 °C`).
 3. Click **Apply Ryzen Tuning**.
-4. **Keeping it after a reboot:** **Auto-apply on startup / wake (60s guard)** is ticked by default, so your Ryzen tuning is re-applied automatically after a reboot or sleep. This needs **Run on Startup** turned on in the main window (M-Helper tells you if it is off). If an aggressive undervolt ever causes a crash or reboot within **60 seconds**, M-Helper automatically disables startup auto-apply on next boot so you can't get stuck in a boot loop.
+4. **Keeping it after a reboot:** **Auto-apply on startup / wake (60s guard)** is ticked by default, so your Ryzen tuning is re-applied automatically after a reboot or sleep. This needs **Run on Startup** turned on in the main window (M-Helper tells you if it is off). If an aggressive undervolt ever causes a crash or reboot within **60 seconds**, M-Helper automatically disables startup auto-apply on next boot so you can't get stuck in a boot loop. A normal restart or shutdown never counts as a crash, even right after startup.
 5. **Resetting CPU tuning:** untick **Auto-apply** and reboot. The laptop then starts with the BIOS factory CPU voltage & power defaults.
 
 ### Intel CPU Tuning (Optional — Intel Laptops)

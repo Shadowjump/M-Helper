@@ -20,7 +20,7 @@
 5. **Hardware Safety Gates & 60-Second CPU Tuning Crash Guard:**
    - EC writes lock automatically unless MSI ACPI-WMI `v2.x`, a valid MSI EC firmware string, and sane register values (`0xD7`, `0xD2`) are verified.
    - SMU commands lock automatically unless a supported AMD Socket AM5 processor (`Family 26 Model 64–79` or `Family 25 Model 96–111`) is detected. Intel MSR writes lock automatically unless an Intel CPU is detected.
-   - Startup/wake SMU / Intel auto-apply writes a durable `RyzenApplyPending=True` / `IntelApplyPending=True` marker to disk (`FileStream.Flush(true)`) before touching SMU registers and clears it only after `60 s` of stable uptime, preventing boot loops from aggressive undervolts.
+   - Startup/wake SMU / Intel auto-apply writes a durable `RyzenApplyPending=True` / `IntelApplyPending=True` marker to disk (`FileStream.Flush(true)`) before touching SMU registers and clears it only after `60 s` of stable uptime or on a clean Windows shutdown / restart (`WM_QUERYENDSESSION`, which crashes and power loss never send), preventing boot loops from aggressive undervolts.
 
 ## Reporting a Security Issue
 

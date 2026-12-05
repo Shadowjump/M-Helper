@@ -852,7 +852,7 @@ namespace MHelper
 
                     if (s.CrashGuardTriggered)
                     {
-                        _lblRyzenResult.Text = "Crash guard skipped auto-apply (previous Intel MSR apply did not pass 60s check).";
+                        _lblRyzenResult.Text = "Auto-apply was turned off: the PC crashed or lost power right after your CPU tuning was applied. Tick it again if the tuning wasn't the cause.";
                         _lblRyzenResult.ForeColor = AccentAmber;
                     }
                 }
@@ -883,7 +883,7 @@ namespace MHelper
 
                     if (s.CrashGuardTriggered)
                     {
-                        _lblRyzenResult.Text = "Crash guard skipped auto-apply (previous SMU apply did not pass 60s check).";
+                        _lblRyzenResult.Text = "Auto-apply was turned off: the PC crashed or lost power right after your CPU tuning was applied. Tick it again if the tuning wasn't the cause.";
                         _lblRyzenResult.ForeColor = AccentAmber;
                     }
                 }
