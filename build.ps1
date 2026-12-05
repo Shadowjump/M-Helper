@@ -45,3 +45,19 @@ if ($LASTEXITCODE -ne 0) {
 
 $info = Get-Item $outExe
 Write-Host "Built $($info.FullName) ($([Math]::Round($info.Length / 1KB, 1)) KB)"
+
+# Synology Drive skips every M-Helper.exe (a running copy locks it and stalls the sync), so each build is
+# also zipped with its modules into release\M-Helper-build.zip: that zip is what reaches the other PCs.
+$zipDir = Join-Path $dir "release"
+New-Item -ItemType Directory -Force $zipDir | Out-Null
+$stage = Join-Path $env:TEMP ("mhelper-build-" + [guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Force $stage | Out-Null
+Copy-Item $outExe (Join-Path $stage "M-Helper.exe")
+foreach ($f in "RyzenSMU.bin", "IntelMSR.bin", "IntelMCHBAR.bin", "README.md", "USER_GUIDE.md", "LICENSE", "THIRD_PARTY_NOTICES.md") {
+    $src = Join-Path $dir $f
+    if (Test-Path $src) { Copy-Item $src $stage }
+}
+$zip = Join-Path $zipDir "M-Helper-build.zip"
+Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $zip -Force
+Remove-Item $stage -Recurse -Force
+Write-Host "Zipped $zip (synced copy of this build)"

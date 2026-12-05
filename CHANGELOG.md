@@ -1,5 +1,11 @@
 # M-Helper changelog (handoff notes; newest on top)
 
+## 2026-12-06
+- Synology Drive stalled on the locked, running `M-Helper.exe`. This PC's `blacklist.filter` now has
+  `black_name = "M-Helper.exe"` under `[File]` (backup next to it). **Rule:** the exe never syncs; every
+  `build.ps1` run also writes `release/M-Helper-build.zip` (exe + modules + docs), and that zip is what other PCs get.
+  Other PCs that build or run M-Helper from the synced tree need the same filter line.
+
 ## 2026-12-05
 - Intel feedback (Vector 16 HX AI, Ultra 9 275HX): "TDP change not seen in HWiNFO, PROCHOT doesn't work, wants 103 °C".
   Their report showed MSR 0x610 = 240/300 W and TCC = 103 °C, i.e. ThrottleStop's values, not M-Helper's.
