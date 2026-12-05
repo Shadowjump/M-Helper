@@ -5,6 +5,13 @@
   `black_name = "M-Helper.exe"` under `[File]` (backup next to it). **Rule:** the exe never syncs; every
   `build.ps1` run also writes `release/M-Helper-build.zip` (exe + modules + docs), and that zip is what other PCs get.
   Other PCs that build or run M-Helper from the synced tree need the same filter line.
+- Intel test on Lenovo IdeaPad 5 (i5-1035G1) passed: `release/INTEL-TEST-RESULTS.md` (raw files in `release/intel-test/`).
+  PL1/PL2 + temp writes stick and are enforced under load; MMIO read matches HWiNFO "Dynamic"; 40 W shows the cap;
+  Intel DTT did not rewrite anything. **Key finding:** HWiNFO reads PL1/PL2 "Static" only at startup, which
+  explains "no change in HWiNFO". Fixed from the test: PL2 is raised to PL1 when PL1 > PL2; after Apply (GUI + CLI)
+  a hint says to restart HWiNFO; USER_GUIDE has the same hint.
+- Next: bump to v1.0.4, push, tag, release zip, reply to the GitHub user (restart HWiNFO; close ThrottleStop;
+  103 °C now possible; send a fresh report right after Apply).
 
 ## 2026-12-05
 - Intel feedback (Vector 16 HX AI, Ultra 9 275HX): "TDP change not seen in HWiNFO, PROCHOT doesn't work, wants 103 °C".

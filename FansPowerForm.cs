@@ -1122,6 +1122,7 @@ namespace MHelper
             // Remember what was applied so the live poll can tell when something else resets it.
             if (res.Ok)
             {
+                if (res.PowerLimitsChanged && saved) _lblRyzenResult.Text += " " + IntelApplyResult.HwinfoHint;
                 _intelWantPl1 = _chkCo.Checked ? (int?)_sldCo.Value : null;
                 _intelWantPl2 = _chkTdp.Checked ? (int?)_sldTdp.Value : null;
                 _intelWantTemp = _chkTemp.Checked ? (int?)_sldTemp.Value : null;

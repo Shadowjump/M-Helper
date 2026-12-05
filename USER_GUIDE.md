@@ -108,6 +108,7 @@ On Intel laptops the same card shows **Intel CPU Tuning** instead. It uses the s
    - **temp limit:** the CPU is slowing down to stay under your temp limit.
    - **laptop limit:** the laptop's own power delivery is the limit, not M-Helper.
    Lowering limits (Quiet / Cool) always works. Raising them may not: the laptop's power mode keeps its own copy of PL1 / PL2 (HWiNFO calls it **Dynamic**) and the CPU obeys the lower one. M-Helper shows that cap as **(power mode cap)** and after Apply. For more power, set **Performance Mode** to **Extreme** first.
+   - **HWiNFO looks unchanged?** HWiNFO reads PL1 / PL2 only when it starts. Restart HWiNFO to see the new values, or watch **CPU Package Power** under load.
    - Other tuning apps (ThrottleStop, Intel XTU) also write these limits. Run only one of them; M-Helper warns you if something changes your limits after you apply.
 6. **"Locked by the BIOS"?** Some MSI laptops lock these limits. You can usually unlock them in the MSI Advanced BIOS (press **Left Alt + Right Ctrl + Right Shift + F2** in the BIOS). To go back to factory limits, untick **Auto-apply** and reboot.
 

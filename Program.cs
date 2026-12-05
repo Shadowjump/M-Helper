@@ -262,6 +262,7 @@ namespace MHelper
                         return 1;
                     }
                     Console.WriteLine("Applied: " + res.Summary);
+                    if (res.PowerLimitsChanged) Console.WriteLine("Note: " + IntelApplyResult.HwinfoHint);
                     return 0;
                 }
 

@@ -14,6 +14,10 @@ namespace MHelper.Hardware
     {
         public bool Ok;
         public string Summary;
+        public bool PowerLimitsChanged;
+
+        /// <summary>HWiNFO reads PL1/PL2 "Static" only when it starts, so it keeps showing the old values (verified on an i5-1035G1).</summary>
+        public const string HwinfoHint = "HWiNFO shows new PL1/PL2 values only after you restart it.";
     }
 
     public sealed class IntelMsrDiagnostics
@@ -564,8 +568,12 @@ namespace MHelper.Hardware
                         int targetPl1 = pl1Watts.HasValue ? Math.Max(MinPl1W, Math.Min(MaxPl1W, pl1Watts.Value)) : curPl1;
                         int targetPl2 = pl2Watts.HasValue ? Math.Max(MinPl2W, Math.Min(MaxPl2W, pl2Watts.Value)) : curPl2;
 
-                        if (pl1Watts.HasValue && pl2Watts.HasValue && targetPl2 < targetPl1)
+                        // PL2 (burst) must never be below PL1 (sustained): raise PL2 to match, even when only PL1 was set.
+                        if (targetPl2 < targetPl1)
+                        {
                             targetPl2 = targetPl1;
+                            pl2Watts = targetPl2;
+                        }
 
                         ulong next610 = r610 & ~(1UL << 63); // Never set hardware lock bit
                         if (pl1Watts.HasValue)
@@ -676,8 +684,9 @@ namespace MHelper.Hardware
 
                 // Show the BIOS unlock hint once, even when both power and temp limits are locked.
                 string biosHint = failures.Exists(f => f.Contains("BIOS")) ? " " + BiosUnlockHint : "";
+                bool plChanged = applied.Exists(a => a.StartsWith("PL", StringComparison.Ordinal));
                 if (failures.Count == 0 && applied.Count > 0)
-                    return new IntelApplyResult { Ok = true, Summary = string.Join(", ", applied.ToArray()) };
+                    return new IntelApplyResult { Ok = true, Summary = string.Join(", ", applied.ToArray()), PowerLimitsChanged = plChanged };
                 if (applied.Count > 0)
                     return new IntelApplyResult { Ok = false, Summary = "Partly applied (" + string.Join(", ", applied.ToArray()) + "). " + string.Join(" ", failures.ToArray()) + biosHint };
                 return new IntelApplyResult { Ok = false, Summary = string.Join(" ", failures.ToArray()) + biosHint };
