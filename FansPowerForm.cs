@@ -274,7 +274,7 @@ namespace MHelper
                             }
                             else
                             {
-                                statusText = IntelLimitsText(diag);
+                                statusText = IntelLimitsText(diag, 0, 0); // live poll adds the MMIO cap ~1.5 s later
                                 statusColor = AccentGreen;
                             }
                         }
@@ -1118,6 +1118,33 @@ namespace MHelper
             {
                 SetAppliedMessage(res.Summary, enableAuto);
             }
+
+            // Remember what was applied so the live poll can tell when something else resets it.
+            if (res.Ok)
+            {
+                _intelWantPl1 = _chkCo.Checked ? (int?)_sldCo.Value : null;
+                _intelWantPl2 = _chkTdp.Checked ? (int?)_sldTdp.Value : null;
+                _intelWantTemp = _chkTemp.Checked ? (int?)_sldTemp.Value : null;
+                _intelResetShown = false;
+            }
+        }
+
+        private int? _intelWantPl1, _intelWantPl2, _intelWantTemp;
+        private bool _intelResetShown;
+
+        /// <summary>Non-null when the registers no longer hold what M-Helper applied (another app or the firmware changed them).</summary>
+        private string DescribeIntelReset(IntelMsrDiagnostics d)
+        {
+            var parts = new List<string>();
+            if (_intelWantPl1.HasValue && Math.Abs(d.Pl1Watts - _intelWantPl1.Value) > 1.5)
+                parts.Add(string.Format(CultureInfo.InvariantCulture, "PL1 is {0:F0} W", d.Pl1Watts));
+            if (_intelWantPl2.HasValue && Math.Abs(d.Pl2Watts - _intelWantPl2.Value) > 1.5)
+                parts.Add(string.Format(CultureInfo.InvariantCulture, "PL2 is {0:F0} W", d.Pl2Watts));
+            if (_intelWantTemp.HasValue && d.TjMaxC > 0 && d.EffectiveTempLimitC != Math.Max(IntelMsrController.MinTempC, Math.Min(_intelWantTemp.Value, d.TjMaxC)))
+                parts.Add(string.Format(CultureInfo.InvariantCulture, "temp limit is {0}°C", d.EffectiveTempLimitC));
+            if (parts.Count == 0) return null;
+            return "Something changed your limits again (" + string.Join(", ", parts.ToArray()) +
+                   "). Close other tuning apps (ThrottleStop, XTU) or check the laptop's power mode, then Apply again.";
         }
 
         private void SetAppliedMessage(string summary, bool autoApply)
@@ -1137,9 +1164,14 @@ namespace MHelper
             _lblRyzenResult.ForeColor = color;
         }
 
-        private static string IntelLimitsText(IntelMsrDiagnostics d)
+        private static string IntelLimitsText(IntelMsrDiagnostics d, double mmioPl1, double mmioPl2)
         {
-            return string.Format(CultureInfo.InvariantCulture, "Limits now: PL1 {0:F0} W · PL2 {1:F0} W · {2}°C", d.Pl1Watts, d.Pl2Watts, d.EffectiveTempLimitC);
+            // The CPU obeys the lower of MSR 0x610 and the firmware's MMIO copy; show the one that actually wins.
+            double pl1 = mmioPl1 > 0 ? Math.Min(d.Pl1Watts, mmioPl1) : d.Pl1Watts;
+            double pl2 = mmioPl2 > 0 ? Math.Min(d.Pl2Watts, mmioPl2) : d.Pl2Watts;
+            bool capped = pl1 + 0.5 < d.Pl1Watts || pl2 + 0.5 < d.Pl2Watts;
+            return string.Format(CultureInfo.InvariantCulture, "Limits now: PL1 {0:F0} W · PL2 {1:F0} W · {2}°C", pl1, pl2, d.EffectiveTempLimitC) +
+                   (capped ? " (power mode cap)" : "");
         }
 
         private void StartIntelLiveTimer()
@@ -1163,11 +1195,18 @@ namespace MHelper
                 double watts; uint bits;
                 bool ok = false;
                 IntelMsrDiagnostics diag = null;
+                double mPl1 = 0, mPl2 = 0;
                 try
                 {
                     ok = _intel.TryReadLivePower(out watts, out bits);
                     diag = _intel.ReadDiagnostics();
                     if (ok) { _intelLiveW = watts; _intelLiveBits = bits; }
+                    double m1, m2; bool m1On, m2On; ulong mRaw; string mErr;
+                    if (_intel.TryReadMmioPowerLimits(out m1, out m1On, out m2, out m2On, out mRaw, out mErr))
+                    {
+                        if (m1On) mPl1 = m1;
+                        if (m2On) mPl2 = m2;
+                    }
                 }
                 catch { }
                 try
@@ -1184,7 +1223,17 @@ namespace MHelper
                             _lblIntelLive.ForeColor = reason == "temp limit" ? AccentAmber : AccentBlue;
                         }
                         if (diag != null && diag.Ok && !diag.PowerLimitLocked && !_installingPawnIo)
-                            _lblPawnStatus.Text = IntelLimitsText(diag);
+                            _lblPawnStatus.Text = IntelLimitsText(diag, mPl1, mPl2);
+                        if (diag != null && diag.Ok && !_intelResetShown)
+                        {
+                            string reset = DescribeIntelReset(diag);
+                            if (reset != null)
+                            {
+                                _intelResetShown = true;
+                                _lblRyzenResult.Text = reset;
+                                _lblRyzenResult.ForeColor = AccentAmber;
+                            }
+                        }
                     }));
                 }
                 catch { _intelLiveBusy = false; }

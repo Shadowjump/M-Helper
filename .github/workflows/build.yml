@@ -41,6 +41,14 @@ jobs:
           if ($intelActual -ne $intelExpected) {
             throw "IntelMSR.bin SHA-256 mismatch: $intelActual"
           }
+          $mchItem = Get-Item .\IntelMCHBAR.bin
+          if ($mchItem.Length -ne 13332) {
+            throw "Unexpected IntelMCHBAR.bin size: $($mchItem.Length)"
+          }
+          $mchActual = (Get-FileHash .\IntelMCHBAR.bin -Algorithm SHA256).Hash
+          if ($mchActual -ne "3F82B832D99B4AAC37D2A20FDB7C9BAA2A3BC0488612C9019C9484EB0E8A6EAE") {
+            throw "IntelMCHBAR.bin SHA-256 mismatch: $mchActual"
+          }
 
       - name: Compile M-Helper.exe (strict warnings-as-errors)
         shell: powershell
@@ -51,7 +59,7 @@ jobs:
         shell: powershell
         run: |
           New-Item -ItemType Directory -Path .\dist\M-Helper -Force | Out-Null
-          Copy-Item .\M-Helper.exe, .\RyzenSMU.bin, .\IntelMSR.bin, .\README.md, .\USER_GUIDE.md, .\LICENSE, .\THIRD_PARTY_NOTICES.md -Destination .\dist\M-Helper\
+          Copy-Item .\M-Helper.exe, .\RyzenSMU.bin, .\IntelMSR.bin, .\IntelMCHBAR.bin, .\README.md, .\USER_GUIDE.md, .\LICENSE, .\THIRD_PARTY_NOTICES.md -Destination .\dist\M-Helper\
           Compress-Archive -Path .\dist\M-Helper\* -DestinationPath .\dist\M-Helper-win-x64.zip -Force
 
       - name: Upload Build Artifact

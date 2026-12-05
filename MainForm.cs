@@ -2615,6 +2615,17 @@ namespace MHelper
                     ApplyProtectedFileAcl(dstIntelMod);
                 }
 
+                string dstMchMod = Path.Combine(targetDir, "IntelMCHBAR.bin");
+                if (AppSettings.IsReparsePointOrSymlink(dstMchMod))
+                    return "Refusing to overwrite reparse point / symlink at '" + dstMchMod + "'.";
+                string mchModStatus;
+                byte[] verifiedMchBytes = IntelMsrController.ReadVerifiedMchbarModuleBytes(out mchModStatus);
+                if (verifiedMchBytes != null && !string.Equals(Path.GetFullPath(IntelMsrController.MchbarModulePath), Path.GetFullPath(dstMchMod), StringComparison.OrdinalIgnoreCase))
+                {
+                    File.WriteAllBytes(dstMchMod, verifiedMchBytes);
+                    ApplyProtectedFileAcl(dstMchMod);
+                }
+
                 installedExePath = dstExe;
                 return null;
             }

@@ -13,7 +13,9 @@
   - **Verified SHA-256:** `301D9CA397108E09F31BFBD5AC4C9BB4F352A5DE68532C32DB3BA7DDCDE93450`
 - **Bundled File (Intel):** `IntelMSR.bin` (`5,452` bytes, PawnIO.Modules `v0.2.12`)
   - **Verified SHA-256:** `30A5A302283DE1E080DFEE99E686ECA91D7E53E911095CB91A320FB961F1CE12`
-- **Corresponding Source:** The upstream PawnIO module sources (`RyzenSMU.p`, `IntelMSR.p`) are published by namazso at <https://github.com/namazso/PawnIO.Modules>. Both `.bin` files are distributed unmodified so their official PawnIO cryptographic module signatures remain intact for HVCI / VBS kernel verification.
+- **Bundled File (Intel, read-only):** `IntelMCHBAR.bin` (`13,332` bytes, PawnIO.Modules `v0.2.12`, author Gen Li)
+  - **Verified SHA-256:** `3F82B832D99B4AAC37D2A20FDB7C9BAA2A3BC0488612C9019C9484EB0E8A6EAE`
+- **Corresponding Source:** The upstream PawnIO module sources (`RyzenSMU.p`, `IntelMSR.p`, `IntelMCHBAR.p`) are published at <https://github.com/namazso/PawnIO.Modules>. All `.bin` files are distributed unmodified so their official PawnIO cryptographic module signatures remain intact for HVCI / VBS kernel verification.
 
 ### PawnIO Driver Setup (Downloaded On-Demand Only)
 M-Helper does **not** bundle the PawnIO kernel driver installer in the repository. When the user clicks **Install PawnIO**, M-Helper downloads the pinned official release (`v2.2.0`) directly from:

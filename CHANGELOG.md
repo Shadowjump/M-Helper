@@ -1,0 +1,15 @@
+# M-Helper changelog (handoff notes; newest on top)
+
+## 2026-12-05
+- Intel feedback (Vector 16 HX AI, Ultra 9 275HX): "TDP change not seen in HWiNFO, PROCHOT doesn't work, wants 103 °C".
+  Their report showed MSR 0x610 = 240/300 W and TCC = 103 °C, i.e. ThrottleStop's values, not M-Helper's.
+- Done (committed locally, NOT pushed, NOT released):
+  - Temp limit max 100 → 105 °C (still capped at the CPU's TjMax from MSR 0x1A2).
+  - Read-only MMIO PL1/PL2 (MCHBAR 0x59A0) via signed `IntelMCHBAR.bin` (PawnIO.Modules 0.2.12, pinned SHA).
+    The CPU obeys the lower of MSR and MMIO; MMIO is set by the power mode (HWiNFO "Dynamic"). PawnIO has
+    no MMIO *write*, so M-Helper can't raise it — only show it ("power mode cap") and warn after Apply.
+  - Fans + Power warns when something resets the applied limits (ThrottleStop / XTU / firmware).
+  - Report: MMIO line, saved settings, other tuning software running (ThrottleStop, XTU, Intel DTT/IPF).
+  - `--intel` CLI no longer needs MSI ACPI (works on any Intel laptop). `build.ps1 -Out <path>`.
+- Test zip: `release/M-Helper-intel-test.zip` (untested on Intel; this PC is AMD).
+- Next: owner tests on the 10th-gen i5 laptop (non-MSI); then bump version, push, release, reply to the user.

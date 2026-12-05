@@ -9,7 +9,7 @@ Welcome to **M-Helper** — a tiny, fast tray app that lets you control your MSI
 
 ## 1. Getting Started & Installing
 
-1. Download **`M-Helper-win-x64.zip`** from **[Releases](https://github.com/Shadowjump/M-Helper/releases/latest)** and extract the files into any folder (keep **`M-Helper.exe`**, **`RyzenSMU.bin`** and **`IntelMSR.bin`** together in the same folder).
+1. Download **`M-Helper-win-x64.zip`** from **[Releases](https://github.com/Shadowjump/M-Helper/releases/latest)** and extract the files into any folder (keep **`M-Helper.exe`**, **`RyzenSMU.bin`**, **`IntelMSR.bin`** and **`IntelMCHBAR.bin`** together in the same folder).
 2. Double-click **`M-Helper.exe`** and click **Yes** on the Windows Administrator prompt.
 3. Look in the Windows taskbar corner (system tray, near the clock — click `^` if hidden):
    - **Left-click** the M-Helper icon to open the main popup window.
@@ -100,14 +100,15 @@ On Intel laptops the same card shows **Intel CPU Tuning** instead. It uses the s
 2. Adjust the sliders (or click a preset: **Quiet**, **Cool**, **Perf**, **Max**):
    - **Sustained Watt Limit (PL1):** the power the CPU can use for long periods (`15 W` to `175 W`). Lower = cooler and quieter.
    - **Turbo Burst Limit (PL2):** the power allowed for short bursts (`15 W` to `200 W`).
-   - **CPU Temp Limit:** the temperature where the CPU starts slowing down to cool off (`65 °C` to `100 °C`).
+   - **CPU Temp Limit:** the temperature where the CPU starts slowing down to cool off (`65 °C` up to your CPU's maximum, usually `100–105 °C`).
 3. Click **Apply Intel Tuning**.
 4. **Keeping it after a reboot:** same as on Ryzen. Auto-apply is ticked by default and needs **Run on Startup**.
 5. **Is it working?** The top-right of the card shows the watts your CPU is using right now, and what is holding it back:
    - **power limit:** your PL1 / PL2 limits are doing their job.
    - **temp limit:** the CPU is slowing down to stay under your temp limit.
    - **laptop limit:** the laptop's own power delivery is the limit, not M-Helper.
-   Lowering limits (Quiet / Cool) always works. Raising them above what your BIOS allows may have no effect on some laptops.
+   Lowering limits (Quiet / Cool) always works. Raising them may not: the laptop's power mode keeps its own copy of PL1 / PL2 (HWiNFO calls it **Dynamic**) and the CPU obeys the lower one. M-Helper shows that cap as **(power mode cap)** and after Apply. For more power, set **Performance Mode** to **Extreme** first.
+   - Other tuning apps (ThrottleStop, Intel XTU) also write these limits. Run only one of them; M-Helper warns you if something changes your limits after you apply.
 6. **"Locked by the BIOS"?** Some MSI laptops lock these limits. You can usually unlock them in the MSI Advanced BIOS (press **Left Alt + Right Ctrl + Right Shift + F2** in the BIOS). To go back to factory limits, untick **Auto-apply** and reboot.
 
 ---

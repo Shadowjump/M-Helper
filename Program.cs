@@ -157,7 +157,7 @@ namespace MHelper
             writer.WriteLine("  M-Helper.exe --coolerboost <on|off>");
             writer.WriteLine("  M-Helper.exe --rgb <off|static|breath|cycle|wave> [--color=#RRGGBB] [--brightness=0..100] [--speed=slow|medium|fast]");
             writer.WriteLine("  M-Helper.exe --ryzen [--co=-30..0] [--tdp=15..115] [--temp=65..95]");
-            writer.WriteLine("  M-Helper.exe --intel [--pl1=15..175] [--pl2=15..200] [--temp=65..100]");
+            writer.WriteLine("  M-Helper.exe --intel [--pl1=15..175] [--pl2=15..200] [--temp=65..105]");
         }
 
         private static int RunCli(string[] args)
@@ -205,6 +205,64 @@ namespace MHelper
                     }
                     Console.Error.WriteLine("ERROR: Usage: M-Helper.exe --report [<file.txt>]");
                     return 2;
+                }
+
+                // --intel needs only the CPU + PawnIO, not MSI ACPI-WMI (works on any Intel laptop).
+                if (cmd == "--intel")
+                {
+                    int? pl1 = null, pl2 = null, temp = null;
+                    for (int i = 1; i < args.Length; i++)
+                    {
+                        string a = args[i];
+                        int v;
+                        if (a.StartsWith("--pl1=", StringComparison.OrdinalIgnoreCase))
+                        {
+                            if (!int.TryParse(a.Substring(6), out v) || v < IntelMsrController.MinPl1W || v > IntelMsrController.MaxPl1W)
+                            {
+                                Console.Error.WriteLine("ERROR: --pl1 must be an integer between {0} and {1} (Watts).", IntelMsrController.MinPl1W, IntelMsrController.MaxPl1W);
+                                return 2;
+                            }
+                            pl1 = v;
+                        }
+                        else if (a.StartsWith("--pl2=", StringComparison.OrdinalIgnoreCase))
+                        {
+                            if (!int.TryParse(a.Substring(6), out v) || v < IntelMsrController.MinPl2W || v > IntelMsrController.MaxPl2W)
+                            {
+                                Console.Error.WriteLine("ERROR: --pl2 must be an integer between {0} and {1} (Watts).", IntelMsrController.MinPl2W, IntelMsrController.MaxPl2W);
+                                return 2;
+                            }
+                            pl2 = v;
+                        }
+                        else if (a.StartsWith("--temp=", StringComparison.OrdinalIgnoreCase))
+                        {
+                            if (!int.TryParse(a.Substring(7), out v) || v < IntelMsrController.MinTempC || v > IntelMsrController.MaxTempC)
+                            {
+                                Console.Error.WriteLine("ERROR: --temp must be an integer between {0} and {1} (Celsius).", IntelMsrController.MinTempC, IntelMsrController.MaxTempC);
+                                return 2;
+                            }
+                            temp = v;
+                        }
+                        else
+                        {
+                            Console.Error.WriteLine("ERROR: Unrecognized --intel option '" + a + "'.");
+                            return 2;
+                        }
+                    }
+
+                    if (!pl1.HasValue && !pl2.HasValue && !temp.HasValue)
+                    {
+                        Console.Error.WriteLine("ERROR: --intel requires at least one of --pl1=<15..175>, --pl2=<15..200>, or --temp=<65..105>.");
+                        return 2;
+                    }
+
+                    IntelApplyResult res = intel.ApplyTuning(pl1, pl2, temp);
+                    if (!res.Ok)
+                    {
+                        Console.Error.WriteLine("ERROR: " + res.Summary);
+                        return 1;
+                    }
+                    Console.WriteLine("Applied: " + res.Summary);
+                    return 0;
                 }
 
                 if (acpi == null)
@@ -326,63 +384,6 @@ namespace MHelper
                     }
 
                     RyzenApplyResult res = smu.ApplyTuning(co, tdp, temp);
-                    if (!res.Ok)
-                    {
-                        Console.Error.WriteLine("ERROR: " + res.Summary);
-                        return 1;
-                    }
-                    Console.WriteLine("Applied: " + res.Summary);
-                    return 0;
-                }
-
-                if (cmd == "--intel")
-                {
-                    int? pl1 = null, pl2 = null, temp = null;
-                    for (int i = 1; i < args.Length; i++)
-                    {
-                        string a = args[i];
-                        int v;
-                        if (a.StartsWith("--pl1=", StringComparison.OrdinalIgnoreCase))
-                        {
-                            if (!int.TryParse(a.Substring(6), out v) || v < IntelMsrController.MinPl1W || v > IntelMsrController.MaxPl1W)
-                            {
-                                Console.Error.WriteLine("ERROR: --pl1 must be an integer between {0} and {1} (Watts).", IntelMsrController.MinPl1W, IntelMsrController.MaxPl1W);
-                                return 2;
-                            }
-                            pl1 = v;
-                        }
-                        else if (a.StartsWith("--pl2=", StringComparison.OrdinalIgnoreCase))
-                        {
-                            if (!int.TryParse(a.Substring(6), out v) || v < IntelMsrController.MinPl2W || v > IntelMsrController.MaxPl2W)
-                            {
-                                Console.Error.WriteLine("ERROR: --pl2 must be an integer between {0} and {1} (Watts).", IntelMsrController.MinPl2W, IntelMsrController.MaxPl2W);
-                                return 2;
-                            }
-                            pl2 = v;
-                        }
-                        else if (a.StartsWith("--temp=", StringComparison.OrdinalIgnoreCase))
-                        {
-                            if (!int.TryParse(a.Substring(7), out v) || v < IntelMsrController.MinTempC || v > IntelMsrController.MaxTempC)
-                            {
-                                Console.Error.WriteLine("ERROR: --temp must be an integer between {0} and {1} (Celsius).", IntelMsrController.MinTempC, IntelMsrController.MaxTempC);
-                                return 2;
-                            }
-                            temp = v;
-                        }
-                        else
-                        {
-                            Console.Error.WriteLine("ERROR: Unrecognized --intel option '" + a + "'.");
-                            return 2;
-                        }
-                    }
-
-                    if (!pl1.HasValue && !pl2.HasValue && !temp.HasValue)
-                    {
-                        Console.Error.WriteLine("ERROR: --intel requires at least one of --pl1=<15..175>, --pl2=<15..200>, or --temp=<65..100>.");
-                        return 2;
-                    }
-
-                    IntelApplyResult res = intel.ApplyTuning(pl1, pl2, temp);
                     if (!res.Ok)
                     {
                         Console.Error.WriteLine("ERROR: " + res.Summary);

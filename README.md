@@ -15,7 +15,7 @@ Inspired by **[G-Helper](https://github.com/seerge/g-helper)** (for ASUS laptops
 
 | Metric | MSI Center (+ UXTU) | M-Helper (`--tray` Idle) |
 | :--- | :--- | :--- |
-| **Disk Footprint** | ~1.5 GB+ | **~290 KB total** (`M-Helper.exe` + `RyzenSMU.bin` + `IntelMSR.bin`) |
+| **Disk Footprint** | ~1.5 GB+ | **~290 KB total** (`M-Helper.exe` + PawnIO modules) |
 | **Background Processes** | **9 processes** (`DCv2`, `NVChecker`, `MSI.CentralServer`, 4 services…) | **1 process** (0 extra background services) |
 | **Private RAM** | **~500 MB** | **~27 MB** (~18× lighter) |
 | **Idle CPU Usage** | Continuous polling | **0.0% CPU** (telemetry timer stops completely when tray popup closes) |
@@ -61,8 +61,8 @@ Inspired by **[G-Helper](https://github.com/seerge/g-helper)** (for ASUS laptops
   - **Intel CPU Tuning** (shown automatically on Intel laptops) via the same PawnIO driver + signed `IntelMSR.bin`:
     - **Sustained Watt Limit (`PL1`):** `15 W` to `175 W`
     - **Turbo Burst Limit (`PL2`):** `15 W` to `200 W`
-    - **CPU Temp Limit (`PROCHOT` / `TCC`):** `65 °C` to `100 °C`
-    - Presets (`Quiet` / `Cool` / `Perf` / `Max`), live readout of the current limits, BIOS lock detection with a plain-English unlock hint, read-back verification, and the same reboot/sleep auto-apply with 60-second crash guard
+    - **CPU Temp Limit (`PROCHOT` / `TCC`):** `65 °C` up to the CPU's TjMax (usually `100–105 °C`)
+    - Presets (`Quiet` / `Cool` / `Perf` / `Max`), live readout of the limits that actually apply (including the laptop power mode's own MMIO copy, read-only via signed `IntelMCHBAR.bin`), a warning when another app or the firmware resets them, BIOS lock detection with a plain-English unlock hint, read-back verification, and the same reboot/sleep auto-apply with 60-second crash guard
     - **Live CPU power:** shows the watts the CPU is really using (measured from the CPU's energy counter) and what is holding it back right now (`power limit` / `temp limit` / `laptop limit`), so you can see your limits working
   - **Windows Power Mode & CPU Turbo Boost:** `Disabled` / `Efficient` / `Aggressive`.
   - **Manual Fan Slider (0%–150%) & Custom 7-Point EC Fan Curves:** Uses MSI's full `0–150%` EC scale (`0–100%` normal range, `101–150%` boost), displays live CPU & GPU RPMs, applies instantly on release, persists in `m-helper.ini` and auto-restores on startup/wake, and includes 7-step per-fan curve tuning with atomic write, verification, rollback, and overheat protection (`[0, 0, 20, 30, 40, 50, 60]%`).
@@ -103,7 +103,7 @@ Inspired by **[G-Helper](https://github.com/seerge/g-helper)** (for ASUS laptops
 
 > 📖 **New to M-Helper?** Read the plain-English **[User Manual (USER_GUIDE.md)](USER_GUIDE.md)** for clear explanations of every toggle, fan mode (`0–150%` vs Cooler Boost), GPU MUX switching, Ryzen & Intel CPU tuning, and FAQ.
 
-1. Download the latest `M-Helper-win-x64.zip` from **[Releases](https://github.com/Shadowjump/M-Helper/releases/latest)** (or build from source below) and extract all files (`M-Helper.exe`, `RyzenSMU.bin`, `IntelMSR.bin`) into the same folder.
+1. Download the latest `M-Helper-win-x64.zip` from **[Releases](https://github.com/Shadowjump/M-Helper/releases/latest)** (or build from source below) and extract all files (`M-Helper.exe`, `RyzenSMU.bin`, `IntelMSR.bin`, `IntelMCHBAR.bin`) into the same folder.
 2. Run **`M-Helper.exe`** (accept the Administrator prompt).
 3. *(Optional)* Open **Extra (Switches / MSI)** → click **Stop & Disable MSI** to stop MSI Center's background services and `NVChecker.exe` (you can uninstall MSI Center completely once happy).
 4. *(Optional)* Open **Fans + Power** → click **Install PawnIO** if you want CPU tuning (Ryzen undervolt & TDP, or Intel PL1 / PL2 & temp limits).

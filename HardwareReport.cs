@@ -226,6 +226,25 @@ namespace MHelper
             w.WriteLine("  MSR 0x1A2 (Temp Target) : 0x{0:X16} | TjMax={1}C | TCC Offset={2}C (Limit={3}C) | BIOS Lock={4}",
                 d.Raw1A2, d.TjMaxC, d.TccOffsetC, d.EffectiveTempLimitC, d.TccOffsetLocked ? "LOCKED" : "UNLOCKED");
 
+            // Firmware MMIO copy of PL1/PL2: the CPU obeys the lower of this and MSR 0x610 (HWiNFO "Dynamic").
+            double m1, m2; bool m1On, m2On; ulong mRaw; string mErr;
+            if (intel.TryReadMmioPowerLimits(out m1, out m1On, out m2, out m2On, out mRaw, out mErr))
+                w.WriteLine("  MMIO 0x59A0 (PL1 / PL2) : 0x{0:X16} | PL1={1:F1}W ({2}) | PL2={3:F1}W ({4}) | Lock={5}",
+                    mRaw, m1, m1On ? "ON" : "OFF", m2, m2On ? "ON" : "OFF", ((mRaw >> 63) & 1UL) != 0 ? "LOCKED" : "UNLOCKED");
+            else
+                w.WriteLine("  MMIO 0x59A0 (PL1 / PL2) : unavailable ({0})", mErr ?? "unknown");
+
+            // What M-Helper was asked to keep vs what the registers hold now: a mismatch means something reset them.
+            try
+            {
+                IntelSnapshotSettings s = AppSettings.Load().GetIntelSnapshot();
+                w.WriteLine("  M-Helper saved settings : PL1={0} | PL2={1} | Temp={2} | Auto-apply={3}",
+                    s.Pl1Enabled ? s.Pl1Watts + "W" : "off", s.Pl2Enabled ? s.Pl2Watts + "W" : "off",
+                    s.TempEnabled ? s.TempLimitC + "C" : "off", s.AutoApplyOnStartup ? "ON" : "OFF");
+            }
+            catch (Exception ex) { w.WriteLine("  M-Helper saved settings : unreadable ({0})", ex.Message); }
+            w.WriteLine("  Other tuning software   : {0}", DescribeOtherTuningSoftware());
+
             // Measured package power over 1 s (MSR 0x611) + what limits the CPU (MSR 0x64F), read-only
             double watts; uint bits;
             intel.TryReadLivePower(out watts, out bits); // baseline
@@ -240,6 +259,45 @@ namespace MHelper
             {
                 w.WriteLine("  CPU power now (1 s)     : unavailable (MSR 0x611 read failed)");
             }
+        }
+
+        /// <summary>Running programs/services that also write CPU power or temp limits (they can undo M-Helper's).</summary>
+        private static string DescribeOtherTuningSoftware()
+        {
+            var found = new System.Collections.Generic.List<string>();
+            string[][] procs = {
+                new[] { "ThrottleStop", "ThrottleStop" },
+                new[] { "XtuService", "Intel XTU" }, new[] { "PerfTune", "Intel XTU" },
+                new[] { "MSI.CentralServer", "MSI Center" }, new[] { "MSI Center", "MSI Center" },
+            };
+            foreach (string[] p in procs)
+            {
+                try
+                {
+                    Process[] list = Process.GetProcessesByName(p[0]);
+                    if (list.Length > 0 && !found.Contains(p[1])) found.Add(p[1]);
+                    foreach (Process x in list) x.Dispose();
+                }
+                catch { }
+            }
+            string[][] services = {
+                new[] { "esifsvc", "Intel DTT (esifsvc)" },
+                new[] { "ipfsvc", "Intel IPF (ipfsvc)" },
+                new[] { "XTU3SERVICE", "Intel XTU" },
+            };
+            foreach (string[] s in services)
+            {
+                try
+                {
+                    using (var sc = new System.ServiceProcess.ServiceController(s[0]))
+                    {
+                        if (sc.Status == System.ServiceProcess.ServiceControllerStatus.Running && !found.Contains(s[1]))
+                            found.Add(s[1] + " running");
+                    }
+                }
+                catch { } // not installed
+            }
+            return found.Count == 0 ? "none found" : string.Join(", ", found.ToArray());
         }
 
         private static void Section(TextWriter w, Action body)

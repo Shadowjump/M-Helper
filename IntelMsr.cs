@@ -68,7 +68,14 @@ namespace MHelper.Hardware
         public const int MinPl2W = 15;
         public const int MaxPl2W = 200;
         public const int MinTempC = 65;
-        public const int MaxTempC = 100;
+        public const int MaxTempC = 105; // also capped at the CPU's own TjMax (MSR 0x1A2) when applied
+
+        // Pinned upstream PawnIO.Modules v0.2.12 IntelMCHBAR.bin (read-only MCHBAR access) exact size & SHA-256
+        public const int ExpectedMchbarModuleSizeBytes = 13332;
+        public const string ExpectedMchbarModuleSha256 = "3F82B832D99B4AAC37D2A20FDB7C9BAA2A3BC0488612C9019C9484EB0E8A6EAE";
+        // MMIO copy of the package power limit (PACKAGE_RAPL_LIMIT, MCHBAR + 0x59A0). The CPU obeys the
+        // lower of this and MSR 0x610; laptop firmware / Intel DTT set it per power mode. HWiNFO: "Dynamic".
+        private const long MchbarPkgPowerLimit = 0x59A0;
 
         // Intel MSR addresses (whitelisted in IntelMSR.p)
         private const uint MsrTemperatureTarget = 0x000001A2;
@@ -163,9 +170,23 @@ namespace MHelper.Hardware
             return false;
         }
 
+        public static string MchbarModulePath
+        {
+            get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "IntelMCHBAR.bin"); }
+        }
+
         internal static byte[] ReadVerifiedModuleBytes(out string status)
         {
-            string modPath = ModulePath;
+            return ReadVerifiedFile(ModulePath, ExpectedModuleSizeBytes, ExpectedModuleSha256, out status);
+        }
+
+        internal static byte[] ReadVerifiedMchbarModuleBytes(out string status)
+        {
+            return ReadVerifiedFile(MchbarModulePath, ExpectedMchbarModuleSizeBytes, ExpectedMchbarModuleSha256, out status);
+        }
+
+        private static byte[] ReadVerifiedFile(string modPath, int ExpectedModuleSizeBytes, string ExpectedModuleSha256, out string status)
+        {
             if (!File.Exists(modPath))
             {
                 status = "Missing";
@@ -282,6 +303,78 @@ namespace MHelper.Hardware
         private bool ExecuteLocked(string fnName, long[] inArgs, long[] outArgs)
         {
             if (!IsLoaded) return false;
+            return ExecuteOn(_device, fnName, inArgs, outArgs);
+        }
+
+        // --- Read-only MMIO power limit (IntelMCHBAR.bin on its own PawnIO handle; one module per handle) ---
+        private SafeFileHandle _mchbarDevice;
+        private string _mchbarError;
+
+        private bool EnsureMchbarLoadedLocked(out string error)
+        {
+            if (_mchbarDevice != null && !_mchbarDevice.IsInvalid && !_mchbarDevice.IsClosed) { error = null; return true; }
+            if (_mchbarError != null) { error = _mchbarError; return false; } // don't retry a failed load every poll
+            if (!_isIntelCpu) { error = _cpuGuardReason ?? "Unsupported CPU."; return false; }
+
+            string modStatus;
+            byte[] moduleBytes = ReadVerifiedMchbarModuleBytes(out modStatus);
+            if (moduleBytes == null) { error = _mchbarError = "IntelMCHBAR.bin " + modStatus; return false; }
+
+            IntPtr raw = CreateFile(DevicePathNew, GenericReadWrite, ShareReadWrite, IntPtr.Zero, OpenExisting, 0, IntPtr.Zero);
+            if (raw == IntPtr.Zero || raw == new IntPtr(-1))
+                raw = CreateFile(DevicePathOld, GenericReadWrite, ShareReadWrite, IntPtr.Zero, OpenExisting, 0, IntPtr.Zero);
+            if (raw == IntPtr.Zero || raw == new IntPtr(-1)) { error = "PawnIO device could not be opened."; return false; }
+
+            uint returned;
+            if (!DeviceIoControl(raw, IoctlLoadBinary, moduleBytes, (uint)moduleBytes.Length, null, 0, out returned, IntPtr.Zero))
+            {
+                int err = Marshal.GetLastWin32Error();
+                CloseHandle(raw);
+                error = _mchbarError = "not supported on this CPU (IntelMCHBAR.bin load error " + err + ")";
+                return false;
+            }
+            _mchbarDevice = new SafeFileHandle(raw, true);
+            error = null;
+            return true;
+        }
+
+        /// <summary>
+        /// Reads the firmware's MMIO copy of PL1/PL2 (read-only). The CPU obeys the lower of this and MSR 0x610,
+        /// so a low value here explains why raising PL1/PL2 in the MSR changes nothing. Watts use the MSR 0x606 unit.
+        /// </summary>
+        public bool TryReadMmioPowerLimits(out double pl1W, out bool pl1On, out double pl2W, out bool pl2On, out ulong raw, out string error)
+        {
+            pl1W = pl2W = 0; pl1On = pl2On = false; raw = 0;
+            lock (_sync)
+            {
+                if (_disposed) { error = "disposed"; return false; }
+                string loadErr;
+                if (!EnsureLoadedLocked(out loadErr)) { error = loadErr; return false; }
+                ulong r606;
+                if (!ReadMsrLocked(MsrRaplPowerUnit, out r606)) { error = "MSR 0x606 read failed"; return false; }
+                if (!EnsureMchbarLoadedLocked(out error)) return false;
+
+                long[] outBuf = new long[1];
+                if (!ExecuteOn(_mchbarDevice, "ioctl_read_qword", new long[] { MchbarPkgPowerLimit }, outBuf))
+                {
+                    error = "MCHBAR read failed";
+                    return false;
+                }
+                raw = unchecked((ulong)outBuf[0]);
+                int bits = (int)(r606 & 0x0Fu);
+                double unit = bits <= 16 ? (1.0 / (1 << bits)) : 0.125;
+                pl1W = Math.Round((raw & 0x7FFFu) * unit, 1);
+                pl2W = Math.Round(((raw >> 32) & 0x7FFFu) * unit, 1);
+                pl1On = ((raw >> 15) & 1UL) != 0;
+                pl2On = ((raw >> 47) & 1UL) != 0;
+                error = null;
+                return true;
+            }
+        }
+
+        private static bool ExecuteOn(SafeFileHandle device, string fnName, long[] inArgs, long[] outArgs)
+        {
+            if (device == null || device.IsInvalid || device.IsClosed) return false;
 
             byte[] req = new byte[FunctionNameBytes + (inArgs.Length * 8)];
             byte[] nameBytes = Encoding.ASCII.GetBytes(fnName);
@@ -292,7 +385,7 @@ namespace MHelper.Hardware
             byte[] resp = outArgs.Length > 0 ? new byte[outArgs.Length * 8] : null;
             uint respLen = resp != null ? (uint)resp.Length : 0u;
             uint returned;
-            bool ok = DeviceIoControl(_device, IoctlExecuteFn, req, (uint)req.Length, resp, respLen, out returned, IntPtr.Zero);
+            bool ok = DeviceIoControl(device, IoctlExecuteFn, req, (uint)req.Length, resp, respLen, out returned, IntPtr.Zero);
             if (!ok) return false;
 
             if (resp != null && outArgs.Length > 0)
@@ -505,8 +598,17 @@ namespace MHelper.Hardware
                                 bool pl2Match = !pl2Watts.HasValue || Math.Abs(rbPl2 - targetPl2) <= 1.5;
                                 if (pl1Match && pl2Match)
                                 {
-                                    if (pl1Watts.HasValue) applied.Add(string.Format(CultureInfo.InvariantCulture, "PL1 {0}W", targetPl1));
-                                    if (pl2Watts.HasValue) applied.Add(string.Format(CultureInfo.InvariantCulture, "PL2 {0}W", targetPl2));
+                                    // The CPU obeys the lower of MSR 0x610 and the firmware's MMIO copy: say so when that caps us.
+                                    double m1, m2; bool m1On, m2On; ulong mRaw; string mErr;
+                                    bool haveMmio = TryReadMmioPowerLimits(out m1, out m1On, out m2, out m2On, out mRaw, out mErr);
+                                    if (pl1Watts.HasValue)
+                                        applied.Add(string.Format(CultureInfo.InvariantCulture, "PL1 {0}W", targetPl1) +
+                                            (haveMmio && m1On && m1 > 0 && m1 + 1.5 < targetPl1
+                                                ? string.Format(CultureInfo.InvariantCulture, " (laptop power mode caps it at {0:F0}W)", m1) : ""));
+                                    if (pl2Watts.HasValue)
+                                        applied.Add(string.Format(CultureInfo.InvariantCulture, "PL2 {0}W", targetPl2) +
+                                            (haveMmio && m2On && m2 > 0 && m2 + 1.5 < targetPl2
+                                                ? string.Format(CultureInfo.InvariantCulture, " (laptop power mode caps it at {0:F0}W)", m2) : ""));
                                 }
                                 else
                                 {
@@ -589,6 +691,7 @@ namespace MHelper.Hardware
                 if (_disposed) return;
                 _disposed = true;
                 if (_device != null) { _device.Dispose(); _device = null; }
+                if (_mchbarDevice != null) { _mchbarDevice.Dispose(); _mchbarDevice = null; }
             }
         }
     }
