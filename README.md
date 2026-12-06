@@ -1,7 +1,7 @@
 # M-Helper
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-[![Release](https://img.shields.io/badge/Release-v1.0.4-E11D48)](https://github.com/Shadowjump/M-Helper/releases/latest)
+[![Release](https://img.shields.io/badge/Release-v1.0.5-E11D48)](https://github.com/Shadowjump/M-Helper/releases/latest)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D4)](https://github.com/Shadowjump/M-Helper)
 [![HVCI Compatible](https://img.shields.io/badge/HVCI%20%2F%20Core%20Isolation-Compatible-10B981)](SECURITY.md)
 
@@ -79,7 +79,7 @@ Inspired by **[G-Helper](https://github.com/seerge/g-helper)** (for ASUS laptops
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :--- |
 | **MSI Vector A18 HX A9WHG** | `MS-182L` / `182LIMS1.111` | Ryzen 9 9955HX + RTX 5070 Ti | `v2.8` | ✅ | ✅ Fire Range | ✅ `0DB0:1605` | Primary test machine |
 | **MSI Crosshair A16 HX D8WGKG** | `MS-15PL` / `15PLIMS1.106` | Ryzen 9 8940HX + RTX 5070 | `v2.8` | ✅ (EC dump verified) | ✅ `MobileHxAm5` | ✅ `1462:1603` | Community verified ([#2](https://github.com/Shadowjump/M-Helper/issues/2)) |
-| **MSI Vector 16 HX AI A2XWHG** | `15M3EMS1.113` | Intel Core Ultra 9 275HX | `v2.8` | ✅ | ✅ Intel PL1/PL2 & Temp *(needs user test)* | ✅ `1462:1603` | Community reported ([#1](https://github.com/Shadowjump/M-Helper/issues/1)) |
+| **MSI Vector 16 HX AI A2XWHG** | `15M3EMS1.113` | Intel Core Ultra 9 275HX | `v2.8` | ✅ | ✅ Intel PL1/PL2 & Temp | ✅ `1462:1603` | Community verified ([#1](https://github.com/Shadowjump/M-Helper/issues/1)) |
 
 > [!NOTE]
 > Built-in safety gates automatically lock EC writes, Ryzen SMU writes, and USB HID RGB controls if your hardware signatures don't match, so feel free to test M-Helper on other MSI WMI v2 laptops, open an issue, or submit a Pull Request!

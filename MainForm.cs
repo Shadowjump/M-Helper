@@ -1719,6 +1719,19 @@ namespace MHelper
                     return;
                 }
             }
+            else if (string.Equals(Path.GetFullPath(currentDir).TrimEnd('\\'), Path.GetFullPath(StartupTask.ProtectedInstallDir).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
+            {
+                // Already running from Program Files\M-Helper (e.g. a new version unzipped over the old one by hand):
+                // files copied that way can be owned by the user, which the elevated-task check rightly refuses.
+                // Re-apply the admin-only owner + ACLs to the folder and every file before registering.
+                string repairErr = StartupTask.InstallCopyToProgramFiles(out targetExe);
+                if (repairErr != null)
+                {
+                    SetStatus("Could not secure " + StartupTask.ProtectedInstallDir + ": " + repairErr, true);
+                    SyncStartupCheckbox();
+                    return;
+                }
+            }
 
             string err = StartupTask.SetEnabled(true, targetExe);
             if (err != null)
@@ -2792,14 +2805,14 @@ namespace MHelper
 
             if (!IsDirectoryAdminOnlyWritable(workDir))
             {
-                return "Refusing to register HighestAvailable task in a user-writable directory (" + workDir + ").";
+                return "Refusing to register the no-UAC startup task: the folder " + workDir + " (or a folder above it) can be changed without admin rights.";
             }
 
             try
             {
                 if (!File.Exists(exe) || AppSettings.IsReparsePointOrSymlink(exe) || !HasOnlyAdminWriteAces(File.GetAccessControl(exe)))
                 {
-                    return "Refusing to register HighestAvailable task for untrusted or writable executable (" + exe + ").";
+                    return "Refusing to register the no-UAC startup task: " + exe + " can be changed without admin rights (owner or permissions). Run M-Helper from the folder you unzipped it to and turn Run on Startup on again.";
                 }
             }
             catch (Exception ex)
