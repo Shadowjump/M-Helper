@@ -1,6 +1,14 @@
 # M-Helper changelog (handoff notes; newest on top)
 
-## 2026-12-06
+## 2026-12-06 (later)
+- tomek98543 (#1) confirmed HWiNFO-restart explanation; asked for Intel OC/undervolt; reported Run on Startup error in
+  v1.0.4 ("unable to register the highest-privilege task"). Startup code unchanged since v1.0.0, so likely his setup.
+  Guess: v1.0.4 unzipped by hand over `C:\Program Files\M-Helper` → exe owned by the user → elevated-task ACL check refuses.
+- Committed locally as v1.0.5 (NOT pushed/released): when running from Program Files\M-Helper, re-secure folder + exe
+  before registering; clearer refusal messages. README: Vector 16 HX AI → Community verified, Intel tuning ✅.
+- OC/undervolt: pinned IntelMSR.bin 0.2.12 allows writes to 0x150 (OC mailbox = voltage offset/undervolt), 0x1AD/0x650
+  (turbo ratios) and 0x620 (uncore). Works only if BIOS has Intel Undervolt Protection off. Not started.
+- Next: get tomek's exact error text + where M-Helper.exe runs from; then release v1.0.5. Decide on undervolt feature.
 - Synology Drive stalled on the locked, running `M-Helper.exe`. This PC's `blacklist.filter` now has
   `black_name = "M-Helper.exe"` under `[File]` (backup next to it). **Rule:** the exe never syncs; every
   `build.ps1` run also writes `release/M-Helper-build.zip` (exe + modules + docs), and that zip is what other PCs get.
