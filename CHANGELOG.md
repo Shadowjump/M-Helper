@@ -9,6 +9,8 @@
 - Render check: Intel card forced on this AMD PC via a scratch harness → `release/ui-check_fans_intel_v1.0.5.png`.
 - **Released v1.0.5** (workflow zip verified: exe 1.0.5.0 + 3 modules). Replied on #1 (startup guess, undervolt test steps).
 - Undervolt slider now defaults to 0 mV (was -50). v1.0.5 release rebuilt in place (old release deleted, tag moved to 934adb1); zip verified.
+- Release titles/notes: v1.0.4 + v1.0.5 were bare auto-notes; fixed on GitHub. Workflow now titles "M-Helper <tag>" and
+  uses `.github/release-notes/<tag>.md` (write it BEFORE tagging), else auto-notes.
 - Next: tomek98543 tests undervolt + Run on Startup on v1.0.5 (asked for exact error text and exe location).
 
 ## 2026-12-06 (later)
