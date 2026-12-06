@@ -1,6 +1,6 @@
 # M-Helper changelog (handoff notes; newest on top)
 
-## 2026-12-07 (v1.0.8, IN PROGRESS — not committed yet)
+## 2026-12-07 (v1.0.8, IN PROGRESS — WIP commit 0b00b62, builds, not released, not hardware-tested)
 - Owner asked (G-Helper gap list): 1-2 battery/plugged-in auto switching + refresh rate (opt-in, no clutter), 3 per-mode
   settings, 4 GPU tuning (own button), 5 overlay (3 rows, per-item toggles, font size, colour per item/row, top-left/right,
   GPU stats only while a game runs), 9 BIOS/driver check by exact model. Also: measure how much heavier the app gets.
@@ -13,7 +13,9 @@
   Main popup: 5-6 buttons → rows of 3. Tray: GPU Tuning…, Overlay…, BIOS && driver updates….
 - Agents built: `GpuTuning.cs`/`GpuTuningForm.cs` (NVAPI Pstates20, keys `Gpu.*`, only Apply(0,0) tested), `MsiUpdates.cs`/
   `UpdatesForm.cs` (msi.com panel API; needs Sec-Fetch-* headers to pass Akamai; /r:System.Web.Extensions.dll).
-  Overlay (`Telemetry.cs`, `Overlay.cs`, `OverlayForm.cs`) being built; needs `OpenOverlayWindow` in MainForm.Features.cs.
+  Overlay (`Telemetry.cs`, `Overlay.cs`, `OverlayForm.cs`, keys `Ovl.*`): ETW DxgKrnl id 184 FPS + API from loaded modules,
+  PDH CPU%, NVML only while game + dGPU D0 (PowerData). Wired in MainForm.Features.cs. Tested vs OpenGL load only.
+  Cost: overlay running ~0.5-1.6% of one core, WS 24→87 MB (private ~51 MB). Baseline v1.0.7 idle: WS 44 MB, private 33 MB, 0% CPU, 8 threads.
 - Owner PC is AMD Ryzen 9 9955HX (not Intel): CPU power on overlay needs AMD energy MSR 0xC001029B — our PawnIO modules
   can't read it (would need PawnIO AMDFamily17 module = download, ask owner).
 - Next: wire overlay, build, measure RAM/CPU before/after, test with owner (Hz switch, plug/unplug, per-mode swap — check
