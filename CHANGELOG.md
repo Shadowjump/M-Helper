@@ -22,8 +22,10 @@
 - Bluetooth on/off via WinRT needs SDK winmd at build time → key opens ms-settings:bluetooth instead.
 - **Released v1.0.6** (zip verified: exe 1.0.6.0, 8 files). Replied on #1 (core/cache sliders, TGP numbers) and #3
   (Hotkeys + Add a key, LED opt-in, asked what lighting he misses).
-- Owner PC still has v1.0.0 in Program Files (startup task); v1.0.6 test build ran from scratchpad.
-- Next: first real self-update test (put v1.0.5 in Program Files, click Update → v1.0.6; re-check HotkeyMap after). Keyboard: MS-1605 zone mask (4 bytes,
+- **Self-update verified for real:** v1.0.5 in Program Files → Check for updates → Update to v1.0.6 → restarted
+  "Updated to v1.0.6", all files swapped, no .old left, admin-only ACL kept. Trap: an older version saving the ini
+  drops keys it doesn't know (v1.0.5 dropped HotkeyMap) — restored by hand on the owner PC.
+- Next: wait for tomek (undervolt on real Intel) and juniorventer (hotkeys on Crosshair, lighting wishes). Keyboard: MS-1605 zone mask (4 bytes,
   24 clusters) may allow per-zone colours — untested; ask juniorventer (MS-1603) what he misses.
 
 ## 2026-12-06 (v1.0.5)
