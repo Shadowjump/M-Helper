@@ -9,7 +9,8 @@
 - Mic key spam test on Vector A18: 55 presses in 8 s, every one toggled within ~20 ms → juniorventer's "stays off a while"
   not reproducible here; asked him what lags (popup / LED / taskbar icon) and whether another app also mutes.
 - tomek (#1) confirmed Intel core/cache undervolt sliders work on real Intel.
-- Next: answers from juniorventer (mic lag details). Per-key (individual key colours) = possible future wish, not started.
+- **Released v1.0.7** (zip verified: exe 1.0.7.0, 8 files). Replied on #3 (colours, mic questions) and #1 (hotkeys + colours, no roadmap: building what users ask).
+- Next: answers from juniorventer (mic lag details; his kbd is MS-1603, colours untested there). Per-key (individual key colours) = possible future wish, not started.
 
 ## 2026-12-06 (v1.0.6)
 - Hotkeys window (new `Hotkeys.cs`, `HotkeysForm.cs`): WH_KEYBOARD_LL hook, reacts only to vk 0xFF (MSI Fn keys),
