@@ -7,7 +7,7 @@
 
 **M-Helper** is a tiny (**~235 KB** EXE), zero-bloat system tray replacement for **MSI Center** and **Universal x86 Tuning Utility (UXTU)** on MSI WMI v2 laptops with AMD Ryzen or Intel CPUs.
 
-Inspired by **[G-Helper](https://github.com/seerge/g-helper)** (for ASUS laptops), M-Helper puts performance modes, fan control & custom EC fan curves, GPU MUX switching, battery charge limits, native USB HID keyboard RGB lighting, Ryzen Curve Optimizer / TDP tuning or Intel PL1 / PL2 power & temp limits, and an MSI Center service killer into one fast, native dark popup — **without ever waking your discrete NVIDIA GPU in the background**.
+Inspired by **[G-Helper](https://github.com/seerge/g-helper)** (for ASUS laptops), M-Helper puts performance modes, fan control & custom EC fan curves, GPU MUX switching, battery charge limits, native USB HID keyboard RGB lighting, Ryzen Curve Optimizer / TDP tuning or Intel PL1 / PL2 power, temp limits & undervolt, and an MSI Center service killer into one fast, native dark popup — **without ever waking your discrete NVIDIA GPU in the background**.
 
 ---
 
@@ -96,7 +96,7 @@ Inspired by **[G-Helper](https://github.com/seerge/g-helper)** (for ASUS laptops
   - **Keyboard RGB (`KeyboardRgb.cs`):** Built against the MSI Mystic Light 64-byte USB HID protocol (`0DB0:1605`, `MS-1565`, `MS-1603`, `MS-1801`). Desktop board PIDs (`0x7B00–0x7FFF`) are explicitly excluded.
   - **CPU Tuning (AMD Ryzen SMU & Intel MSR via PawnIO):**
     - **AMD Ryzen:** Supports **AMD Socket AM5** mobile HX & desktop processors (`Family 26 Model 64–79` Fire Range / Granite Ridge such as `Ryzen 9 9955HX`, and `Family 25 Model 96–111` Dragon Range / Raphael such as `Ryzen 9 7945HX`) for Curve Optimizer, TDP, and Temp limits.
-    - **Intel:** Supports **PL1 / PL2 Watt Limits (`MSR 0x610`)** and **CPU Temp Limit / PROCHOT (`MSR 0x1A2`)** via signed `IntelMSR.bin` (HVCI-safe), with automatic BIOS lock detection and read-back verification.
+    - **Intel:** Supports **PL1 / PL2 Watt Limits (`MSR 0x610`)** and **CPU Temp Limit / PROCHOT (`MSR 0x1A2`)** and experimental **core/cache undervolt (`MSR 0x150`)** via signed `IntelMSR.bin` (HVCI-safe), with automatic BIOS lock detection and read-back verification.
 
 ---
 
@@ -107,7 +107,7 @@ Inspired by **[G-Helper](https://github.com/seerge/g-helper)** (for ASUS laptops
 1. Download the latest `M-Helper-win-x64.zip` from **[Releases](https://github.com/Shadowjump/M-Helper/releases/latest)** (or build from source below) and extract all files (`M-Helper.exe`, `RyzenSMU.bin`, `IntelMSR.bin`, `IntelMCHBAR.bin`) into the same folder.
 2. Run **`M-Helper.exe`** (accept the Administrator prompt).
 3. *(Optional)* Open **Extra (Switches / MSI)** → click **Stop & Disable MSI** to stop MSI Center's background services and `NVChecker.exe` (you can uninstall MSI Center completely once happy).
-4. *(Optional)* Open **Fans + Power** → click **Install PawnIO** if you want CPU tuning (Ryzen undervolt & TDP, or Intel PL1 / PL2 & temp limits).
+4. *(Optional)* Open **Fans + Power** → click **Install PawnIO** if you want CPU tuning (Ryzen undervolt & TDP, or Intel PL1 / PL2, temp limits & undervolt).
 5. *(Optional)* Click **`⚙ Settings`** to hide any categories you don't use, or check **Run on Startup (no UAC)** to install to `C:\Program Files\M-Helper` and launch automatically in the tray at login.
 
 ---

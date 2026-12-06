@@ -1123,6 +1123,15 @@ namespace MHelper
                 _chkTemp.Checked ? (int?)_sldTemp.Value : null,
                 uvChecked ? (int?)_sldUv.Value : null);
 
+            // Undervolt blocked by the BIOS/CPU: untick it so auto-apply doesn't retry it on every boot.
+            if (res.UndervoltBlocked && _chkUv != null)
+            {
+                _loading = true;
+                _chkUv.Checked = false;
+                _loading = false;
+                uvChecked = false;
+            }
+
             bool enableAuto = _chkAutoApply.Checked && res.Ok;
             if (_chkAutoApply.Checked && !res.Ok)
             {
@@ -1154,6 +1163,7 @@ namespace MHelper
             else
             {
                 SetAppliedMessage(res.Summary, enableAuto);
+                if (res.UndervoltBlocked) _lblRyzenResult.ForeColor = AccentAmber;
             }
 
             // Remember what was applied so the live poll can tell when something else resets it.

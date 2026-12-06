@@ -5,6 +5,7 @@
   (default -50), core + cache via OC mailbox MSR 0x150, read-back ±2 mV, rollback on failure, "blocked" hint when
   BIOS Undervolt Protection is on. Saved as `IntelUvEnabled`/`IntelUvMv`, auto-applied with PL/temp. CLI `--uv=`.
   Hardware report shows current offsets. Applies instantly; 60 s guard only watches for a crash afterwards.
+  Blocked undervolt (BIOS protection) does not fail PL/temp or untick auto-apply; it unticks itself + amber hint.
 - Render check: Intel card forced on this AMD PC via a scratch harness → `release/ui-check_fans_intel_v1.0.5.png`.
 - Next: tomek98543 tests undervolt + Run on Startup on v1.0.5 (asked for exact error text and exe location).
 

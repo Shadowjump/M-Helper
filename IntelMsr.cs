@@ -15,6 +15,8 @@ namespace MHelper.Hardware
         public bool Ok;
         public string Summary;
         public bool PowerLimitsChanged;
+        /// <summary>Undervolt was requested but the CPU/BIOS refused it. Not counted as a failure when other options applied.</summary>
+        public bool UndervoltBlocked;
 
         /// <summary>HWiNFO reads PL1/PL2 "Static" only when it starts, so it keeps showing the old values (verified on an i5-1035G1).</summary>
         public const string HwinfoHint = "HWiNFO shows new PL1/PL2 values only after you restart it.";
@@ -755,24 +757,25 @@ namespace MHelper.Hardware
                 }
 
                 // --- 3. Core + cache voltage offset (undervolt) via OC mailbox (MSR 0x150) ---
+                bool uvBlocked = false;
                 if (undervoltMv.HasValue)
                 {
                     int target = Math.Max(MinUvMv, Math.Min(MaxUvMv, undervoltMv.Value));
                     int oldCore, oldCache;
                     if (!ReadVoltageOffsetLocked(PlaneCore, out oldCore) || !ReadVoltageOffsetLocked(PlaneCache, out oldCache))
                     {
-                        failures.Add(UvLockedHint);
+                        uvBlocked = true;
                     }
                     else if (!WriteVoltageOffsetLocked(PlaneCore, target))
                     {
                         WriteVoltageOffsetLocked(PlaneCore, oldCore); // best-effort restore
-                        failures.Add(UvLockedHint);
+                        uvBlocked = true;
                     }
                     else if (!WriteVoltageOffsetLocked(PlaneCache, target))
                     {
                         WriteVoltageOffsetLocked(PlaneCore, oldCore); // keep core and cache on the same offset
                         WriteVoltageOffsetLocked(PlaneCache, oldCache);
-                        failures.Add(UvLockedHint);
+                        uvBlocked = true;
                     }
                     else
                     {
@@ -783,11 +786,13 @@ namespace MHelper.Hardware
                 // Show the BIOS unlock hint once, even when both power and temp limits are locked.
                 string biosHint = failures.Exists(f => f.Contains("BIOS")) ? " " + BiosUnlockHint : "";
                 bool plChanged = applied.Exists(a => a.StartsWith("PL", StringComparison.Ordinal));
+                // A blocked undervolt is reported but does not fail PL/temp limits that did apply.
+                string uvNote = uvBlocked ? " " + UvLockedHint : "";
                 if (failures.Count == 0 && applied.Count > 0)
-                    return new IntelApplyResult { Ok = true, Summary = string.Join(", ", applied.ToArray()), PowerLimitsChanged = plChanged };
+                    return new IntelApplyResult { Ok = true, Summary = string.Join(", ", applied.ToArray()) + (uvBlocked ? "." : "") + uvNote, PowerLimitsChanged = plChanged, UndervoltBlocked = uvBlocked };
                 if (applied.Count > 0)
-                    return new IntelApplyResult { Ok = false, Summary = "Partly applied (" + string.Join(", ", applied.ToArray()) + "). " + string.Join(" ", failures.ToArray()) + biosHint };
-                return new IntelApplyResult { Ok = false, Summary = string.Join(" ", failures.ToArray()) + biosHint };
+                    return new IntelApplyResult { Ok = false, Summary = "Partly applied (" + string.Join(", ", applied.ToArray()) + "). " + string.Join(" ", failures.ToArray()) + biosHint + uvNote, PowerLimitsChanged = plChanged, UndervoltBlocked = uvBlocked };
+                return new IntelApplyResult { Ok = false, Summary = (string.Join(" ", failures.ToArray()) + biosHint + uvNote).Trim(), UndervoltBlocked = uvBlocked };
             }
         }
 
