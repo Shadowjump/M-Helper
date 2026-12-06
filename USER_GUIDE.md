@@ -101,7 +101,8 @@ On Intel laptops the same card shows **Intel CPU Tuning** instead. It uses the s
    - **Sustained Watt Limit (PL1):** the power the CPU can use for long periods (`15 W` to `175 W`). Lower = cooler and quieter.
    - **Turbo Burst Limit (PL2):** the power allowed for short bursts (`15 W` to `200 W`).
    - **CPU Temp Limit:** the temperature where the CPU starts slowing down to cool off (`65 °C` up to your CPU's maximum, usually `100–105 °C`).
-3. Click **Apply Intel Tuning**.
+   - **CPU Undervolt (experimental):** runs the CPU at slightly lower voltage (`0` to `-125 mV`), so it runs cooler at the same speed. Start at `-30` to `-50 mV` and test; go lower in small steps. Too much can freeze or crash the PC. A restart resets it, and the 60-second safety guard stops auto-apply after a crash. To remove it, set `0 mV` and Apply. Many laptops block undervolting in the BIOS (**Intel Undervolt Protection**); M-Helper then tells you it is blocked.
+3. Click **Apply Intel Tuning**. Changes apply right away.
 4. **Keeping it after a reboot:** same as on Ryzen. Auto-apply is ticked by default and needs **Run on Startup**.
 5. **Is it working?** The top-right of the card shows the watts your CPU is using right now, and what is holding it back:
    - **power limit:** your PL1 / PL2 limits are doing their job.
@@ -178,5 +179,5 @@ You can also automate M-Helper from scripts, shortcuts, or PowerShell:
 .\M-Helper.exe --coolerboost on
 .\M-Helper.exe --rgb static --color=#3B82F6 --brightness=80
 .\M-Helper.exe --ryzen --co=-25 --tdp=45 --temp=80
-.\M-Helper.exe --intel --pl1=45 --pl2=65 --temp=85
+.\M-Helper.exe --intel --pl1=45 --pl2=65 --temp=85 --uv=-50
 ```

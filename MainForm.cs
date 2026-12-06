@@ -1036,7 +1036,7 @@ namespace MHelper
             if (_intel == null || !_intel.IsCpuSupported) return;
             if (!_settings.GetCategories().ShowRyzenTuning) return;
             IntelSnapshotSettings initial = _settings.GetIntelSnapshot();
-            if (!initial.Pl1Enabled && !initial.Pl2Enabled && !initial.TempEnabled) return;
+            if (!initial.Pl1Enabled && !initial.Pl2Enabled && !initial.TempEnabled && !initial.UvEnabled) return;
 
             ThreadPool.QueueUserWorkItem(delegate
             {
@@ -1048,13 +1048,14 @@ namespace MHelper
 
                     IntelSnapshotSettings iset = _settings.GetIntelSnapshot();
                     if (!iset.AutoApplyOnStartup) return;
-                    if (!iset.Pl1Enabled && !iset.Pl2Enabled && !iset.TempEnabled) return;
+                    if (!iset.Pl1Enabled && !iset.Pl2Enabled && !iset.TempEnabled && !iset.UvEnabled) return;
 
                     _settings.ApplyIntelWithCrashGuard(
                         _intel,
                         iset.Pl1Enabled ? (int?)iset.Pl1Watts : null,
                         iset.Pl2Enabled ? (int?)iset.Pl2Watts : null,
-                        iset.TempEnabled ? (int?)iset.TempLimitC : null);
+                        iset.TempEnabled ? (int?)iset.TempLimitC : null,
+                        iset.UvEnabled ? (int?)iset.UvMv : null);
                 }
                 catch { }
             });

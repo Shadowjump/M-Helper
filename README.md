@@ -62,6 +62,7 @@ Inspired by **[G-Helper](https://github.com/seerge/g-helper)** (for ASUS laptops
     - **Sustained Watt Limit (`PL1`):** `15 W` to `175 W`
     - **Turbo Burst Limit (`PL2`):** `15 W` to `200 W`
     - **CPU Temp Limit (`PROCHOT` / `TCC`):** `65 °C` up to the CPU's TjMax (usually `100–105 °C`)
+    - **CPU Undervolt (experimental):** `0` to `-125 mV` on core + cache (`MSR 0x150`); only works when the BIOS has Intel Undervolt Protection off
     - Presets (`Quiet` / `Cool` / `Perf` / `Max`), live readout of the limits that actually apply (including the laptop power mode's own MMIO copy, read-only via signed `IntelMCHBAR.bin`), a warning when another app or the firmware resets them, BIOS lock detection with a plain-English unlock hint, read-back verification, and the same reboot/sleep auto-apply with 60-second crash guard
     - **Live CPU power:** shows the watts the CPU is really using (measured from the CPU's energy counter) and what is holding it back right now (`power limit` / `temp limit` / `laptop limit`), so you can see your limits working
   - **Windows Power Mode & CPU Turbo Boost:** `Disabled` / `Efficient` / `Aggressive`.
@@ -123,7 +124,7 @@ M-Helper also includes a scriptable command-line interface:
 .\M-Helper.exe --coolerboost off
 .\M-Helper.exe --rgb static --color=#E11D48 --brightness=80
 .\M-Helper.exe --ryzen --co=-25 --tdp=35 --temp=75
-.\M-Helper.exe --intel --pl1=45 --pl2=65 --temp=85
+.\M-Helper.exe --intel --pl1=45 --pl2=65 --temp=85 --uv=-50
 ```
 
 ---

@@ -1,5 +1,13 @@
 # M-Helper changelog (handoff notes; newest on top)
 
+## 2026-12-06 (v1.0.5)
+- Intel CPU undervolt (experimental, untested on real MSI Intel hardware): Fans + Power slider -125..0 mV
+  (default -50), core + cache via OC mailbox MSR 0x150, read-back ±2 mV, rollback on failure, "blocked" hint when
+  BIOS Undervolt Protection is on. Saved as `IntelUvEnabled`/`IntelUvMv`, auto-applied with PL/temp. CLI `--uv=`.
+  Hardware report shows current offsets. Applies instantly; 60 s guard only watches for a crash afterwards.
+- Render check: Intel card forced on this AMD PC via a scratch harness → `release/ui-check_fans_intel_v1.0.5.png`.
+- Next: tomek98543 tests undervolt + Run on Startup on v1.0.5 (asked for exact error text and exe location).
+
 ## 2026-12-06 (later)
 - tomek98543 (#1) confirmed HWiNFO-restart explanation; asked for Intel OC/undervolt; reported Run on Startup error in
   v1.0.4 ("unable to register the highest-privilege task"). Startup code unchanged since v1.0.0, so likely his setup.

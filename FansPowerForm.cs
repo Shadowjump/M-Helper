@@ -47,6 +47,9 @@ namespace MHelper
         private CheckBox _chkTemp;
         private Label _lblTempVal;
         private ModernSlider _sldTemp;
+        private CheckBox _chkUv;       // Intel only
+        private Label _lblUvVal;
+        private ModernSlider _sldUv;
         private CheckBox _chkAutoApply;
         private Label _lblRyzenResult;
 
@@ -219,7 +222,7 @@ namespace MHelper
             if (_cats.ShowRyzenTuning)
             {
                 string cardTitle = _isIntelMode
-                    ? "INTEL CPU TUNING (PL1 / PL2 WATT & TEMP LIMITS)"
+                    ? "INTEL CPU TUNING (PL1 / PL2, TEMP & UNDERVOLT)"
                     : "RYZEN CPU TUNING (CURVE OPTIMIZER + TDP LIMITER)";
                 string cardTip = _isIntelMode
                     ? "• PL1 / PL2 Watt Limits: Caps sustained (PL1) and short burst (PL2) CPU power in Watts via MSR 0x610.\n" +
@@ -230,7 +233,7 @@ namespace MHelper
                       "• TDP / Temp Limits: Caps sustained package power (W) and max CPU temperature (°C).\n" +
                       "• 60s Safety Guard: Startup/wake auto-apply automatically disables itself if the system crashes within 60 seconds.";
 
-                var cardRyzen = CreateCard(pad - 1, y, w, S(298), cardTitle);
+                var cardRyzen = CreateCard(pad - 1, y, w, _isIntelMode ? S(346) : S(298), cardTitle);
                 cardRyzen.Controls.Add(CreateInfoBadge(w - cpad - S(18), S(7), cardTip));
                 int cy = S(28);
 
@@ -395,6 +398,29 @@ namespace MHelper
                         _chkTemp.Checked = true;
                     };
                     cardRyzen.Controls.AddRange(new Control[] { _chkTemp, _lblTempVal, _sldTemp });
+
+                    cy += S(48);
+                    _chkUv = new CheckBox { Text = "CPU Undervolt (core + cache, experimental)", ForeColor = TextPrimary, Location = new Point(cpad, cy), AutoSize = true, UseMnemonic = false };
+                    _lblUvVal = new Label { Text = "-50 mV", Font = UiFonts.Semibold90, ForeColor = AccentRed, TextAlign = ContentAlignment.TopRight, Location = new Point(w - S(84), cy), Size = new Size(S(72), S(18)), UseMnemonic = false };
+                    _sldUv = new ModernSlider(IntelMsrController.MinUvMv, IntelMsrController.MaxUvMv, -50, 5, AccentRed)
+                    {
+                        BackColor = BgCard,
+                        Location = new Point(cpad - S(4), cy + S(21)),
+                        Size = new Size(w - (cpad - S(4)) * 2, S(24))
+                    };
+                    _sldUv.ValueChanged += delegate
+                    {
+                        if (_loading) return;
+                        _lblUvVal.Text = _sldUv.Value + " mV";
+                        _chkUv.Checked = true;
+                    };
+                    _toolTip.SetToolTip(_chkUv,
+                        "Lowers CPU voltage for lower temps and less fan noise.\n" +
+                        "Start small (-30 to -50 mV) and test. Too much can freeze or crash the laptop;\n" +
+                        "a restart always resets it, and the 60 s safety guard stops auto-apply after a crash.\n" +
+                        "To remove it now: set 0 mV and Apply (or restart with Auto-apply off).\n" +
+                        "Many laptops block undervolting in the BIOS (Intel Undervolt Protection).");
+                    cardRyzen.Controls.AddRange(new Control[] { _chkUv, _lblUvVal, _sldUv });
                 }
                 else
                 {
@@ -843,6 +869,13 @@ namespace MHelper
                         _sldTemp.SetValueSilently(s.TempLimitC);
                         _lblTempVal.Text = _sldTemp.Value + " °C";
 
+                        if (_chkUv != null)
+                        {
+                            _chkUv.Checked = s.UvEnabled;
+                            _sldUv.SetValueSilently(s.UvMv);
+                            _lblUvVal.Text = _sldUv.Value + " mV";
+                        }
+
                         _chkAutoApply.Checked = s.AutoApplyOnStartup;
                     }
                     finally
@@ -1057,11 +1090,13 @@ namespace MHelper
         {
             if (_chkCo == null) return;
 
-            if (!_chkCo.Checked && !_chkTdp.Checked && !_chkTemp.Checked)
+            bool uvChecked = _chkUv != null && _chkUv.Checked;
+            if (!_chkCo.Checked && !_chkTdp.Checked && !_chkTemp.Checked && !uvChecked)
             {
                 if (!_chkAutoApply.Checked)
                 {
                     _settings.UpdateIntelPreferences(false, false, _sldCo.Value, false, _sldTdp.Value, false, _sldTemp.Value);
+                    if (_sldUv != null) _settings.UpdateIntelUndervolt(false, _sldUv.Value);
                     string disErr;
                     if (_settings.Save(out disErr))
                     {
@@ -1076,7 +1111,7 @@ namespace MHelper
                     return;
                 }
 
-                _lblRyzenResult.Text = "Check at least one option (PL1, PL2, or Temp) to apply.";
+                _lblRyzenResult.Text = "Check at least one option (PL1, PL2, Temp or Undervolt) to apply.";
                 _lblRyzenResult.ForeColor = AccentAmber;
                 return;
             }
@@ -1085,7 +1120,8 @@ namespace MHelper
                 _intel,
                 _chkCo.Checked ? (int?)_sldCo.Value : null,
                 _chkTdp.Checked ? (int?)_sldTdp.Value : null,
-                _chkTemp.Checked ? (int?)_sldTemp.Value : null);
+                _chkTemp.Checked ? (int?)_sldTemp.Value : null,
+                uvChecked ? (int?)_sldUv.Value : null);
 
             bool enableAuto = _chkAutoApply.Checked && res.Ok;
             if (_chkAutoApply.Checked && !res.Ok)
@@ -1100,6 +1136,7 @@ namespace MHelper
                 _chkCo.Checked, _sldCo.Value,
                 _chkTdp.Checked, _sldTdp.Value,
                 _chkTemp.Checked, _sldTemp.Value);
+            if (_sldUv != null) _settings.UpdateIntelUndervolt(uvChecked, _sldUv.Value);
 
             string saveErr;
             bool saved = _settings.Save(out saveErr);

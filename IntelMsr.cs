@@ -73,6 +73,15 @@ namespace MHelper.Hardware
         public const int MaxPl2W = 200;
         public const int MinTempC = 65;
         public const int MaxTempC = 105; // also capped at the CPU's own TjMax (MSR 0x1A2) when applied
+        public const int MinUvMv = -125;  // CPU core + cache voltage offset (OC mailbox, MSR 0x150)
+        public const int MaxUvMv = 0;
+
+        // OC mailbox (MSR 0x150, write-whitelisted in IntelMSR.p 0.2.12). Planes: 0 = CPU core, 2 = cache (ring).
+        // Core and cache share one voltage rail on modern Intel CPUs, so both get the same offset.
+        private const uint MsrOcMailbox = 0x00000150;
+        private const int PlaneCore = 0;
+        private const int PlaneCache = 2;
+        private const string UvLockedHint = "Undervolting is blocked on this laptop (Intel Undervolt Protection in the BIOS, or not supported by this CPU).";
 
         // Pinned upstream PawnIO.Modules v0.2.12 IntelMCHBAR.bin (read-only MCHBAR access) exact size & SHA-256
         public const int ExpectedMchbarModuleSizeBytes = 13332;
@@ -528,10 +537,73 @@ namespace MHelper.Hardware
             return set.Count == 0 ? "none" : string.Join(", ", set.ToArray());
         }
 
+        // --- Voltage offset via the OC mailbox (MSR 0x150) ---
+
+        /// <summary>Sends one OC mailbox command and waits for the busy bit (63) to clear. resp bits 39:32 = status (0 = OK).</summary>
+        private bool OcMailboxLocked(ulong cmd, out ulong resp)
+        {
+            resp = 0;
+            if (!WriteMsrLocked(MsrOcMailbox, cmd)) return false;
+            for (int i = 0; i < 50; i++)
+            {
+                if (!ReadMsrLocked(MsrOcMailbox, out resp)) return false;
+                if (((resp >> 63) & 1UL) == 0) return true;
+                System.Threading.Thread.Sleep(1);
+            }
+            return false;
+        }
+
+        private bool ReadVoltageOffsetLocked(int plane, out int mv)
+        {
+            mv = 0;
+            ulong resp;
+            ulong cmd = (1UL << 63) | ((ulong)plane << 40) | (0x10UL << 32); // 0x10 = read voltage settings
+            if (!OcMailboxLocked(cmd, out resp)) return false;
+            if (((resp >> 32) & 0xFFUL) != 0) return false; // mailbox status error
+            int raw = (int)((resp >> 21) & 0x7FFUL);          // 11-bit two's complement, units of 1/1.024 mV
+            if (raw >= 0x400) raw -= 0x800;
+            mv = (int)Math.Round(raw / 1.024);
+            return true;
+        }
+
+        private bool WriteVoltageOffsetLocked(int plane, int mv)
+        {
+            int raw = (int)Math.Round(mv * 1.024);
+            ulong cmd = (1UL << 63) | ((ulong)plane << 40) | (0x11UL << 32) | ((ulong)(raw & 0x7FF) << 21); // 0x11 = write
+            ulong resp;
+            if (!OcMailboxLocked(cmd, out resp)) return false;
+            if (((resp >> 32) & 0xFFUL) != 0) return false;
+            int rb;
+            return ReadVoltageOffsetLocked(plane, out rb) && Math.Abs(rb - mv) <= 2;
+        }
+
+        /// <summary>Current core / cache voltage offsets in mV (read-only query of the OC mailbox).</summary>
+        public bool TryReadVoltageOffsets(out int coreMv, out int cacheMv, out string error)
+        {
+            coreMv = cacheMv = 0;
+            lock (_sync)
+            {
+                if (_disposed) { error = "disposed"; return false; }
+                if (!EnsureLoadedLocked(out error)) return false;
+                if (!ReadVoltageOffsetLocked(PlaneCore, out coreMv) || !ReadVoltageOffsetLocked(PlaneCache, out cacheMv))
+                {
+                    error = "OC mailbox not available on this CPU";
+                    return false;
+                }
+                error = null;
+                return true;
+            }
+        }
+
         public IntelApplyResult ApplyTuning(int? pl1Watts, int? pl2Watts, int? tempLimitC)
         {
-            if (!pl1Watts.HasValue && !pl2Watts.HasValue && !tempLimitC.HasValue)
-                return new IntelApplyResult { Ok = false, Summary = "Select at least one limit (PL1, PL2, or Temp) to apply." };
+            return ApplyTuning(pl1Watts, pl2Watts, tempLimitC, null);
+        }
+
+        public IntelApplyResult ApplyTuning(int? pl1Watts, int? pl2Watts, int? tempLimitC, int? undervoltMv)
+        {
+            if (!pl1Watts.HasValue && !pl2Watts.HasValue && !tempLimitC.HasValue && !undervoltMv.HasValue)
+                return new IntelApplyResult { Ok = false, Summary = "Select at least one option (PL1, PL2, Temp or Undervolt) to apply." };
 
             lock (_sync)
             {
@@ -679,6 +751,32 @@ namespace MHelper.Hardware
                                 }
                             }
                         }
+                    }
+                }
+
+                // --- 3. Core + cache voltage offset (undervolt) via OC mailbox (MSR 0x150) ---
+                if (undervoltMv.HasValue)
+                {
+                    int target = Math.Max(MinUvMv, Math.Min(MaxUvMv, undervoltMv.Value));
+                    int oldCore, oldCache;
+                    if (!ReadVoltageOffsetLocked(PlaneCore, out oldCore) || !ReadVoltageOffsetLocked(PlaneCache, out oldCache))
+                    {
+                        failures.Add(UvLockedHint);
+                    }
+                    else if (!WriteVoltageOffsetLocked(PlaneCore, target))
+                    {
+                        WriteVoltageOffsetLocked(PlaneCore, oldCore); // best-effort restore
+                        failures.Add(UvLockedHint);
+                    }
+                    else if (!WriteVoltageOffsetLocked(PlaneCache, target))
+                    {
+                        WriteVoltageOffsetLocked(PlaneCore, oldCore); // keep core and cache on the same offset
+                        WriteVoltageOffsetLocked(PlaneCache, oldCache);
+                        failures.Add(UvLockedHint);
+                    }
+                    else
+                    {
+                        applied.Add(string.Format(CultureInfo.InvariantCulture, "Undervolt {0} mV", target));
                     }
                 }
 

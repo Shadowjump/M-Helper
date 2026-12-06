@@ -50,6 +50,8 @@ namespace MHelper.Hardware
         public int Pl2Watts;
         public bool TempEnabled;
         public int TempLimitC;
+        public bool UvEnabled;
+        public int UvMv;
         public bool CrashGuardTriggered;
     }
 
@@ -132,6 +134,8 @@ namespace MHelper.Hardware
         private int _intelPl2Watts = 65;
         private bool _intelTempEnabled;
         private int _intelTempLimitC = 85;
+        private bool _intelUvEnabled;
+        private int _intelUvMv = -50;
         private KeyboardRgbMode _rgbMode = KeyboardRgbMode.Static;
         private int _rgbColor = 0xE11D48;
         private int _rgbBrightness = 100;
@@ -258,6 +262,8 @@ namespace MHelper.Hardware
                     Pl2Watts = _intelPl2Watts,
                     TempEnabled = _intelTempEnabled,
                     TempLimitC = _intelTempLimitC,
+                    UvEnabled = _intelUvEnabled,
+                    UvMv = _intelUvMv,
                     CrashGuardTriggered = _intelCrashGuardTriggered
                 };
             }
@@ -275,6 +281,15 @@ namespace MHelper.Hardware
                 _intelTempEnabled = tempEn;
                 _intelTempLimitC = Math.Max(IntelMsrController.MinTempC, Math.Min(IntelMsrController.MaxTempC, temp));
                 if (_intelAutoApplyOnStartup) _intelCrashGuardTriggered = false;
+            }
+        }
+
+        public void UpdateIntelUndervolt(bool enabled, int mv)
+        {
+            lock (_gate)
+            {
+                _intelUvEnabled = enabled;
+                _intelUvMv = Math.Max(IntelMsrController.MinUvMv, Math.Min(IntelMsrController.MaxUvMv, mv));
             }
         }
 
@@ -534,6 +549,11 @@ namespace MHelper.Hardware
                             if (int.TryParse(v, out iv))
                                 s._intelTempLimitC = Math.Max(IntelMsrController.MinTempC, Math.Min(IntelMsrController.MaxTempC, iv));
                             break;
+                        case "IntelUvEnabled": if (bool.TryParse(v, out bv)) s._intelUvEnabled = bv; break;
+                        case "IntelUvMv":
+                            if (int.TryParse(v, out iv))
+                                s._intelUvMv = Math.Max(IntelMsrController.MinUvMv, Math.Min(IntelMsrController.MaxUvMv, iv));
+                            break;
                         case "CatLiveTelemetry": if (bool.TryParse(v, out bv)) s._categories.ShowLiveTelemetry = bv; break;
                         case "CatPerformanceModes": if (bool.TryParse(v, out bv)) s._categories.ShowPerformanceModes = bv; break;
                         case "CatFansCooling": if (bool.TryParse(v, out bv)) s._categories.ShowFansCooling = bv; break;
@@ -651,6 +671,8 @@ namespace MHelper.Hardware
                 sb.AppendLine("IntelPl2Watts=" + _intelPl2Watts);
                 sb.AppendLine("IntelTempEnabled=" + _intelTempEnabled);
                 sb.AppendLine("IntelTempLimitC=" + _intelTempLimitC);
+                sb.AppendLine("IntelUvEnabled=" + _intelUvEnabled);
+                sb.AppendLine("IntelUvMv=" + _intelUvMv);
                 sb.AppendLine("CatLiveTelemetry=" + _categories.ShowLiveTelemetry);
                 sb.AppendLine("CatPerformanceModes=" + _categories.ShowPerformanceModes);
                 sb.AppendLine("CatFansCooling=" + _categories.ShowFansCooling);
@@ -770,7 +792,7 @@ namespace MHelper.Hardware
             return res;
         }
 
-        public IntelApplyResult ApplyIntelWithCrashGuard(IntelMsrController intel, int? pl1, int? pl2, int? temp)
+        public IntelApplyResult ApplyIntelWithCrashGuard(IntelMsrController intel, int? pl1, int? pl2, int? temp, int? uvMv = null)
         {
             if (intel == null)
                 return new IntelApplyResult { Ok = false, Summary = "Intel MSR controller unavailable." };
@@ -790,7 +812,7 @@ namespace MHelper.Hardware
                 }
             }
 
-            IntelApplyResult res = intel.ApplyTuning(pl1, pl2, temp);
+            IntelApplyResult res = intel.ApplyTuning(pl1, pl2, temp, uvMv);
 
             lock (_gate)
             {

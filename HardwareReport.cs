@@ -234,13 +234,20 @@ namespace MHelper
             else
                 w.WriteLine("  MMIO 0x59A0 (PL1 / PL2) : unavailable ({0})", mErr ?? "unknown");
 
+            int uvCore, uvCache; string uvErr;
+            if (intel.TryReadVoltageOffsets(out uvCore, out uvCache, out uvErr))
+                w.WriteLine("  Voltage offset (0x150)  : core {0} mV | cache {1} mV", uvCore, uvCache);
+            else
+                w.WriteLine("  Voltage offset (0x150)  : unavailable ({0})", uvErr ?? "unknown");
+
             // What M-Helper was asked to keep vs what the registers hold now: a mismatch means something reset them.
             try
             {
                 IntelSnapshotSettings s = AppSettings.Load().GetIntelSnapshot();
-                w.WriteLine("  M-Helper saved settings : PL1={0} | PL2={1} | Temp={2} | Auto-apply={3}",
+                w.WriteLine("  M-Helper saved settings : PL1={0} | PL2={1} | Temp={2} | Undervolt={3} | Auto-apply={4}",
                     s.Pl1Enabled ? s.Pl1Watts + "W" : "off", s.Pl2Enabled ? s.Pl2Watts + "W" : "off",
-                    s.TempEnabled ? s.TempLimitC + "C" : "off", s.AutoApplyOnStartup ? "ON" : "OFF");
+                    s.TempEnabled ? s.TempLimitC + "C" : "off", s.UvEnabled ? s.UvMv + "mV" : "off",
+                    s.AutoApplyOnStartup ? "ON" : "OFF");
             }
             catch (Exception ex) { w.WriteLine("  M-Helper saved settings : unreadable ({0})", ex.Message); }
             w.WriteLine("  Other tuning software   : {0}", DescribeOtherTuningSoftware());
