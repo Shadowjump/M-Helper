@@ -7,7 +7,7 @@
 
 **M-Helper** is a tiny (**~235 KB** EXE), zero-bloat system tray replacement for **MSI Center** and **Universal x86 Tuning Utility (UXTU)** on MSI WMI v2 laptops with AMD Ryzen or Intel CPUs.
 
-Inspired by **[G-Helper](https://github.com/seerge/g-helper)** (for ASUS laptops), M-Helper puts performance modes, fan control & custom EC fan curves, GPU MUX switching, battery charge limits, native USB HID keyboard RGB lighting, Ryzen Curve Optimizer / TDP tuning or Intel PL1 / PL2 power, temp limits & undervolt, and an MSI Center service killer into one fast, native dark popup — **without ever waking your discrete NVIDIA GPU in the background**.
+Inspired by **[G-Helper](https://github.com/seerge/g-helper)** (for ASUS laptops), M-Helper puts performance modes, fan control & custom EC fan curves, GPU MUX switching, battery charge limits, native USB HID keyboard RGB lighting, MSI Fn hotkeys (mic mute, mode key…) without MSI Center, Ryzen Curve Optimizer / TDP tuning or Intel PL1 / PL2 power, temp limits & undervolt, and an MSI Center service killer into one fast, native dark popup — **without ever waking your discrete NVIDIA GPU in the background**.
 
 ---
 
@@ -39,7 +39,7 @@ Inspired by **[G-Helper](https://github.com/seerge/g-helper)** (for ASUS laptops
 ## Features
 
 - **`⚙ Settings` — Modular Per-Category UI**
-  - Toggle any of the **11 categories** on or off (`Enable All` / `Disable All` / `Save & Apply`).
+  - Toggle any of the **12 categories** on or off (`Enable All` / `Disable All` / `Save & Apply`).
   - Disabled categories collapse with **zero empty gaps** and disable their corresponding EC / WMI / UEFI reads.
   - Unchecking *CPU Tuning* automatically turns off background startup/wake CPU tuning auto-apply.
 - **Main Tray Popup & Modern Dark Tray Menu**
@@ -50,6 +50,7 @@ Inspired by **[G-Helper](https://github.com/seerge/g-helper)** (for ASUS laptops
   - **Battery Charge Limit (`EC 0xD7`):** `60%` / `80%` / `100%` presets + `50%–100%` slider (stored in EC across reboots).
   - **Keyboard RGB Sub-Window (`USB HID 0DB0:1605`):** Opens on demand via the **Keyboard RGB** button — driver-free Mystic Light control (`Off` / `Static` / `Breath` / `Cycle` / `Wave`), 8 color swatches + custom RGB picker, brightness slider, and `Slow / Medium / Fast` speed toggle.
   - **`aA` Text Size Toggle (`100%` / `150%`):** Instant header toggle enlarges all fonts and UI cards to `150%` readability mode (persisted in settings) alongside a centered dark Windows 11 tray menu.
+  - **Hotkeys Sub-Window:** handles the MSI Fn keys that stop working once MSI Center is gone. Defaults (measured on a Vector A18 HX): mic key = mute / unmute all microphones with a popup (and the key's LED where supported; an option to try it on other models), MSI Center key = open M-Helper, Bluetooth key = Bluetooth settings, `Fn + ↑` = popup showing the fan mode the laptop just switched to. Every key can be re-assigned (switch performance mode, Cooler Boost, webcam, display off, …), and **Add a key** learns keys from other models. Only keys Windows doesn't already handle are seen; everything is passed on unchanged and nothing is logged. Steps aside automatically while MSI Center is running.
   - **Run on Startup (No UAC):** Copies a protected build to `C:\Program Files\M-Helper` (Admin-only write ACLs) and registers a logon Scheduled Task.
   - **Check for updates:** one click checks GitHub; a second click downloads the new release, swaps the files and restarts M-Helper (settings kept; no network access unless you click it).
 - **Fans + Power Sub-Window**
@@ -63,7 +64,7 @@ Inspired by **[G-Helper](https://github.com/seerge/g-helper)** (for ASUS laptops
     - **Sustained Watt Limit (`PL1`):** `15 W` to `175 W`
     - **Turbo Burst Limit (`PL2`):** `15 W` to `200 W`
     - **CPU Temp Limit (`PROCHOT` / `TCC`):** `65 °C` up to the CPU's TjMax (usually `100–105 °C`)
-    - **CPU Undervolt (experimental):** `0` to `-125 mV` on core + cache (`MSR 0x150`); only works when the BIOS has Intel Undervolt Protection off
+    - **CPU Undervolt (experimental):** `0` to `-125 mV`, with separate **Core** and **Cache** sliders (linked by default) (`MSR 0x150`); only works when the BIOS has Intel Undervolt Protection off
     - Presets (`Quiet` / `Cool` / `Perf` / `Max`), live readout of the limits that actually apply (including the laptop power mode's own MMIO copy, read-only via signed `IntelMCHBAR.bin`), a warning when another app or the firmware resets them, BIOS lock detection with a plain-English unlock hint, read-back verification, and the same reboot/sleep auto-apply with 60-second crash guard
     - **Live CPU power:** shows the watts the CPU is really using (measured from the CPU's energy counter) and what is holding it back right now (`power limit` / `temp limit` / `laptop limit`), so you can see your limits working
   - **Windows Power Mode & CPU Turbo Boost:** `Disabled` / `Efficient` / `Aggressive`.
@@ -82,6 +83,7 @@ Inspired by **[G-Helper](https://github.com/seerge/g-helper)** (for ASUS laptops
 | **MSI Vector A18 HX A9WHG** | `MS-182L` / `182LIMS1.111` | Ryzen 9 9955HX + RTX 5070 Ti | `v2.8` | ✅ | ✅ Fire Range | ✅ `0DB0:1605` | Primary test machine |
 | **MSI Crosshair A16 HX D8WGKG** | `MS-15PL` / `15PLIMS1.106` | Ryzen 9 8940HX + RTX 5070 | `v2.8` | ✅ (EC dump verified) | ✅ `MobileHxAm5` | ✅ `1462:1603` | Community verified ([#2](https://github.com/Shadowjump/M-Helper/issues/2)) |
 | **MSI Vector 16 HX AI A2XWHG** | `15M3EMS1.113` | Intel Core Ultra 9 275HX | `v2.8` | ✅ | ✅ Intel PL1/PL2 & Temp | ✅ `1462:1603` | Community verified ([#1](https://github.com/Shadowjump/M-Helper/issues/1)) |
+| **MSI Crosshair 17 HX AI D2XWGKG** | `MS-17T4` / `17T4EMS1.107` | Intel Core Ultra 9 275HX + RTX 5070 | `v2.8` | ✅ | ✅ Intel PL1/PL2 | ✅ `1462:1603` | Community verified ([#3](https://github.com/Shadowjump/M-Helper/issues/3)) |
 
 > [!NOTE]
 > Built-in safety gates automatically lock EC writes, Ryzen SMU writes, and USB HID RGB controls if your hardware signatures don't match, so feel free to test M-Helper on other MSI WMI v2 laptops, open an issue, or submit a Pull Request!
@@ -125,7 +127,7 @@ M-Helper also includes a scriptable command-line interface:
 .\M-Helper.exe --coolerboost off
 .\M-Helper.exe --rgb static --color=#E11D48 --brightness=80
 .\M-Helper.exe --ryzen --co=-25 --tdp=35 --temp=75
-.\M-Helper.exe --intel --pl1=45 --pl2=65 --temp=85 --uv=-50
+.\M-Helper.exe --intel --pl1=45 --pl2=65 --temp=85 --uv=-50   # add --uv-cache=-30 for a different cache offset
 ```
 
 ---

@@ -41,7 +41,7 @@ At the top of the popup you'll see:
 - **Circled `ⓘ` Icons:** Hover over (or click) any **`ⓘ`** badge in the top-right corner of a section to read a quick summary of what those buttons do.
 
 ### Performance Mode
-- **Eco:** Low power limits and quietest fans to maximize battery life.
+- **Eco:** Low power limits and quietest fans to maximize battery life. *(On some models, e.g. the Vector A18 HX, MSI's firmware also turns the keyboard light off in Eco. Press `Fn + F8` (keyboard brightness) to turn it back on; apps can't do this for you.)*
 - **Balanced:** Everyday mix of speed and acoustics. *(Note: MSI firmware may cap maximum manual fan speeds slightly in Balanced mode.)*
 - **Extreme:** Full power limits and highest fan headroom for gaming or heavy workloads.
 
@@ -104,7 +104,7 @@ On Intel laptops the same card shows **Intel CPU Tuning** instead. It uses the s
    - **Sustained Watt Limit (PL1):** the power the CPU can use for long periods (`15 W` to `175 W`). Lower = cooler and quieter.
    - **Turbo Burst Limit (PL2):** the power allowed for short bursts (`15 W` to `200 W`).
    - **CPU Temp Limit:** the temperature where the CPU starts slowing down to cool off (`65 °C` up to your CPU's maximum, usually `100–105 °C`).
-   - **CPU Undervolt (experimental):** runs the CPU at slightly lower voltage (`0` to `-125 mV`), so it runs cooler at the same speed. It starts at `0 mV` (no change); try `-30` to `-50 mV` first and go lower in small steps. Too much can freeze or crash the PC. A restart resets it, and the 60-second safety guard stops auto-apply after a crash. To remove it, set `0 mV` and Apply. Many laptops block undervolting in the BIOS (**Intel Undervolt Protection**); M-Helper then tells you it is blocked.
+   - **CPU Undervolt (experimental):** runs the CPU at slightly lower voltage (`0` to `-125 mV`), so it runs cooler at the same speed. There are two sliders, **Core** and **Cache**; they move together while **Cache same as core** is ticked (best for most Intel CPUs). It starts at `0 mV` (no change); try `-30` to `-50 mV` first and go lower in small steps. Too much can freeze or crash the PC. A restart resets it, and the 60-second safety guard stops auto-apply after a crash. To remove it, set `0 mV` and Apply. Many laptops block undervolting in the BIOS (**Intel Undervolt Protection**); M-Helper then tells you it is blocked.
 3. Click **Apply Intel Tuning**. Changes apply right away.
 4. **Keeping it after a reboot:** same as on Ryzen. Auto-apply is ticked by default and needs **Run on Startup**.
 5. **Is it working?** The top-right of the card shows the watts your CPU is using right now, and what is holding it back:
@@ -127,7 +127,22 @@ Click **Keyboard RGB** on the main popup to configure MSI Mystic Light USB keybo
 
 ---
 
-## 5. Extra Window
+## 5. Hotkeys Window
+
+Without MSI Center, some MSI `Fn` keys do nothing. Click **Hotkeys** on the main popup to let M-Helper handle them:
+- **Defaults** (measured on a Vector A18 HX; your keys may differ):
+  - **Mic key:** mutes / unmutes all microphones, shows a small popup and lights the key's LED while muted (LED on by default only where it's confirmed; tick **Light the mic key LED** to try it on other models).
+  - **MSI Center key:** opens M-Helper. **Bluetooth key:** opens Bluetooth settings. **Screen key (`Fn + →`)** and **crosshair key (`Fn + ↓`):** listed but set to **Do nothing**; pick an action if you want one (e.g. **Turn display off**).
+  - **Fan key (`Fn + ↑`):** the laptop switches the fans itself; M-Helper only shows the new fan mode.
+- **Change what a key does:** click the action next to it and pick another one, e.g. **Switch performance mode** (Eco → Balanced → Extreme), **Toggle Cooler Boost**, **Turn webcam on / off**, **Turn display off**, **Open M-Helper** or **Do nothing**.
+- **Add a key:** click **Add a key...**, press the key within 10 seconds, then pick its action. The bottom line always shows the last MSI key you pressed.
+- Keys that Windows already handles (volume, screen brightness, touchpad, …) keep working as before and can't be added.
+- **MSI Center running?** Then it handles these keys and M-Helper stays out of the way (the window tells you). Stop it in **Extra** to use M-Helper's hotkeys.
+- M-Helper only looks at keys Windows doesn't recognise, passes every key on unchanged, and never records anything you type.
+
+---
+
+## 6. Extra Window
 
 Click **Extra** on the main popup:
 - **Webcam Hardware Power:** Disconnects or reconnects the built-in webcam at the hardware level.
@@ -136,16 +151,16 @@ Click **Extra** on the main popup:
 
 ---
 
-## 6. Customizing with `⚙ Settings`
+## 7. Customizing with `⚙ Settings`
 
-Click **`⚙ Settings`** (top-right of the main popup) to toggle any of the **11 categories** on or off:
+Click **`⚙ Settings`** (top-right of the main popup) to toggle any of the **12 categories** on or off:
 - Cards and buttons collapse cleanly with zero empty gaps.
 - Turning off sections you don't use also turns off their background polling.
 - Click **Enable All** or **Disable All** anytime, then **Save & Apply**.
 
 ---
 
-## 7. Frequently Asked Questions
+## 8. Frequently Asked Questions
 
 **Q: Why didn't GPU Mode change after clicking Restart?**  
 Windows Fast Startup turns normal restarts/shutdowns in some configurations into a partial hibernation. Click **Start → Power → Shut down** completely, wait a few seconds, and press the power button.
@@ -163,6 +178,9 @@ M-Helper runs hardware signature checks at startup and automatically locks write
 
 The report only reads your hardware (it changes nothing) and leaves out serial numbers, your computer name and your user name.
 
+**Q: Can M-Helper unlock the full GPU power (TGP) in Balanced or Eco?**  
+No. On laptops NVIDIA only lets the laptop's firmware set the GPU power limit; apps (including `nvidia-smi`) are refused. MSI's firmware ties it to the performance mode; on a Vector A18 HX with an RTX 5070 Ti it measured **Extreme 140 W, Balanced 115 W, Eco 70 W**. Use **Extreme** for full GPU power.
+
 **Q: How do I completely uninstall M-Helper?**  
 1. Uncheck **Run on Startup (no UAC)** on the main popup (if enabled).
 2. Open **Extra** → click **Restore MSI** if you previously disabled MSI services and want them back.
@@ -170,7 +188,7 @@ The report only reads your hardware (it changes nothing) and leaves out serial n
 
 ---
 
-## 8. Command-Line Shortcuts (Optional)
+## 9. Command-Line Shortcuts (Optional)
 
 You can also automate M-Helper from scripts, shortcuts, or PowerShell:
 
@@ -182,5 +200,5 @@ You can also automate M-Helper from scripts, shortcuts, or PowerShell:
 .\M-Helper.exe --coolerboost on
 .\M-Helper.exe --rgb static --color=#3B82F6 --brightness=80
 .\M-Helper.exe --ryzen --co=-25 --tdp=45 --temp=80
-.\M-Helper.exe --intel --pl1=45 --pl2=65 --temp=85 --uv=-50
+.\M-Helper.exe --intel --pl1=45 --pl2=65 --temp=85 --uv=-50   # add --uv-cache=-30 for a different cache offset
 ```

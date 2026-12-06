@@ -49,7 +49,10 @@ namespace MHelper
         private ModernSlider _sldTemp;
         private CheckBox _chkUv;       // Intel only
         private Label _lblUvVal;
-        private ModernSlider _sldUv;
+        private ModernSlider _sldUv;        // core
+        private ModernSlider _sldUvCache;
+        private Label _lblUvCacheVal;
+        private CheckBox _chkUvLink;
         private CheckBox _chkAutoApply;
         private Label _lblRyzenResult;
 
@@ -233,7 +236,7 @@ namespace MHelper
                       "• TDP / Temp Limits: Caps sustained package power (W) and max CPU temperature (°C).\n" +
                       "• 60s Safety Guard: Startup/wake auto-apply automatically disables itself if the system crashes within 60 seconds.";
 
-                var cardRyzen = CreateCard(pad - 1, y, w, _isIntelMode ? S(346) : S(298), cardTitle);
+                var cardRyzen = CreateCard(pad - 1, y, w, _isIntelMode ? S(374) : S(298), cardTitle);
                 cardRyzen.Controls.Add(CreateInfoBadge(w - cpad - S(18), S(7), cardTip));
                 int cy = S(28);
 
@@ -400,19 +403,55 @@ namespace MHelper
                     cardRyzen.Controls.AddRange(new Control[] { _chkTemp, _lblTempVal, _sldTemp });
 
                     cy += S(48);
-                    _chkUv = new CheckBox { Text = "CPU Undervolt (core + cache, experimental)", ForeColor = TextPrimary, Location = new Point(cpad, cy), AutoSize = true, UseMnemonic = false };
-                    _lblUvVal = new Label { Text = "0 mV", Font = UiFonts.Semibold90, ForeColor = AccentRed, TextAlign = ContentAlignment.TopRight, Location = new Point(w - S(84), cy), Size = new Size(S(72), S(18)), UseMnemonic = false };
+                    _chkUv = new CheckBox { Text = "CPU Undervolt (experimental)", ForeColor = TextPrimary, Location = new Point(cpad, cy), AutoSize = true, UseMnemonic = false };
+                    _chkUvLink = new CheckBox { Text = "Cache same as core", ForeColor = TextMuted, Font = UiFonts.Regular80, AutoSize = true, Checked = true, UseMnemonic = false };
+                    _chkUvLink.Location = new Point(w - cpad - _chkUvLink.PreferredSize.Width, cy + S(2));
+                    int uvLblW = S(46);
+                    int uvSldX = cpad + uvLblW - S(4);
+                    int uvSldW = w - S(88) - uvSldX;
+                    var lblUvCore = new Label { Text = "Core", Font = UiFonts.Regular80, ForeColor = TextMuted, Location = new Point(cpad, cy + S(27)), AutoSize = true, UseMnemonic = false };
+                    _lblUvVal = new Label { Text = "0 mV", Font = UiFonts.Semibold90, ForeColor = AccentRed, TextAlign = ContentAlignment.TopRight, Location = new Point(w - S(84), cy + S(25)), Size = new Size(S(72), S(18)), UseMnemonic = false };
                     _sldUv = new ModernSlider(IntelMsrController.MinUvMv, IntelMsrController.MaxUvMv, 0, 5, AccentRed)
                     {
                         BackColor = BgCard,
-                        Location = new Point(cpad - S(4), cy + S(21)),
-                        Size = new Size(w - (cpad - S(4)) * 2, S(24))
+                        Location = new Point(uvSldX, cy + S(22)),
+                        Size = new Size(uvSldW, S(24))
+                    };
+                    var lblUvCache = new Label { Text = "Cache", Font = UiFonts.Regular80, ForeColor = TextMuted, Location = new Point(cpad, cy + S(53)), AutoSize = true, UseMnemonic = false };
+                    _lblUvCacheVal = new Label { Text = "0 mV", Font = UiFonts.Semibold90, ForeColor = AccentRed, TextAlign = ContentAlignment.TopRight, Location = new Point(w - S(84), cy + S(51)), Size = new Size(S(72), S(18)), UseMnemonic = false };
+                    _sldUvCache = new ModernSlider(IntelMsrController.MinUvMv, IntelMsrController.MaxUvMv, 0, 5, AccentRed)
+                    {
+                        BackColor = BgCard,
+                        Location = new Point(uvSldX, cy + S(48)),
+                        Size = new Size(uvSldW, S(24))
                     };
                     _sldUv.ValueChanged += delegate
                     {
                         if (_loading) return;
                         _lblUvVal.Text = _sldUv.Value + " mV";
+                        if (_chkUvLink.Checked)
+                        {
+                            _sldUvCache.SetValueSilently(_sldUv.Value);
+                            _lblUvCacheVal.Text = _sldUvCache.Value + " mV";
+                        }
                         _chkUv.Checked = true;
+                    };
+                    _sldUvCache.ValueChanged += delegate
+                    {
+                        if (_loading) return;
+                        _lblUvCacheVal.Text = _sldUvCache.Value + " mV";
+                        if (_chkUvLink.Checked)
+                        {
+                            _sldUv.SetValueSilently(_sldUvCache.Value);
+                            _lblUvVal.Text = _sldUv.Value + " mV";
+                        }
+                        _chkUv.Checked = true;
+                    };
+                    _chkUvLink.CheckedChanged += delegate
+                    {
+                        if (_loading || !_chkUvLink.Checked) return;
+                        _sldUvCache.SetValueSilently(_sldUv.Value);
+                        _lblUvCacheVal.Text = _sldUvCache.Value + " mV";
                     };
                     _toolTip.SetToolTip(_chkUv,
                         "Lowers CPU voltage for lower temps and less fan noise.\n" +
@@ -420,7 +459,11 @@ namespace MHelper
                         "a restart always resets it, and the 60 s safety guard stops auto-apply after a crash.\n" +
                         "To remove it now: set 0 mV and Apply (or restart with Auto-apply off).\n" +
                         "Many laptops block undervolting in the BIOS (Intel Undervolt Protection).");
-                    cardRyzen.Controls.AddRange(new Control[] { _chkUv, _lblUvVal, _sldUv });
+                    _toolTip.SetToolTip(_chkUvLink,
+                        "On most Intel CPUs the cores and the cache share one voltage,\n" +
+                        "so keep them the same unless you know your CPU handles them separately.");
+                    cardRyzen.Controls.AddRange(new Control[] { _chkUv, _chkUvLink, lblUvCore, _lblUvVal, _sldUv, lblUvCache, _lblUvCacheVal, _sldUvCache });
+                    cy += S(26);
                 }
                 else
                 {
@@ -872,8 +915,11 @@ namespace MHelper
                         if (_chkUv != null)
                         {
                             _chkUv.Checked = s.UvEnabled;
+                            _chkUvLink.Checked = s.UvLinked;
                             _sldUv.SetValueSilently(s.UvMv);
                             _lblUvVal.Text = _sldUv.Value + " mV";
+                            _sldUvCache.SetValueSilently(s.UvLinked ? s.UvMv : s.UvCacheMv);
+                            _lblUvCacheVal.Text = _sldUvCache.Value + " mV";
                         }
 
                         _chkAutoApply.Checked = s.AutoApplyOnStartup;
@@ -1096,7 +1142,7 @@ namespace MHelper
                 if (!_chkAutoApply.Checked)
                 {
                     _settings.UpdateIntelPreferences(false, false, _sldCo.Value, false, _sldTdp.Value, false, _sldTemp.Value);
-                    if (_sldUv != null) _settings.UpdateIntelUndervolt(false, _sldUv.Value);
+                    if (_sldUv != null) _settings.UpdateIntelUndervolt(false, _sldUv.Value, _sldUvCache.Value, _chkUvLink.Checked);
                     string disErr;
                     if (_settings.Save(out disErr))
                     {
@@ -1121,7 +1167,8 @@ namespace MHelper
                 _chkCo.Checked ? (int?)_sldCo.Value : null,
                 _chkTdp.Checked ? (int?)_sldTdp.Value : null,
                 _chkTemp.Checked ? (int?)_sldTemp.Value : null,
-                uvChecked ? (int?)_sldUv.Value : null);
+                uvChecked ? (int?)_sldUv.Value : null,
+                uvChecked ? (int?)(_chkUvLink.Checked ? _sldUv.Value : _sldUvCache.Value) : null);
 
             // Undervolt blocked by the BIOS/CPU: untick it so auto-apply doesn't retry it on every boot.
             if (res.UndervoltBlocked && _chkUv != null)
@@ -1145,7 +1192,7 @@ namespace MHelper
                 _chkCo.Checked, _sldCo.Value,
                 _chkTdp.Checked, _sldTdp.Value,
                 _chkTemp.Checked, _sldTemp.Value);
-            if (_sldUv != null) _settings.UpdateIntelUndervolt(uvChecked, _sldUv.Value);
+            if (_sldUv != null) _settings.UpdateIntelUndervolt(uvChecked, _sldUv.Value, _sldUvCache.Value, _chkUvLink.Checked);
 
             string saveErr;
             bool saved = _settings.Save(out saveErr);

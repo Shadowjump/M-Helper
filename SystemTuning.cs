@@ -51,7 +51,9 @@ namespace MHelper.Hardware
         public bool TempEnabled;
         public int TempLimitC;
         public bool UvEnabled;
-        public int UvMv;
+        public int UvMv;          // core
+        public int UvCacheMv;
+        public bool UvLinked;     // cache follows core
         public bool CrashGuardTriggered;
     }
 
@@ -61,6 +63,14 @@ namespace MHelper.Hardware
         public int ColorRgb;
         public int BrightnessPct;
         public KeyboardRgbSpeed Speed;
+    }
+
+    public sealed class HotkeySettings
+    {
+        public bool Enabled;
+        public bool ShowOsd;
+        public bool? MicLed;      // null = not chosen yet (on only for models where the LED register is verified)
+        public Dictionary<string, HotkeyAction> Map;
     }
 
     public sealed class CustomFanSettings
@@ -83,6 +93,7 @@ namespace MHelper.Hardware
         public bool ShowCustomFanCurves = true;
         public bool ShowHardwareSwitches = true;
         public bool ShowMsiServices = true;
+        public bool ShowHotkeys = true;
 
         public bool AnyFansPower
         {
@@ -136,6 +147,12 @@ namespace MHelper.Hardware
         private int _intelTempLimitC = 85;
         private bool _intelUvEnabled;
         private int _intelUvMv = 0;
+        private int _intelUvCacheMv = 0;
+        private bool _intelUvLinked = true;
+        private bool _hotkeysEnabled = true;
+        private bool _hotkeyOsd = true;
+        private bool? _hotkeyMicLed;
+        private Dictionary<string, HotkeyAction> _hotkeyMap;   // null = built-in defaults
         private KeyboardRgbMode _rgbMode = KeyboardRgbMode.Static;
         private int _rgbColor = 0xE11D48;
         private int _rgbBrightness = 100;
@@ -264,6 +281,8 @@ namespace MHelper.Hardware
                     TempLimitC = _intelTempLimitC,
                     UvEnabled = _intelUvEnabled,
                     UvMv = _intelUvMv,
+                    UvCacheMv = _intelUvLinked ? _intelUvMv : _intelUvCacheMv,
+                    UvLinked = _intelUvLinked,
                     CrashGuardTriggered = _intelCrashGuardTriggered
                 };
             }
@@ -286,10 +305,58 @@ namespace MHelper.Hardware
 
         public void UpdateIntelUndervolt(bool enabled, int mv)
         {
+            UpdateIntelUndervolt(enabled, mv, mv, true);
+        }
+
+        public void UpdateIntelUndervolt(bool enabled, int coreMv, int cacheMv, bool linked)
+        {
             lock (_gate)
             {
                 _intelUvEnabled = enabled;
-                _intelUvMv = Math.Max(IntelMsrController.MinUvMv, Math.Min(IntelMsrController.MaxUvMv, mv));
+                _intelUvMv = Math.Max(IntelMsrController.MinUvMv, Math.Min(IntelMsrController.MaxUvMv, coreMv));
+                _intelUvLinked = linked;
+                _intelUvCacheMv = linked ? _intelUvMv : Math.Max(IntelMsrController.MinUvMv, Math.Min(IntelMsrController.MaxUvMv, cacheMv));
+            }
+        }
+
+        public HotkeySettings GetHotkeySettings()
+        {
+            lock (_gate)
+            {
+                return new HotkeySettings
+                {
+                    Enabled = _hotkeysEnabled,
+                    ShowOsd = _hotkeyOsd,
+                    MicLed = _hotkeyMicLed,
+                    Map = _hotkeyMap != null
+                        ? new Dictionary<string, HotkeyAction>(_hotkeyMap, StringComparer.Ordinal)
+                        : HotkeyCatalog.Defaults()
+                };
+            }
+        }
+
+        public void UpdateHotkeySettings(bool enabled, bool showOsd, bool? micLed, Dictionary<string, HotkeyAction> map)
+        {
+            lock (_gate)
+            {
+                _hotkeysEnabled = enabled;
+                _hotkeyOsd = showOsd;
+                _hotkeyMicLed = micLed;
+                if (map == null)
+                {
+                    _hotkeyMap = null;
+                }
+                else
+                {
+                    var copy = new Dictionary<string, HotkeyAction>(StringComparer.Ordinal);
+                    foreach (KeyValuePair<string, HotkeyAction> kv in map)
+                    {
+                        if (copy.Count >= HotkeyCatalog.MaxKeys) break;
+                        if (HotkeyCatalog.IsValidKeyId(kv.Key) && Enum.IsDefined(typeof(HotkeyAction), kv.Value))
+                            copy[kv.Key] = kv.Value;
+                    }
+                    _hotkeyMap = copy;
+                }
             }
         }
 
@@ -554,6 +621,11 @@ namespace MHelper.Hardware
                             if (int.TryParse(v, out iv))
                                 s._intelUvMv = Math.Max(IntelMsrController.MinUvMv, Math.Min(IntelMsrController.MaxUvMv, iv));
                             break;
+                        case "IntelUvCacheMv":
+                            if (int.TryParse(v, out iv))
+                                s._intelUvCacheMv = Math.Max(IntelMsrController.MinUvMv, Math.Min(IntelMsrController.MaxUvMv, iv));
+                            break;
+                        case "IntelUvLinked": if (bool.TryParse(v, out bv)) s._intelUvLinked = bv; break;
                         case "CatLiveTelemetry": if (bool.TryParse(v, out bv)) s._categories.ShowLiveTelemetry = bv; break;
                         case "CatPerformanceModes": if (bool.TryParse(v, out bv)) s._categories.ShowPerformanceModes = bv; break;
                         case "CatFansCooling": if (bool.TryParse(v, out bv)) s._categories.ShowFansCooling = bv; break;
@@ -581,6 +653,11 @@ namespace MHelper.Hardware
                         case "CatCustomFanCurves": if (bool.TryParse(v, out bv)) s._categories.ShowCustomFanCurves = bv; break;
                         case "CatHardwareSwitches": if (bool.TryParse(v, out bv)) s._categories.ShowHardwareSwitches = bv; break;
                         case "CatMsiServices": if (bool.TryParse(v, out bv)) s._categories.ShowMsiServices = bv; break;
+                        case "CatHotkeys": if (bool.TryParse(v, out bv)) s._categories.ShowHotkeys = bv; break;
+                        case "HotkeysEnabled": if (bool.TryParse(v, out bv)) s._hotkeysEnabled = bv; break;
+                        case "HotkeyOsd": if (bool.TryParse(v, out bv)) s._hotkeyOsd = bv; break;
+                        case "HotkeyMicLed": if (bool.TryParse(v, out bv)) s._hotkeyMicLed = bv; break;
+                        case "HotkeyMap": s._hotkeyMap = HotkeyCatalog.ParseMap(v); break;
                         case "UiLargeText": if (bool.TryParse(v, out bv)) s._uiLargeText = bv; break;
                         case "CustomFanEnabled": if (bool.TryParse(v, out bv)) s._customFanEnabled = bv; break;
                         case "CustomFanCpu":
@@ -673,6 +750,8 @@ namespace MHelper.Hardware
                 sb.AppendLine("IntelTempLimitC=" + _intelTempLimitC);
                 sb.AppendLine("IntelUvEnabled=" + _intelUvEnabled);
                 sb.AppendLine("IntelUvMv=" + _intelUvMv);
+                sb.AppendLine("IntelUvCacheMv=" + (_intelUvLinked ? _intelUvMv : _intelUvCacheMv));
+                sb.AppendLine("IntelUvLinked=" + _intelUvLinked);
                 sb.AppendLine("CatLiveTelemetry=" + _categories.ShowLiveTelemetry);
                 sb.AppendLine("CatPerformanceModes=" + _categories.ShowPerformanceModes);
                 sb.AppendLine("CatFansCooling=" + _categories.ShowFansCooling);
@@ -688,6 +767,13 @@ namespace MHelper.Hardware
                 sb.AppendLine("CatCustomFanCurves=" + _categories.ShowCustomFanCurves);
                 sb.AppendLine("CatHardwareSwitches=" + _categories.ShowHardwareSwitches);
                 sb.AppendLine("CatMsiServices=" + _categories.ShowMsiServices);
+                sb.AppendLine("CatHotkeys=" + _categories.ShowHotkeys);
+                sb.AppendLine("HotkeysEnabled=" + _hotkeysEnabled);
+                sb.AppendLine("HotkeyOsd=" + _hotkeyOsd);
+                if (_hotkeyMicLed.HasValue)
+                    sb.AppendLine("HotkeyMicLed=" + _hotkeyMicLed.Value);
+                if (_hotkeyMap != null)
+                    sb.AppendLine("HotkeyMap=" + HotkeyCatalog.FormatMap(_hotkeyMap));
                 sb.AppendLine("UiLargeText=" + _uiLargeText);
                 sb.AppendLine("CustomFanEnabled=" + _customFanEnabled);
                 if (_customFanCpuSpeeds != null && _customFanCpuSpeeds.Length == 7)
@@ -792,7 +878,7 @@ namespace MHelper.Hardware
             return res;
         }
 
-        public IntelApplyResult ApplyIntelWithCrashGuard(IntelMsrController intel, int? pl1, int? pl2, int? temp, int? uvMv = null)
+        public IntelApplyResult ApplyIntelWithCrashGuard(IntelMsrController intel, int? pl1, int? pl2, int? temp, int? uvMv = null, int? uvCacheMv = null)
         {
             if (intel == null)
                 return new IntelApplyResult { Ok = false, Summary = "Intel MSR controller unavailable." };
@@ -812,7 +898,7 @@ namespace MHelper.Hardware
                 }
             }
 
-            IntelApplyResult res = intel.ApplyTuning(pl1, pl2, temp, uvMv);
+            IntelApplyResult res = intel.ApplyTuning(pl1, pl2, temp, uvMv, uvCacheMv);
 
             lock (_gate)
             {
@@ -1028,6 +1114,26 @@ namespace MHelper.Hardware
             {
                 if (string.Equals(s, candidate, StringComparison.OrdinalIgnoreCase))
                     return true;
+            }
+            return false;
+        }
+
+        // The MSI services that answer the Fn hotkeys (telemetry-only services don't count).
+        private static readonly string[] MsiHotkeyServiceNames = { "MSI_Center_Service", "MSI Foundation Service", "Micro Star SCM" };
+
+        public static bool IsMsiHotkeyServiceRunning()
+        {
+            foreach (string name in MsiHotkeyServiceNames)
+            {
+                try
+                {
+                    using (var sc = new ServiceController(name))
+                    {
+                        var st = sc.Status;
+                        if (st == ServiceControllerStatus.Running || st == ServiceControllerStatus.StartPending) return true;
+                    }
+                }
+                catch { }
             }
             return false;
         }

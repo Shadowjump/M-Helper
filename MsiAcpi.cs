@@ -240,6 +240,7 @@ namespace MHelper.Hardware
         public const int PackageSize = 32;
 
         // Verified MSI EC registers (corroborated against upstream MControlSuite/msi-ec CONF_G2_10 for 182LIMS1.1)
+        public const byte RegMicMuteLed = 0x2C;       // bit 1 (0x02) = mic-mute key LED (msi-ec G2 layout; verified on Vector A18 HX)
         public const byte RegWebcam = 0x2E;           // bit 1 (0x02) = Webcam enable
         public const byte RegCapabilities = 0x2F;     // bit 6 (0x40) = GpuSwitch
         public const byte RegCpuTemp = 0x68;
@@ -988,6 +989,11 @@ namespace MHelper.Hardware
         public bool SetCoolerBoost(bool enabled)
         {
             return WriteEcBits(RegCoolerBoost, 0x80, enabled ? (byte)0x80 : (byte)0x00, false);
+        }
+
+        public bool SetMicMuteLed(bool on)
+        {
+            return WriteEcBits(RegMicMuteLed, 0x02, on ? (byte)0x02 : (byte)0x00, false);
         }
 
         public bool SetWebcamEnabled(bool enabled)

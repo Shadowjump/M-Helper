@@ -795,6 +795,11 @@ namespace MHelper
         private Button _btnFansPower;
         private Button _btnKeyboardRgb;
         private Button _btnExtra;
+        private Button _btnHotkeys;
+        private ToolStripMenuItem _miHotkeys;
+        private HotkeyService _hotkeys;
+        private HotkeyOsd _osd;
+        private volatile bool _micLedLit;
         private CheckBox _chkStartup;
         private Button _btnExit;
         private Label _lblStatusMsg;
@@ -937,6 +942,10 @@ namespace MHelper
                 ScheduleAutoApplyCustomFan(500);
             }
 
+            _hotkeys = new HotkeyService(this);
+            _hotkeys.KeyPressed += OnHotkeyPressed;
+            ApplyHotkeyState();
+
             if (startHidden)
             {
                 Opacity = 0;
@@ -1074,7 +1083,8 @@ namespace MHelper
                         iset.Pl1Enabled ? (int?)iset.Pl1Watts : null,
                         iset.Pl2Enabled ? (int?)iset.Pl2Watts : null,
                         iset.TempEnabled ? (int?)iset.TempLimitC : null,
-                        iset.UvEnabled ? (int?)iset.UvMv : null);
+                        iset.UvEnabled ? (int?)iset.UvMv : null,
+                        iset.UvEnabled ? (int?)iset.UvCacheMv : null);
                 }
                 catch { }
             });
@@ -1128,6 +1138,8 @@ namespace MHelper
                 _refreshTimer.Stop();
                 _refreshTimer.Dispose();
                 _toolTip.Dispose();
+                if (_hotkeys != null) _hotkeys.Dispose();
+                if (_osd != null) _osd.Dispose();
 
                 _trayIcon.Visible = false;
                 if (_trayIcon.ContextMenuStrip != null)
@@ -1369,7 +1381,14 @@ namespace MHelper
                 OpenSubWindow(() => new ExtraForm(_acpi, _settings));
             };
 
-            Controls.AddRange(new Control[] { _btnFansPower, _btnKeyboardRgb, _btnExtra });
+            _btnHotkeys = CreateToggleButton("Hotkeys", pad, y, bw2, S(32));
+            _btnHotkeys.Click += delegate
+            {
+                if (!_settings.GetCategories().ShowHotkeys) return;
+                OpenHotkeysWindow();
+            };
+
+            Controls.AddRange(new Control[] { _btnFansPower, _btnKeyboardRgb, _btnHotkeys, _btnExtra });
             y += S(40);
 
             // --- STATUS LINE ---
@@ -1699,13 +1718,16 @@ namespace MHelper
                 bool showFp = c.AnyFansPower;
                 bool showRgb = c.ShowKeyboardRgb;
                 bool showEx = c.AnyExtra;
+                bool showHk = c.ShowHotkeys;
                 _btnFansPower.Visible = showFp;
                 _btnKeyboardRgb.Visible = showRgb;
                 _btnExtra.Visible = showEx;
+                _btnHotkeys.Visible = showHk;
 
-                var activeBtns = new System.Collections.Generic.List<Button>(3);
+                var activeBtns = new System.Collections.Generic.List<Button>(4);
                 if (showFp) activeBtns.Add(_btnFansPower);
                 if (showRgb) activeBtns.Add(_btnKeyboardRgb);
+                if (showHk) activeBtns.Add(_btnHotkeys);
                 if (showEx) activeBtns.Add(_btnExtra);
 
                 bool compactRow = activeBtns.Count == 3;
@@ -1718,6 +1740,10 @@ namespace MHelper
                 if (showRgb)
                 {
                     _btnKeyboardRgb.Font = compactRow ? UiFonts.Semibold83 : UiFonts.Semibold85;
+                }
+                if (showHk)
+                {
+                    _btnHotkeys.Font = compactRow ? UiFonts.Semibold83 : UiFonts.Semibold85;
                 }
                 if (showEx)
                 {
@@ -1732,15 +1758,19 @@ namespace MHelper
 
                 if (activeBtns.Count > 0)
                 {
-                    int gap = activeBtns.Count == 3 ? S(6) : S(8);
-                    int bw = (innerW - gap * (activeBtns.Count - 1)) / activeBtns.Count;
+                    // 4 buttons -> 2 x 2 grid, otherwise one row.
+                    int perRow = activeBtns.Count == 4 ? 2 : activeBtns.Count;
+                    int gap = perRow == 3 ? S(6) : S(8);
+                    int bw = (innerW - gap * (perRow - 1)) / perRow;
                     for (int i = 0; i < activeBtns.Count; i++)
                     {
-                        int bx = pad + i * (bw + gap);
-                        int wBtn = (i == activeBtns.Count - 1) ? (pad + innerW - bx) : bw;
-                        activeBtns[i].Bounds = new Rectangle(bx, y, wBtn, S(32));
+                        int col = i % perRow;
+                        int row = i / perRow;
+                        int bx = pad + col * (bw + gap);
+                        int wBtn = (col == perRow - 1) ? (pad + innerW - bx) : bw;
+                        activeBtns[i].Bounds = new Rectangle(bx, y + row * S(40), wBtn, S(32));
                     }
-                    y += S(40);
+                    y += S(40) * ((activeBtns.Count + perRow - 1) / perRow);
                 }
 
                 bool allHidden = !c.ShowLiveTelemetry && !c.ShowPerformanceModes && !c.ShowFansCooling &&
@@ -1773,6 +1803,7 @@ namespace MHelper
             if (_miFansPower != null) _miFansPower.Visible = c.AnyFansPower;
             if (_miExtra != null) _miExtra.Visible = c.AnyExtra;
             if (_miKeyboardRgb != null) _miKeyboardRgb.Visible = c.ShowKeyboardRgb;
+            if (_miHotkeys != null) _miHotkeys.Visible = c.ShowHotkeys;
             bool showRgbQuick = c.ShowKeyboardRgb && _rgb != null && _rgb.IsSupported;
             if (_miSepRgb != null) _miSepRgb.Visible = showRgbQuick;
             if (_miRgbOff != null) _miRgbOff.Visible = showRgbQuick;
@@ -1822,6 +1853,7 @@ namespace MHelper
                 UiCategorySettings now = _settings.GetCategories();
                 SetStatus("Saved category preferences.", false);
                 ApplyCategoryLayout();
+                ApplyHotkeyState();
                 if (Visible) PositionAboveTray();
                 RefreshHardwareStateAsync(!hadGpuBefore && now.ShowGpuMux);
             }
@@ -2086,7 +2118,15 @@ namespace MHelper
                 OpenSubWindow(() => new KeyboardRgbForm(_rgb, _settings, null));
             });
             menu.Items.Add(_miFansPower);
+            _miHotkeys = CreateTrayItem("Hotkeys...", delegate
+            {
+                if (_modalOpen) { FocusActiveModal(); return; }
+                if (!_settings.GetCategories().ShowHotkeys) return;
+                ShowPopup();
+                OpenHotkeysWindow();
+            });
             menu.Items.Add(_miKeyboardRgb);
+            menu.Items.Add(_miHotkeys);
             menu.Items.Add(_miExtra);
             menu.Items.Add(CreateTrayItem("Save Hardware Report...", delegate { SaveHardwareReport(); }));
 
@@ -2363,6 +2403,195 @@ namespace MHelper
                     _btnGpuHybrid.Enabled = _btnGpuDiscrete.Enabled = _btnGpuIntegrated.Enabled = false;
                 }
             }
+        }
+
+        // ---------------- MSI Fn hotkeys ----------------
+
+        private void ApplyHotkeyState()
+        {
+            if (_hotkeys == null) return;
+            bool want = _settings.GetCategories().ShowHotkeys && _settings.GetHotkeySettings().Enabled;
+            if (want)
+            {
+                if (!_hotkeys.Install()) SetStatus("Could not start the hotkey listener.", true);
+            }
+            else
+            {
+                _hotkeys.Uninstall();
+            }
+            SyncMicLedFromSystemAsync();
+        }
+
+        private void OpenHotkeysWindow()
+        {
+            OpenSubWindow(() => new HotkeysForm(_settings, _hotkeys, ApplyHotkeyState, MicLedVerifiedModel()));
+        }
+
+        private void OnHotkeyPressed(string id)
+        {
+            var hkForm = _activeModal as HotkeysForm;
+            if (hkForm != null && hkForm.IsLearning) return;
+
+            HotkeySettings hs = _settings.GetHotkeySettings();
+            if (!hs.Enabled) return;
+            HotkeyAction act;
+            if (!hs.Map.TryGetValue(id, out act) || act == HotkeyAction.None) return;
+            bool osd = hs.ShowOsd;
+
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                // MSI Center does the same job when it runs; acting twice would undo it (mic toggle).
+                bool msiHandles = SystemTuning.IsMsiHotkeyServiceRunning();
+                if (msiHandles || IsDisposed || !IsHandleCreated) return;
+                try { BeginInvoke((Action)delegate { RunHotkeyAction(act, osd); }); } catch { }
+            });
+        }
+
+        private void RunHotkeyAction(HotkeyAction act, bool osd)
+        {
+            switch (act)
+            {
+                case HotkeyAction.MicMute:
+                {
+                    bool? muted = null;
+                    try { muted = MicMute.Toggle(); } catch { }
+                    if (muted.HasValue) SyncMicLed(muted.Value);
+                    if (!muted.HasValue)
+                        ShowOsd(osd, "No microphone found", AccentAmber);
+                    else
+                    {
+                        SetStatus(muted.Value ? "Microphone muted." : "Microphone on.", false);
+                        ShowOsd(osd, muted.Value ? "Microphone muted" : "Microphone on", muted.Value ? AccentRed : AccentGreen);
+                    }
+                    break;
+                }
+                case HotkeyAction.CyclePerformanceMode:
+                {
+                    if (_acpi == null || !_acpi.CanWrite) { ShowOsd(osd, "Performance modes not available", AccentAmber); break; }
+                    byte? cur = _acpi.ReadEc(MsiAcpi.RegShiftMode);
+                    ShiftMode next;
+                    if (cur.HasValue && cur.Value == (byte)ShiftMode.Eco) next = ShiftMode.Balanced;
+                    else if (cur.HasValue && cur.Value == (byte)ShiftMode.Balanced) next = ShiftMode.Extreme;
+                    else if (cur.HasValue && cur.Value == (byte)ShiftMode.Extreme) next = ShiftMode.Eco;
+                    else next = ShiftMode.Balanced;
+                    bool ok = _acpi.SetShiftMode(next);
+                    SetStatus(ok ? "Performance mode set to " + next + "." : "Failed to set performance mode.", !ok);
+                    if (ok)
+                        ShowOsd(osd, "Performance: " + next, next == ShiftMode.Eco ? AccentGreen : (next == ShiftMode.Extreme ? AccentRed : AccentBlue));
+                    else
+                        ShowOsd(osd, "Could not change performance mode", AccentAmber);
+                    RefreshHardwareStateAsync(false);
+                    break;
+                }
+                case HotkeyAction.CoolerBoost:
+                {
+                    if (_acpi == null || !_acpi.CanWrite) { ShowOsd(osd, "Cooler Boost not available", AccentAmber); break; }
+                    byte? cb = _acpi.ReadEc(MsiAcpi.RegCoolerBoost);
+                    bool target = !(cb.HasValue && (cb.Value & 0x80) != 0);
+                    bool ok = _acpi.SetCoolerBoost(target);
+                    SetStatus(ok ? ("Cooler Boost " + (target ? "ON" : "OFF") + ".") : "Failed to toggle Cooler Boost.", !ok);
+                    ShowOsd(osd, ok ? ("Cooler Boost " + (target ? "on" : "off")) : "Could not change Cooler Boost", ok ? (target ? AccentRed : AccentBlue) : AccentAmber);
+                    RefreshHardwareStateAsync(false);
+                    break;
+                }
+                case HotkeyAction.WebcamToggle:
+                {
+                    if (_acpi == null || !_acpi.CanWrite) { ShowOsd(osd, "Webcam switch not available", AccentAmber); break; }
+                    byte? cam = _acpi.ReadEc(MsiAcpi.RegWebcam);
+                    bool target = !(cam.HasValue && (cam.Value & 0x02) != 0);
+                    bool ok = _acpi.SetWebcamEnabled(target);
+                    ShowOsd(osd, ok ? ("Webcam " + (target ? "on" : "off")) : "Could not change webcam", ok ? (target ? AccentGreen : AccentRed) : AccentAmber);
+                    break;
+                }
+                case HotkeyAction.ShowFanMode:
+                {
+                    // The firmware switches the fans itself; read the result a moment later and show it.
+                    if (_acpi == null) break;
+                    var t = new System.Windows.Forms.Timer { Interval = 400 };
+                    t.Tick += delegate
+                    {
+                        t.Stop();
+                        t.Dispose();
+                        byte? cb = _acpi.ReadEc(MsiAcpi.RegCoolerBoost);
+                        byte? fm = _acpi.ReadEc(MsiAcpi.RegFanMode);
+                        string txt;
+                        Color col = AccentBlue;
+                        if (cb.HasValue && (cb.Value & 0x80) != 0) { txt = "Cooler Boost on"; col = AccentRed; }
+                        else if (fm.HasValue && fm.Value == (byte)FanMode.Silent) { txt = "Fans: Silent"; col = AccentGreen; }
+                        else if (fm.HasValue && fm.Value == (byte)FanMode.Advanced) txt = "Fans: Custom";
+                        else txt = "Fans: Auto";
+                        ShowOsd(osd, txt, col);
+                        RefreshHardwareStateAsync(false);
+                    };
+                    t.Start();
+                    break;
+                }
+                case HotkeyAction.OpenMHelper:
+                    if (Visible && !_modalOpen) HidePopup(); else ShowPopup();
+                    break;
+                case HotkeyAction.BluetoothSettings:
+                    try { DisplayPower.OpenBluetoothSettings(); } catch { ShowOsd(osd, "Could not open Bluetooth settings", AccentAmber); }
+                    break;
+                case HotkeyAction.DisplayOff:
+                {
+                    // Wait for the key release, or the key-up itself wakes the screen again.
+                    var t = new System.Windows.Forms.Timer { Interval = 1000 };
+                    t.Tick += delegate { t.Stop(); t.Dispose(); DisplayPower.TurnOff(); };
+                    t.Start();
+                    break;
+                }
+            }
+        }
+
+        // Mic-key LED follows the mute state (only while M-Helper handles the keys and the option is on).
+        private void SyncMicLed(bool muted)
+        {
+            if (_acpi == null || !_acpi.CanWrite) return;
+            HotkeySettings hs = _settings.GetHotkeySettings();
+            bool allowed = hs.Enabled && (hs.MicLed.HasValue ? hs.MicLed.Value : MicLedVerifiedModel()) && _settings.GetCategories().ShowHotkeys;
+            // With the option off, only undo an LED we lit ourselves; never touch the register otherwise.
+            if (!allowed && !_micLedLit) return;
+            bool on = muted && allowed;
+            try { if (_acpi.SetMicMuteLed(on)) _micLedLit = on; } catch { }
+        }
+
+        // EC 0x2C bit 1 = mic LED is confirmed on these EC firmwares; elsewhere the user opts in.
+        private bool MicLedVerifiedModel()
+        {
+            string fw = _acpi != null ? (_acpi.EcFirmware ?? "") : "";
+            return fw.StartsWith("182L", StringComparison.Ordinal);
+        }
+
+        private void SyncMicLedFromSystemAsync()
+        {
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                if (SystemTuning.IsMsiHotkeyServiceRunning()) return;   // MSI Center owns the LED then
+                bool muted = false;
+                try
+                {
+                    bool? m = null;
+                    Thread t = new Thread(() => { try { m = MicMute.IsMuted(); } catch { } });
+                    t.SetApartmentState(ApartmentState.MTA);
+                    t.IsBackground = true;
+                    t.Start();
+                    t.Join(3000);
+                    muted = m.HasValue && m.Value;
+                }
+                catch { }
+                SyncMicLed(muted);
+            });
+        }
+
+        private void ShowOsd(bool enabled, string text, Color accent)
+        {
+            if (!enabled) return;
+            try
+            {
+                if (_osd == null || _osd.IsDisposed) _osd = new HotkeyOsd();
+                _osd.ShowMessage(text, accent);
+            }
+            catch { }
         }
 
         private void ApplyShiftMode(ShiftMode mode)

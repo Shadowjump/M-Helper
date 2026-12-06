@@ -33,6 +33,8 @@ $outExe = if ($Out) { $Out } else { Join-Path $dir "M-Helper.exe" }
     "$(Join-Path $dir 'IntelMsr.cs')" `
     "$(Join-Path $dir 'SystemTuning.cs')" `
     "$(Join-Path $dir 'SettingsForm.cs')" `
+    "$(Join-Path $dir 'Hotkeys.cs')" `
+    "$(Join-Path $dir 'HotkeysForm.cs')" `
     "$(Join-Path $dir 'KeyboardRgbForm.cs')" `
     "$(Join-Path $dir 'FansPowerForm.cs')" `
     "$(Join-Path $dir 'ExtraForm.cs')" `

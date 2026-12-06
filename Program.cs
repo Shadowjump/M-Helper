@@ -162,7 +162,7 @@ namespace MHelper
             writer.WriteLine("  M-Helper.exe --coolerboost <on|off>");
             writer.WriteLine("  M-Helper.exe --rgb <off|static|breath|cycle|wave> [--color=#RRGGBB] [--brightness=0..100] [--speed=slow|medium|fast]");
             writer.WriteLine("  M-Helper.exe --ryzen [--co=-30..0] [--tdp=15..115] [--temp=65..95]");
-            writer.WriteLine("  M-Helper.exe --intel [--pl1=15..175] [--pl2=15..200] [--temp=65..105] [--uv=-125..0]");
+            writer.WriteLine("  M-Helper.exe --intel [--pl1=15..175] [--pl2=15..200] [--temp=65..105] [--uv=-125..0] [--uv-cache=-125..0]");
         }
 
         private static int RunCli(string[] args)
@@ -215,7 +215,7 @@ namespace MHelper
                 // --intel needs only the CPU + PawnIO, not MSI ACPI-WMI (works on any Intel laptop).
                 if (cmd == "--intel")
                 {
-                    int? pl1 = null, pl2 = null, temp = null, uv = null;
+                    int? pl1 = null, pl2 = null, temp = null, uv = null, uvCache = null;
                     for (int i = 1; i < args.Length; i++)
                     {
                         string a = args[i];
@@ -256,6 +256,15 @@ namespace MHelper
                             }
                             uv = v;
                         }
+                        else if (a.StartsWith("--uv-cache=", StringComparison.OrdinalIgnoreCase))
+                        {
+                            if (!int.TryParse(a.Substring(11), out v) || v < IntelMsrController.MinUvMv || v > IntelMsrController.MaxUvMv)
+                            {
+                                Console.Error.WriteLine("ERROR: --uv-cache must be an integer between {0} and {1} (mV).", IntelMsrController.MinUvMv, IntelMsrController.MaxUvMv);
+                                return 2;
+                            }
+                            uvCache = v;
+                        }
                         else
                         {
                             Console.Error.WriteLine("ERROR: Unrecognized --intel option '" + a + "'.");
@@ -263,13 +272,18 @@ namespace MHelper
                         }
                     }
 
+                    if (uvCache.HasValue && !uv.HasValue)
+                    {
+                        Console.Error.WriteLine("ERROR: --uv-cache needs --uv=<core mV> too.");
+                        return 2;
+                    }
                     if (!pl1.HasValue && !pl2.HasValue && !temp.HasValue && !uv.HasValue)
                     {
                         Console.Error.WriteLine("ERROR: --intel requires at least one of --pl1=<15..175>, --pl2=<15..200>, --temp=<65..105> or --uv=<-125..0>.");
                         return 2;
                     }
 
-                    IntelApplyResult res = intel.ApplyTuning(pl1, pl2, temp, uv);
+                    IntelApplyResult res = intel.ApplyTuning(pl1, pl2, temp, uv, uvCache);
                     if (!res.Ok)
                     {
                         Console.Error.WriteLine("ERROR: " + res.Summary);

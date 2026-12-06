@@ -246,7 +246,7 @@ namespace MHelper
                 IntelSnapshotSettings s = AppSettings.Load().GetIntelSnapshot();
                 w.WriteLine("  M-Helper saved settings : PL1={0} | PL2={1} | Temp={2} | Undervolt={3} | Auto-apply={4}",
                     s.Pl1Enabled ? s.Pl1Watts + "W" : "off", s.Pl2Enabled ? s.Pl2Watts + "W" : "off",
-                    s.TempEnabled ? s.TempLimitC + "C" : "off", s.UvEnabled ? s.UvMv + "mV" : "off",
+                    s.TempEnabled ? s.TempLimitC + "C" : "off", s.UvEnabled ? (s.UvLinked ? s.UvMv + "mV" : s.UvMv + "/" + s.UvCacheMv + "mV") : "off",
                     s.AutoApplyOnStartup ? "ON" : "OFF");
             }
             catch (Exception ex) { w.WriteLine("  M-Helper saved settings : unreadable ({0})", ex.Message); }

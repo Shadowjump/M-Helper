@@ -33,6 +33,7 @@ namespace MHelper
 
         private CheckBox _chkHwSwitches;
         private CheckBox _chkMsiServices;
+        private CheckBox _chkHotkeys;
 
         private Label _lblStatus;
 
@@ -128,14 +129,15 @@ namespace MHelper
             int y = hdr.Bottom + S(4);
 
             // --- CARD 1: MAIN POPUP CATEGORIES ---
-            var cardMain = CreateCard(pad, y, w, S(199), "MAIN TRAY POPUP");
+            var cardMain = CreateCard(pad, y, w, S(226), "MAIN TRAY POPUP");
             _chkTelemetry = CreateCheck("Live Header Telemetry (Temps, Fan RPMs, Watts & Health)", cpad, S(30));
             _chkPerf = CreateCheck("Performance Mode (Eco / Balanced / Extreme)", cpad, S(57));
             _chkFans = CreateCheck("Fans & Cooling (Auto / Silent / Cooler Boost)", cpad, S(84));
             _chkGpuMux = CreateCheck("GPU Mode — MUX Switch (MSHybrid / Discrete / Integrated)", cpad, S(111));
             _chkBattery = CreateCheck("Battery Charge Limit (60% / 80% / 100% & Slider)", cpad, S(138));
             _chkKeyboardRgb = CreateCheck("Keyboard RGB Button (USB Mystic Light — Off / Static / Effects)", cpad, S(165));
-            cardMain.Controls.AddRange(new Control[] { _chkTelemetry, _chkPerf, _chkFans, _chkGpuMux, _chkBattery, _chkKeyboardRgb });
+            _chkHotkeys = CreateCheck("Hotkeys Button (MSI Fn keys — mic, mode key & more)", cpad, S(192));
+            cardMain.Controls.AddRange(new Control[] { _chkTelemetry, _chkPerf, _chkFans, _chkGpuMux, _chkBattery, _chkKeyboardRgb, _chkHotkeys });
             Controls.Add(cardMain);
             y += cardMain.Height + S(10);
 
@@ -212,6 +214,7 @@ namespace MHelper
             _chkCustomCurves.Checked = c.ShowCustomFanCurves;
             _chkHwSwitches.Checked = c.ShowHardwareSwitches;
             _chkMsiServices.Checked = c.ShowMsiServices;
+            _chkHotkeys.Checked = c.ShowHotkeys;
         }
 
         private void SetAllChecks(bool state)
@@ -227,6 +230,7 @@ namespace MHelper
             _chkCustomCurves.Checked = state;
             _chkHwSwitches.Checked = state;
             _chkMsiServices.Checked = state;
+            _chkHotkeys.Checked = state;
         }
 
         private void SaveAndClose()
@@ -243,7 +247,8 @@ namespace MHelper
                 ShowWindowsPower = _chkWinPower.Checked,
                 ShowCustomFanCurves = _chkCustomCurves.Checked,
                 ShowHardwareSwitches = _chkHwSwitches.Checked,
-                ShowMsiServices = _chkMsiServices.Checked
+                ShowMsiServices = _chkMsiServices.Checked,
+                ShowHotkeys = _chkHotkeys.Checked
             };
 
             _settings.UpdateCategories(updated);

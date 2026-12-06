@@ -1,0 +1,477 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+
+namespace MHelper
+{
+    // What an MSI Fn hotkey does once M-Helper handles it (MSI Center normally does this).
+    public enum HotkeyAction
+    {
+        None = 0,
+        MicMute = 1,
+        CyclePerformanceMode = 2,
+        CoolerBoost = 3,
+        OpenMHelper = 4,
+        BluetoothSettings = 5,
+        DisplayOff = 6,
+        WebcamToggle = 7,
+        ShowFanMode = 8
+    }
+
+    internal static class HotkeyCatalog
+    {
+        public const int MaxKeys = 16;
+
+        public static readonly HotkeyAction[] ActionOrder =
+        {
+            HotkeyAction.None, HotkeyAction.MicMute, HotkeyAction.CyclePerformanceMode, HotkeyAction.CoolerBoost,
+            HotkeyAction.OpenMHelper, HotkeyAction.BluetoothSettings, HotkeyAction.DisplayOff, HotkeyAction.WebcamToggle,
+            HotkeyAction.ShowFanMode
+        };
+
+        public static string ActionLabel(HotkeyAction a)
+        {
+            switch (a)
+            {
+                case HotkeyAction.MicMute: return "Mute / unmute microphone";
+                case HotkeyAction.CyclePerformanceMode: return "Switch performance mode";
+                case HotkeyAction.CoolerBoost: return "Toggle Cooler Boost";
+                case HotkeyAction.OpenMHelper: return "Open M-Helper";
+                case HotkeyAction.BluetoothSettings: return "Open Bluetooth settings";
+                case HotkeyAction.DisplayOff: return "Turn display off";
+                case HotkeyAction.WebcamToggle: return "Turn webcam on / off";
+                case HotkeyAction.ShowFanMode: return "Show fan mode (laptop switches it)";
+                default: return "Do nothing";
+            }
+        }
+
+        // Scan codes measured on an MSI Vector A18 HX AI with MSI Center removed. Other MSI models
+        // may differ: the Hotkeys window has "Add a key" so users can map whatever their keys send.
+        public static Dictionary<string, HotkeyAction> Defaults()
+        {
+            var d = new Dictionary<string, HotkeyAction>(StringComparer.Ordinal);
+            d["E071"] = HotkeyAction.MicMute;
+            d["E03D"] = HotkeyAction.ShowFanMode;      // the laptop itself toggles Auto / Cooler Boost
+            d["E011"] = HotkeyAction.OpenMHelper;
+            d["E057"] = HotkeyAction.BluetoothSettings;
+            d["E026"] = HotkeyAction.None;            // icon meaning unconfirmed; users can pick "Turn display off"
+            d["E073"] = HotkeyAction.None;
+            return d;
+        }
+
+        public static string KeyLabel(string id)
+        {
+            switch (id)
+            {
+                case "E071": return "Mic key";
+                case "E03D": return "Fan key (Fn + Up)";
+                case "E011": return "MSI Center key";
+                case "E057": return "Bluetooth key";
+                case "E026": return "Screen key (Fn + Right)";
+                case "E073": return "Crosshair key (Fn + Down)";
+                case "E075": return "Fn Lock (Esc)";
+                default: return "Key " + id;
+            }
+        }
+
+        public static bool IsValidKeyId(string id)
+        {
+            if (string.IsNullOrEmpty(id) || id.Length < 2 || id.Length > 4) return false;
+            int start = 0;
+            if (id[0] == 'E' && id.Length == 4) start = 1;
+            else if (id.Length != 3 && id.Length != 2) return false;
+            for (int i = start; i < id.Length; i++)
+            {
+                char c = id[i];
+                bool hex = (c >= '0' && c <= '9') || (c >= 'A' && c <= 'F');
+                if (!hex) return false;
+            }
+            return true;
+        }
+
+        public static string FormatMap(Dictionary<string, HotkeyAction> map)
+        {
+            var parts = new List<string>();
+            foreach (KeyValuePair<string, HotkeyAction> kv in map)
+                parts.Add(kv.Key + ":" + kv.Value);
+            return string.Join(",", parts.ToArray());
+        }
+
+        public static Dictionary<string, HotkeyAction> ParseMap(string v)
+        {
+            var map = new Dictionary<string, HotkeyAction>(StringComparer.Ordinal);
+            if (string.IsNullOrEmpty(v)) return map;
+            foreach (string part in v.Split(','))
+            {
+                if (map.Count >= MaxKeys) break;
+                int colon = part.IndexOf(':');
+                if (colon <= 0) continue;
+                string id = part.Substring(0, colon).Trim().ToUpperInvariant();
+                string act = part.Substring(colon + 1).Trim();
+                if (!IsValidKeyId(id)) continue;
+                HotkeyAction a;
+                if (!Enum.TryParse(act, false, out a) || !Enum.IsDefined(typeof(HotkeyAction), a)) continue;
+                map[id] = a;
+            }
+            return map;
+        }
+    }
+
+    // Global low-level keyboard hook that only reacts to keys Windows itself does not map
+    // (virtual-key 0xFF): the MSI Fn keys that MSI Center normally handles. Every key is passed
+    // on unchanged; nothing is logged or stored.
+    internal sealed class HotkeyService : IDisposable
+    {
+        private const int WH_KEYBOARD_LL = 13;
+        private const int WM_KEYDOWN = 0x0100, WM_KEYUP = 0x0101, WM_SYSKEYDOWN = 0x0104, WM_SYSKEYUP = 0x0105;
+        private const int LLKHF_EXTENDED = 0x01, LLKHF_INJECTED = 0x10;
+
+        private delegate IntPtr LowLevelKeyboardProc(int nCode, IntPtr wParam, IntPtr lParam);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern IntPtr SetWindowsHookEx(int idHook, LowLevelKeyboardProc lpfn, IntPtr hMod, uint dwThreadId);
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool UnhookWindowsHookEx(IntPtr hhk);
+        [DllImport("user32.dll")]
+        private static extern IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+        private static extern IntPtr GetModuleHandle(string lpModuleName);
+        [DllImport("kernel32.dll")]
+        private static extern uint GetCurrentThreadId();
+        [DllImport("user32.dll")]
+        private static extern int GetMessage(out NativeMsg msg, IntPtr hWnd, uint min, uint max);
+        [DllImport("user32.dll")]
+        private static extern bool PostThreadMessage(uint threadId, uint msg, IntPtr wParam, IntPtr lParam);
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct NativeMsg
+        {
+            public IntPtr hwnd; public uint message; public IntPtr wParam; public IntPtr lParam; public uint time; public int x; public int y;
+        }
+
+        private const uint WM_QUIT = 0x0012;
+
+        private readonly Control _owner;
+        private readonly LowLevelKeyboardProc _proc;
+        private readonly HashSet<string> _down = new HashSet<string>(StringComparer.Ordinal);   // hook thread only
+        private IntPtr _hook = IntPtr.Zero;
+        private System.Threading.Thread _thread;
+        private uint _threadId;
+
+        // Raised on the UI thread for every MSI key press (once per press, not on auto-repeat).
+        public event Action<string> KeyPressed;
+
+        public HotkeyService(Control owner)
+        {
+            _owner = owner;
+            _proc = HookProc;
+        }
+
+        public bool IsInstalled { get { return _thread != null; } }
+
+        // The hook lives on its own thread with its own message loop, so a busy UI thread can never
+        // stall system-wide typing (Windows would silently drop a slow hook).
+        public bool Install()
+        {
+            if (_thread != null) return true;
+            var ready = new System.Threading.ManualResetEvent(false);
+            bool ok = false;
+            var t = new System.Threading.Thread(() =>
+            {
+                _threadId = GetCurrentThreadId();
+                _hook = SetWindowsHookEx(WH_KEYBOARD_LL, _proc, GetModuleHandle(null), 0);
+                ok = _hook != IntPtr.Zero;
+                ready.Set();
+                if (!ok) return;
+                NativeMsg msg;
+                while (GetMessage(out msg, IntPtr.Zero, 0, 0) > 0) { }
+                UnhookWindowsHookEx(_hook);
+                _hook = IntPtr.Zero;
+                _down.Clear();
+            });
+            t.IsBackground = true;
+            t.Name = "M-Helper hotkeys";
+            t.Start();
+            ready.WaitOne(3000);
+            ready.Close();
+            if (!ok) return false;
+            _thread = t;
+            return true;
+        }
+
+        public void Uninstall()
+        {
+            System.Threading.Thread t = _thread;
+            if (t == null) return;
+            _thread = null;
+            PostThreadMessage(_threadId, WM_QUIT, IntPtr.Zero, IntPtr.Zero);
+            t.Join(1000);
+        }
+
+        private IntPtr HookProc(int nCode, IntPtr wParam, IntPtr lParam)
+        {
+            if (nCode >= 0)
+            {
+                try
+                {
+                    int msg = wParam.ToInt32();
+                    int vk = Marshal.ReadInt32(lParam);
+                    int sc = Marshal.ReadInt32(lParam, 4);
+                    int flags = Marshal.ReadInt32(lParam, 8);
+                    if (vk == 0xFF && (flags & LLKHF_INJECTED) == 0 && sc > 0 && sc < 0x100)
+                    {
+                        string id = ((flags & LLKHF_EXTENDED) != 0 ? "E0" : "") + sc.ToString("X2", CultureInfo.InvariantCulture);
+                        if (id.Length == 2) id = "0" + id;      // "0xx" for non-extended keys
+                        if (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN)
+                        {
+                            if (_down.Add(id)) Post(id);
+                        }
+                        else if (msg == WM_KEYUP || msg == WM_SYSKEYUP)
+                        {
+                            _down.Remove(id);
+                        }
+                    }
+                }
+                catch { }
+            }
+            return CallNextHookEx(_hook, nCode, wParam, lParam);
+        }
+
+        private void Post(string id)
+        {
+            if (_owner == null || _owner.IsDisposed || !_owner.IsHandleCreated) return;
+            try
+            {
+                _owner.BeginInvoke((Action)delegate
+                {
+                    Action<string> h = KeyPressed;
+                    if (h != null) h(id);
+                });
+            }
+            catch { }
+        }
+
+        public void Dispose()
+        {
+            Uninstall();
+        }
+    }
+
+    // Microphone mute through the Windows Core Audio API (all active recording devices together).
+    internal static class MicMute
+    {
+        [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]
+        private class MMDeviceEnumeratorCom { }
+
+        [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IMMDeviceEnumerator
+        {
+            [PreserveSig] int EnumAudioEndpoints(int dataFlow, int stateMask, out IMMDeviceCollection devices);
+            [PreserveSig] int GetDefaultAudioEndpoint(int dataFlow, int role, out IMMDevice device);
+        }
+
+        [ComImport, Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IMMDeviceCollection
+        {
+            [PreserveSig] int GetCount(out int count);
+            [PreserveSig] int Item(int index, out IMMDevice device);
+        }
+
+        [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IMMDevice
+        {
+            [PreserveSig] int Activate(ref Guid iid, int clsCtx, IntPtr activationParams, [MarshalAs(UnmanagedType.IUnknown)] out object iface);
+        }
+
+        [ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IAudioEndpointVolume
+        {
+            [PreserveSig] int RegisterControlChangeNotify(IntPtr notify);
+            [PreserveSig] int UnregisterControlChangeNotify(IntPtr notify);
+            [PreserveSig] int GetChannelCount(out int count);
+            [PreserveSig] int SetMasterVolumeLevel(float levelDb, ref Guid ctx);
+            [PreserveSig] int SetMasterVolumeLevelScalar(float level, ref Guid ctx);
+            [PreserveSig] int GetMasterVolumeLevel(out float levelDb);
+            [PreserveSig] int GetMasterVolumeLevelScalar(out float level);
+            [PreserveSig] int SetChannelVolumeLevel(int channel, float levelDb, ref Guid ctx);
+            [PreserveSig] int SetChannelVolumeLevelScalar(int channel, float level, ref Guid ctx);
+            [PreserveSig] int GetChannelVolumeLevel(int channel, out float levelDb);
+            [PreserveSig] int GetChannelVolumeLevelScalar(int channel, out float level);
+            [PreserveSig] int SetMute([MarshalAs(UnmanagedType.Bool)] bool mute, ref Guid ctx);
+            [PreserveSig] int GetMute([MarshalAs(UnmanagedType.Bool)] out bool mute);
+        }
+
+        private const int eCapture = 1, eConsole = 0, DEVICE_STATE_ACTIVE = 1, CLSCTX_ALL = 23;
+
+        private static IAudioEndpointVolume GetVolume(IMMDevice dev)
+        {
+            Guid iid = typeof(IAudioEndpointVolume).GUID;
+            object o;
+            if (dev.Activate(ref iid, CLSCTX_ALL, IntPtr.Zero, out o) != 0) return null;
+            return o as IAudioEndpointVolume;
+        }
+
+        // Current mute state of the default microphone, or null when there is none.
+        public static bool? IsMuted()
+        {
+            var en = (IMMDeviceEnumerator)new MMDeviceEnumeratorCom();
+            try
+            {
+                IMMDevice def;
+                if (en.GetDefaultAudioEndpoint(eCapture, eConsole, out def) != 0 || def == null) return null;
+                try
+                {
+                    IAudioEndpointVolume v = GetVolume(def);
+                    if (v == null) return null;
+                    try
+                    {
+                        bool cur;
+                        return v.GetMute(out cur) == 0 ? (bool?)cur : null;
+                    }
+                    finally { Marshal.ReleaseComObject(v); }
+                }
+                finally { Marshal.ReleaseComObject(def); }
+            }
+            finally { Marshal.ReleaseComObject(en); }
+        }
+
+        // Returns the new state (true = muted), or null when there is no microphone.
+        public static bool? Toggle()
+        {
+            var en = (IMMDeviceEnumerator)new MMDeviceEnumeratorCom();
+            try
+            {
+                bool target = true;
+                IMMDevice def;
+                if (en.GetDefaultAudioEndpoint(eCapture, eConsole, out def) == 0 && def != null)
+                {
+                    IAudioEndpointVolume v = GetVolume(def);
+                    bool cur;
+                    if (v != null && v.GetMute(out cur) == 0) target = !cur;
+                    if (v != null) Marshal.ReleaseComObject(v);
+                    Marshal.ReleaseComObject(def);
+                }
+
+                IMMDeviceCollection col;
+                if (en.EnumAudioEndpoints(eCapture, DEVICE_STATE_ACTIVE, out col) != 0 || col == null) return null;
+                int count, done = 0;
+                col.GetCount(out count);
+                Guid ctx = Guid.Empty;
+                for (int i = 0; i < count; i++)
+                {
+                    IMMDevice d;
+                    if (col.Item(i, out d) != 0 || d == null) continue;
+                    IAudioEndpointVolume v = GetVolume(d);
+                    if (v != null)
+                    {
+                        if (v.SetMute(target, ref ctx) == 0) done++;
+                        Marshal.ReleaseComObject(v);
+                    }
+                    Marshal.ReleaseComObject(d);
+                }
+                Marshal.ReleaseComObject(col);
+                return done > 0 ? (bool?)target : null;
+            }
+            finally
+            {
+                Marshal.ReleaseComObject(en);
+            }
+        }
+    }
+
+    internal static class DisplayPower
+    {
+        [DllImport("user32.dll")]
+        private static extern bool PostMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+        // Same as the screen-off key on many laptops: monitors sleep, any input wakes them.
+        public static void TurnOff()
+        {
+            PostMessage(new IntPtr(0xFFFF), 0x0112 /*WM_SYSCOMMAND*/, new IntPtr(0xF170) /*SC_MONITORPOWER*/, new IntPtr(2));
+        }
+
+        public static void OpenBluetoothSettings()
+        {
+            Process.Start(new ProcessStartInfo("ms-settings:bluetooth") { UseShellExecute = true });
+        }
+    }
+
+    // Small click-through popup at the bottom of the screen, like the MSI Center one.
+    internal sealed class HotkeyOsd : Form
+    {
+        private readonly Timer _hide = new Timer { Interval = 1600 };
+        private string _text = "";
+        private Color _accent = Color.FromArgb(59, 130, 246);
+        private readonly float _dpi;
+
+        public HotkeyOsd()
+        {
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            StartPosition = FormStartPosition.Manual;
+            TopMost = true;
+            BackColor = Color.FromArgb(24, 26, 31);
+            AutoScaleMode = AutoScaleMode.None;
+            _dpi = UiDpi.GetScale(this) / UiFonts.TextScale;
+            DoubleBuffered = true;
+            _hide.Tick += delegate { _hide.Stop(); Hide(); };
+        }
+
+        protected override bool ShowWithoutActivation { get { return true; } }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                CreateParams cp = base.CreateParams;
+                cp.ExStyle |= 0x08000000 /*NOACTIVATE*/ | 0x00000080 /*TOOLWINDOW*/ | 0x00000008 /*TOPMOST*/ | 0x00000020 /*TRANSPARENT*/;
+                return cp;
+            }
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            UiChrome.ApplyRoundedDarkBorder(Handle, Color.FromArgb(56, 62, 74));
+        }
+
+        public void ShowMessage(string text, Color accent)
+        {
+            _text = text ?? "";
+            _accent = accent;
+            int s = (int)Math.Round(16 * _dpi);
+            using (var f = new Font("Segoe UI Semibold", 11f * _dpi))
+            {
+                Size sz = TextRenderer.MeasureText(_text, f);
+                Size = new Size(sz.Width + s * 3, sz.Height + s * 2);
+            }
+            Rectangle wa = Screen.PrimaryScreen.WorkingArea;
+            Location = new Point(wa.Left + (wa.Width - Width) / 2, wa.Bottom - Height - (int)Math.Round(72 * _dpi));
+            Invalidate();
+            if (!Visible) Show();
+            _hide.Stop();
+            _hide.Start();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            int bar = Math.Max(3, (int)Math.Round(4 * _dpi));
+            using (var b = new SolidBrush(_accent))
+                e.Graphics.FillRectangle(b, 0, 0, bar, Height);
+            using (var f = new Font("Segoe UI Semibold", 11f * _dpi))
+                TextRenderer.DrawText(e.Graphics, _text, f, new Rectangle(bar, 0, Width - bar, Height), Color.FromArgb(242, 244, 248),
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) _hide.Dispose();
+            base.Dispose(disposing);
+        }
+    }
+}

@@ -1,5 +1,28 @@
 # M-Helper changelog (handoff notes; newest on top)
 
+## 2026-12-06 (v1.0.6)
+- Hotkeys window (new `Hotkeys.cs`, `HotkeysForm.cs`): WH_KEYBOARD_LL hook, reacts only to vk 0xFF (MSI Fn keys),
+  once per press, ignores injected, passes everything on. Skips actions while MSI_Center_Service / MSI Foundation
+  Service / Micro Star SCM run. Map in ini `HotkeyMap=E071:MicMute,...` (absent = defaults), `HotkeysEnabled`,
+  `HotkeyOsd`, `HotkeyMicLed` (absent = on only for EC fw `182L*`), category `CatHotkeys`. Click-through OSD popup.
+- Vector A18 HX scan codes (MSI Center gone): Esc/FnLock E075, F5 mic E071, F6 BT E057, F7 MSI-head E011,
+  Fn+Up fan key E03D (firmware already toggles Auto/Cooler Boost → default = show fan mode only), Fn+Down crosshair
+  E073, Fn+Right screen-off E026 (default None, icon unconfirmed), Fn+Left = MediaPlayPause. Volume/touchpad/screen + kbd brightness (F8) never reach
+  the hook. No MSI_Event WMI events fire. Owner's own map: E011 = cycle performance mode.
+- Mic LED = EC 0x2C bit 1 (verified on 182LIMS1). Mute = Core Audio, all active capture endpoints.
+- Eco (EC 0xD2=C2) turns the keyboard backlight off inside firmware; writing D3 (kbd level 80..83) or F5 doesn't
+  relight it, only a real Fn+F8. Not fixable; documented.
+- GPU TGP: `nvidia-smi -pl` refused ("not supported in current scope"); enforced limit follows mode: Extreme 140 W,
+  Balanced 115 W, Eco 70 W (RTX 5070 Ti). Documented in FAQ.
+- Intel undervolt split: Core + Cache sliders, "Cache same as core" (default on). ini `IntelUvCacheMv`, `IntelUvLinked`
+  (old ini → linked). CLI `--uv-cache=`. Render-checked (scratch harness, forced Intel mode).
+- Main popup action row becomes 2x2 when 4 buttons. Settings gets "Hotkeys Button" toggle (12 categories).
+- Hook runs on its own thread + message loop (UI stalls can't get it dropped). `--uv-cache` requires `--uv`.
+  README: Crosshair 17 HX AI (#3) added as community verified.
+- Bluetooth on/off via WinRT needs SDK winmd at build time → key opens ms-settings:bluetooth instead.
+- Next: first real self-update test (v1.0.5 → v1.0.6 from Program Files). Keyboard: MS-1605 zone mask (4 bytes,
+  24 clusters) may allow per-zone colours — untested; ask juniorventer (MS-1603) what he misses.
+
 ## 2026-12-06 (v1.0.5)
 - Self-update: footer link "Check for updates" → "Update to vX" → downloads release zip into memory, swaps files
   (*.new → current, old → *.old, rollback on failure), restarts with `--after-update` (waits 20 s for the mutex),

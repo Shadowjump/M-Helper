@@ -604,6 +604,14 @@ namespace MHelper.Hardware
 
         public IntelApplyResult ApplyTuning(int? pl1Watts, int? pl2Watts, int? tempLimitC, int? undervoltMv)
         {
+            return ApplyTuning(pl1Watts, pl2Watts, tempLimitC, undervoltMv, undervoltMv);
+        }
+
+        /// <summary>Core and cache offsets are set together; a missing cache value follows the core value.</summary>
+        public IntelApplyResult ApplyTuning(int? pl1Watts, int? pl2Watts, int? tempLimitC, int? undervoltMv, int? cacheUndervoltMv)
+        {
+            if (undervoltMv.HasValue && !cacheUndervoltMv.HasValue) cacheUndervoltMv = undervoltMv;
+            if (!undervoltMv.HasValue && cacheUndervoltMv.HasValue) undervoltMv = cacheUndervoltMv;
             if (!pl1Watts.HasValue && !pl2Watts.HasValue && !tempLimitC.HasValue && !undervoltMv.HasValue)
                 return new IntelApplyResult { Ok = false, Summary = "Select at least one option (PL1, PL2, Temp or Undervolt) to apply." };
 
@@ -761,6 +769,7 @@ namespace MHelper.Hardware
                 if (undervoltMv.HasValue)
                 {
                     int target = Math.Max(MinUvMv, Math.Min(MaxUvMv, undervoltMv.Value));
+                    int targetCache = Math.Max(MinUvMv, Math.Min(MaxUvMv, cacheUndervoltMv.Value));
                     int oldCore, oldCache;
                     if (!ReadVoltageOffsetLocked(PlaneCore, out oldCore) || !ReadVoltageOffsetLocked(PlaneCache, out oldCache))
                     {
@@ -771,15 +780,17 @@ namespace MHelper.Hardware
                         WriteVoltageOffsetLocked(PlaneCore, oldCore); // best-effort restore
                         uvBlocked = true;
                     }
-                    else if (!WriteVoltageOffsetLocked(PlaneCache, target))
+                    else if (!WriteVoltageOffsetLocked(PlaneCache, targetCache))
                     {
-                        WriteVoltageOffsetLocked(PlaneCore, oldCore); // keep core and cache on the same offset
+                        WriteVoltageOffsetLocked(PlaneCore, oldCore); // all or nothing: put core back too
                         WriteVoltageOffsetLocked(PlaneCache, oldCache);
                         uvBlocked = true;
                     }
                     else
                     {
-                        applied.Add(string.Format(CultureInfo.InvariantCulture, "Undervolt {0} mV", target));
+                        applied.Add(target == targetCache
+                            ? string.Format(CultureInfo.InvariantCulture, "Undervolt {0} mV", target)
+                            : string.Format(CultureInfo.InvariantCulture, "Undervolt core {0} / cache {1} mV", target, targetCache));
                     }
                 }
 
