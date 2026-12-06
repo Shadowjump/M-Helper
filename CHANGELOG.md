@@ -1,5 +1,16 @@
 # M-Helper changelog (handoff notes; newest on top)
 
+## 2026-12-06 (v1.0.7)
+- Keyboard RGB: own colours for Wave / Cycle (juniorventer #3 asked). `KeyboardRgbController.Apply(..., Color[] effectColors, ...)`
+  overload: n colours spread evenly as keyframes 0..100, last = first (n ≤ 6 → ≤ 7 keyframes, same as rainbow; payload
+  holds 10). One colour = colour→black→colour. Empty = old rainbow. ini `RgbEffectColors=FF0000,0000FF` (empty = rainbow).
+  UI row "Wave / Cycle": Rainbow, colour slots (click = change, right-click = remove), +. Editing switches to Wave unless Cycle.
+- Verified on owner's MS-1605: red/blue Wave, single cyan Wave, 3-colour Cycle all render right. Window render-checked.
+- Mic key spam test on Vector A18: 55 presses in 8 s, every one toggled within ~20 ms → juniorventer's "stays off a while"
+  not reproducible here; asked him what lags (popup / LED / taskbar icon) and whether another app also mutes.
+- tomek (#1) confirmed Intel core/cache undervolt sliders work on real Intel.
+- Next: answers from juniorventer (mic lag details). Per-key (individual key colours) = possible future wish, not started.
+
 ## 2026-12-06 (v1.0.6)
 - Hotkeys window (new `Hotkeys.cs`, `HotkeysForm.cs`): WH_KEYBOARD_LL hook, reacts only to vk 0xFF (MSI Fn keys),
   once per press, ignores injected, passes everything on. Skips actions while MSI_Center_Service / MSI Foundation

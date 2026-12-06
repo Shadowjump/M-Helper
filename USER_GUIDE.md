@@ -123,6 +123,8 @@ On Intel laptops the same card shows **Intel CPU Tuning** instead. It uses the s
 Click **Keyboard RGB** on the main popup to configure MSI Mystic Light USB keyboards on demand (uses zero background memory when closed):
 - **Modes:** `Off`, `Static`, `Breath`, `Cycle`, or `Wave`.
 - **Colors & Sliders:** Pick from 8 quick presets or open **Custom Color...**, adjust brightness (`0%–100%`), and pick animation speed (`Slow` / `Medium` / `Fast`).
+- **Wave / Cycle colours:** By default Wave and Cycle run through the rainbow. Click **+** to use your own colours instead (up to 6). Click a colour to change it, right-click it to remove it, or click **Rainbow** to go back. With one colour, Wave runs a single-colour band across the keyboard.
+- **Per-key keyboards:** The effect covers the whole keyboard. Different colours for individual keys aren't supported yet.
 - **Quick Off:** Right-click the M-Helper tray icon and click **Keyboard RGB: Off** at any time.
 
 ---

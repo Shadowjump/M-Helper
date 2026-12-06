@@ -402,6 +402,12 @@ namespace MHelper.Hardware
 
         public bool Apply(KeyboardRgbMode mode, Color color, int brightnessPct, KeyboardRgbSpeed speed, bool saveToFlash, out string error)
         {
+            return Apply(mode, color, brightnessPct, speed, saveToFlash, null, out error);
+        }
+
+        /// <param name="effectColors">Wave / Cycle colours; null or empty = rainbow. One colour = that colour fading to dark and back.</param>
+        public bool Apply(KeyboardRgbMode mode, Color color, int brightnessPct, KeyboardRgbSpeed speed, bool saveToFlash, Color[] effectColors, out string error)
+        {
             int bright = Math.Max(0, Math.Min(100, brightnessPct));
             if (mode == KeyboardRgbMode.Off || bright <= 0)
             {
@@ -457,6 +463,25 @@ namespace MHelper.Hardware
                 WriteKeyframe(payload, 0, 0, r, g, b);
                 WriteKeyframe(payload, 1, 50, 0, 0, 0);
                 WriteKeyframe(payload, 2, 100, r, g, b);
+            }
+            else if (effectColors != null && effectColors.Length > 0)
+            {
+                // Same keyframe layout as the rainbow: the colours spread evenly over the loop, ending on the first.
+                Color[] seq = effectColors.Length == 1
+                    ? new[] { effectColors[0], Color.Black }
+                    : effectColors;
+                int n = Math.Min(6, seq.Length);
+                for (int i = 0; i <= n; i++)
+                {
+                    Color c = seq[i % n];
+                    WriteKeyframe(
+                        payload,
+                        i,
+                        (byte)Math.Round(i * 100.0 / n),
+                        ScaleChannel(c.R, factor),
+                        ScaleChannel(c.G, factor),
+                        ScaleChannel(c.B, factor));
+                }
             }
             else
             {

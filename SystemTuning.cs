@@ -63,6 +63,7 @@ namespace MHelper.Hardware
         public int ColorRgb;
         public int BrightnessPct;
         public KeyboardRgbSpeed Speed;
+        public int[] EffectColors;   // Wave / Cycle colours (0xRRGGBB); empty = rainbow
     }
 
     public sealed class HotkeySettings
@@ -157,6 +158,7 @@ namespace MHelper.Hardware
         private int _rgbColor = 0xE11D48;
         private int _rgbBrightness = 100;
         private KeyboardRgbSpeed _rgbSpeed = KeyboardRgbSpeed.Medium;
+        private int[] _rgbEffectColors = new int[0];
         private bool _uiLargeText;
         private bool _customFanEnabled;
         private int[] _customFanCpuSpeeds;
@@ -369,7 +371,8 @@ namespace MHelper.Hardware
                     Mode = _rgbMode,
                     ColorRgb = _rgbColor,
                     BrightnessPct = _rgbBrightness,
-                    Speed = _rgbSpeed
+                    Speed = _rgbSpeed,
+                    EffectColors = (int[])_rgbEffectColors.Clone()
                 };
             }
         }
@@ -382,6 +385,20 @@ namespace MHelper.Hardware
                 _rgbColor = colorRgb & 0xFFFFFF;
                 _rgbBrightness = Math.Max(0, Math.Min(100, brightnessPct));
                 _rgbSpeed = (KeyboardRgbSpeed)Math.Max(0, Math.Min(2, (int)speed));
+            }
+        }
+
+        public const int MaxRgbEffectColors = 6;
+
+        public void UpdateRgbEffectColors(int[] colors)
+        {
+            lock (_gate)
+            {
+                var list = new List<int>();
+                if (colors != null)
+                    foreach (int c in colors)
+                        if (list.Count < MaxRgbEffectColors) list.Add(c & 0xFFFFFF);
+                _rgbEffectColors = list.ToArray();
             }
         }
 
@@ -648,6 +665,19 @@ namespace MHelper.Hardware
                             if (int.TryParse(v, out iv))
                                 s._rgbSpeed = (KeyboardRgbSpeed)Math.Max(0, Math.Min(2, iv));
                             break;
+                        case "RgbEffectColors":
+                        {
+                            var list = new List<int>();
+                            foreach (string part in v.Split(','))
+                            {
+                                int c;
+                                if (list.Count < MaxRgbEffectColors &&
+                                    int.TryParse(part.Trim().TrimStart('#'), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out c))
+                                    list.Add(c & 0xFFFFFF);
+                            }
+                            s._rgbEffectColors = list.ToArray();
+                            break;
+                        }
                         case "CatRyzenTuning": if (bool.TryParse(v, out bv)) s._categories.ShowRyzenTuning = bv; break;
                         case "CatWindowsPower": if (bool.TryParse(v, out bv)) s._categories.ShowWindowsPower = bv; break;
                         case "CatCustomFanCurves": if (bool.TryParse(v, out bv)) s._categories.ShowCustomFanCurves = bv; break;
@@ -762,6 +792,11 @@ namespace MHelper.Hardware
                 sb.AppendLine("RgbColor=" + _rgbColor.ToString("X6", CultureInfo.InvariantCulture));
                 sb.AppendLine("RgbBrightness=" + _rgbBrightness);
                 sb.AppendLine("RgbSpeed=" + (int)_rgbSpeed);
+                {
+                    var parts = new List<string>();
+                    foreach (int c in _rgbEffectColors) parts.Add(c.ToString("X6", CultureInfo.InvariantCulture));
+                    sb.AppendLine("RgbEffectColors=" + string.Join(",", parts.ToArray()));
+                }
                 sb.AppendLine("CatRyzenTuning=" + _categories.ShowRyzenTuning);
                 sb.AppendLine("CatWindowsPower=" + _categories.ShowWindowsPower);
                 sb.AppendLine("CatCustomFanCurves=" + _categories.ShowCustomFanCurves);

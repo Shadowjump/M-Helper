@@ -49,6 +49,11 @@ namespace MHelper
 
         private readonly Button[] _swatchBtns = new Button[8];
         private Button _btnCustomColor;
+        private Button _btnRainbow;
+        private readonly Button[] _effectBtns = new Button[AppSettings.MaxRgbEffectColors];
+        private Button _btnAddEffect;
+        private readonly List<Color> _effectColors = new List<Color>();
+        private readonly ToolTip _tips = new ToolTip();
         private Label _lblState;
         private Label _lblBrightVal;
         private ModernSlider _sliderBright;
@@ -73,6 +78,9 @@ namespace MHelper
             _color = Color.FromArgb((init.ColorRgb >> 16) & 0xFF, (init.ColorRgb >> 8) & 0xFF, init.ColorRgb & 0xFF);
             _brightness = init.BrightnessPct;
             _speed = init.Speed;
+            if (init.EffectColors != null)
+                foreach (int c in init.EffectColors)
+                    _effectColors.Add(Color.FromArgb((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF));
 
             AutoScaleMode = AutoScaleMode.None;
             _dpi = UiDpi.GetScale(this);
@@ -92,6 +100,7 @@ namespace MHelper
 
             BuildUi();
             RefreshUi();
+            FormClosed += delegate { _tips.Dispose(); };
         }
 
         protected override void OnHandleCreated(EventArgs e)
@@ -207,7 +216,7 @@ namespace MHelper
             y += cardMode.Height + S(10);
 
             // --- CARD 2: COLOR & BRIGHTNESS ---
-            var cardColor = CreateCard(pad, y, w, S(138), "COLOR & BRIGHTNESS");
+            var cardColor = CreateCard(pad, y, w, S(180), "COLOR & BRIGHTNESS");
             _lblState = new Label
             {
                 Text = "Static • 100%",
@@ -251,12 +260,71 @@ namespace MHelper
             _btnCustomColor.Click += delegate { PickCustomColor(); };
             colorControls.Add(_btnCustomColor);
 
+            // Wave / Cycle colours: rainbow, or up to 6 own colours.
+            var lblFx = new Label
+            {
+                Text = "Wave / Cycle",
+                ForeColor = TextMuted,
+                Font = UiFonts.Regular83,
+                Location = new Point(cpad, S(75)),
+                AutoSize = true,
+                UseMnemonic = false
+            };
+            colorControls.Add(lblFx);
+            _btnRainbow = CreateButton("Rainbow", cpad + S(88), S(70), S(70), S(26));
+            _btnRainbow.Click += delegate { _effectColors.Clear(); ApplyEffectColors(); };
+            _tips.SetToolTip(_btnRainbow, "Wave and Cycle use the full rainbow.");
+            colorControls.Add(_btnRainbow);
+            int fxX = cpad + S(166);
+            for (int i = 0; i < _effectBtns.Length; i++)
+            {
+                int idx = i;
+                var b = new Button
+                {
+                    Text = "",
+                    Location = new Point(fxX + i * S(30), S(70)),
+                    Size = new Size(S(26), S(26)),
+                    FlatStyle = FlatStyle.Flat,
+                    Cursor = Cursors.Hand,
+                    TabStop = false,
+                    UseMnemonic = false,
+                    Visible = false
+                };
+                b.FlatAppearance.BorderColor = BorderSubtle;
+                b.FlatAppearance.BorderSize = 1;
+                b.MouseUp += (s, e) =>
+                {
+                    if (idx >= _effectColors.Count) return;
+                    if (e.Button == MouseButtons.Right) { _effectColors.RemoveAt(idx); ApplyEffectColors(); }
+                    else if (e.Button == MouseButtons.Left)
+                    {
+                        Color c;
+                        if (AskColor(_effectColors[idx], out c)) { _effectColors[idx] = c; ApplyEffectColors(); }
+                    }
+                };
+                _tips.SetToolTip(b, "Click to change this colour, right-click to remove it.");
+                _effectBtns[i] = b;
+                colorControls.Add(b);
+            }
+            _btnAddEffect = CreateButton("+", fxX, S(70), S(26), S(26));
+            _btnAddEffect.Click += delegate
+            {
+                Color c;
+                if (_effectColors.Count < _effectBtns.Length && AskColor(_effectColors.Count == 0 ? _color : _effectColors[_effectColors.Count - 1], out c))
+                {
+                    _effectColors.Add(c);
+                    ApplyEffectColors();
+                }
+            };
+            _tips.SetToolTip(_btnAddEffect, "Add a colour to the Wave / Cycle effect (up to 6).\nOne colour runs as a single-colour wave.");
+            colorControls.Add(_btnAddEffect);
+
             var lblBright = new Label
             {
                 Text = "Brightness",
                 ForeColor = TextMuted,
                 Font = UiFonts.Regular85,
-                Location = new Point(cpad, S(74)),
+                Location = new Point(cpad, S(116)),
                 AutoSize = true,
                 UseMnemonic = false
             };
@@ -266,7 +334,7 @@ namespace MHelper
                 ForeColor = AccentRed,
                 Font = UiFonts.Semibold90,
                 TextAlign = ContentAlignment.TopRight,
-                Location = new Point(w - S(76), S(74)),
+                Location = new Point(w - S(76), S(116)),
                 Size = new Size(S(64), S(18)),
                 UseMnemonic = false
             };
@@ -274,7 +342,7 @@ namespace MHelper
             _sliderBright = new ModernSlider(0, 100, 100, 10, AccentRed)
             {
                 BackColor = BgCard,
-                Location = new Point(cpad - S(4), S(97)),
+                Location = new Point(cpad - S(4), S(139)),
                 Size = new Size(w - (cpad - S(4)) * 2, S(26))
             };
             _sliderBright.ValueChanged += delegate
@@ -341,6 +409,28 @@ namespace MHelper
             }
         }
 
+        private bool AskColor(Color start, out Color picked)
+        {
+            picked = start;
+            if (_rgb == null || !_rgb.IsSupported) return false;
+            using (var dlg = new ColorDialog { Color = start, FullOpen = true, AnyColor = true })
+            {
+                if (dlg.ShowDialog(this) != DialogResult.OK) return false;
+                picked = dlg.Color;
+                return true;
+            }
+        }
+
+        // Effect colours changed: show them on the keyboard (switches to Wave unless Cycle is on).
+        private void ApplyEffectColors()
+        {
+            var arr = new int[_effectColors.Count];
+            for (int i = 0; i < arr.Length; i++) arr[i] = _effectColors[i].ToArgb() & 0xFFFFFF;
+            _settings.UpdateRgbEffectColors(arr);
+            KeyboardRgbMode next = _mode == KeyboardRgbMode.Cycle ? KeyboardRgbMode.Cycle : KeyboardRgbMode.Wave;
+            ApplyState(next, _color, _brightness > 0 ? _brightness : 100, _speed);
+        }
+
         private void ApplyState(KeyboardRgbMode mode, Color color, int brightness, KeyboardRgbSpeed speed)
         {
             _brightness = Math.Max(0, Math.Min(100, brightness));
@@ -356,7 +446,7 @@ namespace MHelper
             }
 
             string hwErr;
-            bool ok = _rgb.Apply(_mode, _color, _brightness, _speed, true, out hwErr);
+            bool ok = _rgb.Apply(_mode, _color, _brightness, _speed, true, _effectColors.ToArray(), out hwErr);
             _settings.UpdateRgbPreferences(_mode, _color.ToArgb() & 0xFFFFFF, _brightness, _speed);
             string saveErr;
             bool saved = _settings.Save(out saveErr);
@@ -376,7 +466,11 @@ namespace MHelper
             SetStatus(
                 _mode == KeyboardRgbMode.Off
                     ? "Keyboard lighting turned OFF (saved to flash)."
-                    : string.Format("Applied {0} at {1}% brightness (saved to flash).", _mode, _brightness),
+                    : string.Format("Applied {0}{1} at {2}% brightness (saved to flash).", _mode,
+                        (_mode == KeyboardRgbMode.Cycle || _mode == KeyboardRgbMode.Wave)
+                            ? (_effectColors.Count == 0 ? " (rainbow)" : " (" + _effectColors.Count + (_effectColors.Count == 1 ? " colour)" : " colours)"))
+                            : "",
+                        _brightness),
                 false);
 
             if (_onChanged != null) _onChanged();
@@ -392,6 +486,18 @@ namespace MHelper
                 _btnOff.Enabled = _btnStatic.Enabled = _btnBreath.Enabled = _btnCycle.Enabled = _btnWave.Enabled = supported;
                 _btnSpdSlow.Enabled = _btnSpdMed.Enabled = _btnSpdFast.Enabled = supported;
                 _btnCustomColor.Enabled = supported;
+                _btnRainbow.Enabled = _btnAddEffect.Enabled = supported;
+                for (int i = 0; i < _effectBtns.Length; i++)
+                {
+                    Button b = _effectBtns[i];
+                    bool has = i < _effectColors.Count;
+                    b.Visible = has;
+                    b.Enabled = supported;
+                    if (has) { b.BackColor = _effectColors[i]; b.FlatAppearance.MouseOverBackColor = _effectColors[i]; }
+                }
+                int fxX = _btnRainbow.Right + S(8);
+                _btnAddEffect.Left = fxX + _effectColors.Count * S(30);
+                _btnAddEffect.Visible = _effectColors.Count < _effectBtns.Length;
                 _sliderBright.Enabled = supported;
                 for (int i = 0; i < _swatchBtns.Length; i++)
                 {
@@ -413,6 +519,7 @@ namespace MHelper
                 StyleButton(_btnBreath, !isOff && _mode == KeyboardRgbMode.Breathing, modeAccent);
                 StyleButton(_btnCycle, !isOff && _mode == KeyboardRgbMode.Cycle, AccentBlue);
                 StyleButton(_btnWave, !isOff && _mode == KeyboardRgbMode.Wave, AccentGreen);
+                StyleButton(_btnRainbow, _effectColors.Count == 0, AccentBlue);
 
                 StyleButton(_btnSpdSlow, _speed == KeyboardRgbSpeed.Slow, AccentBlue);
                 StyleButton(_btnSpdMed, _speed == KeyboardRgbSpeed.Medium, AccentBlue);
