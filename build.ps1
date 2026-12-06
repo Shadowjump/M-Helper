@@ -25,6 +25,7 @@ $outExe = if ($Out) { $Out } else { Join-Path $dir "M-Helper.exe" }
     /r:System.Management.dll `
     /r:System.ServiceProcess.dll `
     /r:System.IO.Compression.dll `
+    /r:System.Web.Extensions.dll `
     "$(Join-Path $dir 'AssemblyInfo.cs')" `
     "$(Join-Path $dir 'MsiAcpi.cs')" `
     "$(Join-Path $dir 'FirmwareGpuSwitch.cs')" `
@@ -40,6 +41,16 @@ $outExe = if ($Out) { $Out } else { Join-Path $dir "M-Helper.exe" }
     "$(Join-Path $dir 'ExtraForm.cs')" `
     "$(Join-Path $dir 'HardwareReport.cs')" `
     "$(Join-Path $dir 'MainForm.cs')" `
+    "$(Join-Path $dir 'MainForm.Power.cs')" `
+    "$(Join-Path $dir 'MainForm.Features.cs')" `
+    "$(Join-Path $dir 'DisplayRefresh.cs')" `
+    "$(Join-Path $dir 'GpuTuning.cs')" `
+    "$(Join-Path $dir 'GpuTuningForm.cs')" `
+    "$(Join-Path $dir 'MsiUpdates.cs')" `
+    "$(Join-Path $dir 'UpdatesForm.cs')" `
+    "$(Join-Path $dir 'Telemetry.cs')" `
+    "$(Join-Path $dir 'Overlay.cs')" `
+    "$(Join-Path $dir 'OverlayForm.cs')" `
     "$(Join-Path $dir 'Updater.cs')" `
     "$(Join-Path $dir 'Program.cs')"
 

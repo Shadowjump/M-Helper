@@ -709,7 +709,7 @@ namespace MHelper
         }
     }
 
-    public sealed class MainForm : Form
+    public sealed partial class MainForm : Form
     {
         private static readonly Color BgWindow = Color.FromArgb(24, 26, 31);
         private static readonly Color BgCard = Color.FromArgb(34, 38, 46);
@@ -796,6 +796,10 @@ namespace MHelper
         private Button _btnKeyboardRgb;
         private Button _btnExtra;
         private Button _btnHotkeys;
+        private Button _btnGpu;
+        private Button _btnOverlay;
+        private ToolStripMenuItem _miGpu;
+        private ToolStripMenuItem _miOverlay;
         private ToolStripMenuItem _miHotkeys;
         private HotkeyService _hotkeys;
         private HotkeyOsd _osd;
@@ -945,6 +949,7 @@ namespace MHelper
             _hotkeys = new HotkeyService(this);
             _hotkeys.KeyPressed += OnHotkeyPressed;
             ApplyHotkeyState();
+            InitPowerFeatures();
 
             if (startHidden)
             {
@@ -974,6 +979,11 @@ namespace MHelper
 
         private void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
         {
+            if (e.Mode == PowerModes.StatusChange)
+            {
+                try { BeginInvoke((Action)(() => CheckPowerSource(false))); } catch { }
+                return;
+            }
             if (e.Mode == PowerModes.Resume)
             {
                 RyzenSnapshotSettings snap = _settings.GetSnapshot();
@@ -1134,6 +1144,7 @@ namespace MHelper
             {
                 _cleanedUp = true;
                 SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+                DisposePowerFeatures();
                 if (_activateWaitReg != null) _activateWaitReg.Unregister(null);
                 _refreshTimer.Stop();
                 _refreshTimer.Dispose();
@@ -1388,7 +1399,12 @@ namespace MHelper
                 OpenHotkeysWindow();
             };
 
-            Controls.AddRange(new Control[] { _btnFansPower, _btnKeyboardRgb, _btnHotkeys, _btnExtra });
+            _btnGpu = CreateToggleButton("GPU", pad, y, bw2, S(32));
+            _btnGpu.Click += delegate { OpenGpuWindow(); };
+            _btnOverlay = CreateToggleButton("Overlay", pad, y, bw2, S(32));
+            _btnOverlay.Click += delegate { OpenOverlayWindow(); };
+
+            Controls.AddRange(new Control[] { _btnFansPower, _btnKeyboardRgb, _btnHotkeys, _btnGpu, _btnOverlay, _btnExtra });
             y += S(40);
 
             // --- STATUS LINE ---
@@ -1719,18 +1735,25 @@ namespace MHelper
                 bool showRgb = c.ShowKeyboardRgb;
                 bool showEx = c.AnyExtra;
                 bool showHk = c.ShowHotkeys;
+                bool showGpu = ShowGpuButton;
+                bool showOvl = ShowOverlayButton;
                 _btnFansPower.Visible = showFp;
                 _btnKeyboardRgb.Visible = showRgb;
                 _btnExtra.Visible = showEx;
                 _btnHotkeys.Visible = showHk;
+                _btnGpu.Visible = showGpu;
+                _btnOverlay.Visible = showOvl;
 
-                var activeBtns = new System.Collections.Generic.List<Button>(4);
+                var activeBtns = new System.Collections.Generic.List<Button>(6);
                 if (showFp) activeBtns.Add(_btnFansPower);
                 if (showRgb) activeBtns.Add(_btnKeyboardRgb);
                 if (showHk) activeBtns.Add(_btnHotkeys);
+                if (showGpu) activeBtns.Add(_btnGpu);
+                if (showOvl) activeBtns.Add(_btnOverlay);
                 if (showEx) activeBtns.Add(_btnExtra);
 
-                bool compactRow = activeBtns.Count == 3;
+                bool compactRow = activeBtns.Count == 3 || activeBtns.Count >= 5;
+                _btnGpu.Font = _btnOverlay.Font = compactRow ? UiFonts.Semibold83 : UiFonts.Semibold85;
                 if (showFp)
                 {
                     _btnFansPower.Text = GetFansPowerButtonLabel(c, _lastCustomFanActive, compactRow);
@@ -1758,8 +1781,8 @@ namespace MHelper
 
                 if (activeBtns.Count > 0)
                 {
-                    // 4 buttons -> 2 x 2 grid, otherwise one row.
-                    int perRow = activeBtns.Count == 4 ? 2 : activeBtns.Count;
+                    // 4 buttons -> 2 x 2 grid, 5-6 -> two rows of 3, otherwise one row.
+                    int perRow = activeBtns.Count == 4 ? 2 : (activeBtns.Count >= 5 ? 3 : activeBtns.Count);
                     int gap = perRow == 3 ? S(6) : S(8);
                     int bw = (innerW - gap * (perRow - 1)) / perRow;
                     for (int i = 0; i < activeBtns.Count; i++)
@@ -1804,6 +1827,8 @@ namespace MHelper
             if (_miExtra != null) _miExtra.Visible = c.AnyExtra;
             if (_miKeyboardRgb != null) _miKeyboardRgb.Visible = c.ShowKeyboardRgb;
             if (_miHotkeys != null) _miHotkeys.Visible = c.ShowHotkeys;
+            if (_miGpu != null) _miGpu.Visible = ShowGpuButton;
+            if (_miOverlay != null) _miOverlay.Visible = ShowOverlayButton;
             bool showRgbQuick = c.ShowKeyboardRgb && _rgb != null && _rgb.IsSupported;
             if (_miSepRgb != null) _miSepRgb.Visible = showRgbQuick;
             if (_miRgbOff != null) _miRgbOff.Visible = showRgbQuick;
@@ -1854,6 +1879,7 @@ namespace MHelper
                 SetStatus("Saved category preferences.", false);
                 ApplyCategoryLayout();
                 ApplyHotkeyState();
+                UpdatePowerFeatures();
                 if (Visible) PositionAboveTray();
                 RefreshHardwareStateAsync(!hadGpuBefore && now.ShowGpuMux);
             }
@@ -2125,9 +2151,29 @@ namespace MHelper
                 ShowPopup();
                 OpenHotkeysWindow();
             });
+            _miGpu = CreateTrayItem("GPU Tuning...", delegate
+            {
+                if (_modalOpen) { FocusActiveModal(); return; }
+                ShowPopup();
+                OpenGpuWindow();
+            });
+            _miOverlay = CreateTrayItem("Overlay...", delegate
+            {
+                if (_modalOpen) { FocusActiveModal(); return; }
+                ShowPopup();
+                OpenOverlayWindow();
+            });
             menu.Items.Add(_miKeyboardRgb);
             menu.Items.Add(_miHotkeys);
+            menu.Items.Add(_miGpu);
+            menu.Items.Add(_miOverlay);
             menu.Items.Add(_miExtra);
+            menu.Items.Add(CreateTrayItem("BIOS && driver updates...", delegate
+            {
+                if (_modalOpen) { FocusActiveModal(); return; }
+                ShowPopup();
+                OpenSubWindow(() => new UpdatesForm());
+            }));
             menu.Items.Add(CreateTrayItem("Save Hardware Report...", delegate { SaveHardwareReport(); }));
 
             _miSepRgb = new ToolStripSeparator();
@@ -2312,6 +2358,7 @@ namespace MHelper
 
             if (_acpi != null && s != null)
             {
+                NoteShiftMode(s.ShiftMode);
                 if (cats.ShowLiveTelemetry)
                 {
                     _lblTempRpm.Text = string.Format("CPU {0}°C ({1} RPM)   •   GPU {2}°C ({3} RPM)",

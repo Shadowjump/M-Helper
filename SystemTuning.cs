@@ -124,6 +124,8 @@ namespace MHelper.Hardware
         private readonly object _gate = new object();
         private readonly string _settingsPath;
         private readonly Dictionary<string, int> _msiServiceOriginalStart = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        // Namespaced feature settings ("Area.Key", e.g. "Gpu.CoreMhz", "Ovl.Row1Color"): kept as text, written back as-is.
+        private readonly SortedDictionary<string, string> _extra = new SortedDictionary<string, string>(StringComparer.Ordinal);
         private UiCategorySettings _categories = new UiCategorySettings();
         private Timer _stabilityTimer;
         private bool _disposed;
@@ -362,6 +364,122 @@ namespace MHelper.Hardware
             }
         }
 
+        // ---- Per-mode settings: fan curve + CPU limits remembered per performance mode ----
+        private static readonly string[] PerModeKeys =
+        {
+            "CustomFanEnabled", "CustomFanCpu", "CustomFanGpu",
+            "IntelPl1Enabled", "IntelPl1Watts", "IntelPl2Enabled", "IntelPl2Watts", "IntelTempEnabled", "IntelTempLimitC",
+            "RyzenTdpEnabled", "RyzenTdpWatts", "RyzenTempEnabled", "RyzenTempLimitC"
+        };
+
+        public bool PerModeEnabled
+        {
+            get { return GetExtraBool("Mode.PerMode", false); }
+            set { SetExtra("Mode.PerMode", value); }
+        }
+
+        /// <summary>Stores the current fan curve + CPU limits as the profile of this mode.</summary>
+        public void CaptureModeProfile(string mode)
+        {
+            lock (_gate)
+            {
+                var sb = new StringBuilder();
+                AppendIniLines(sb);
+                var wanted = new HashSet<string>(PerModeKeys, StringComparer.Ordinal);
+                foreach (string line in sb.ToString().Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    int eq = line.IndexOf('=');
+                    if (eq <= 0) continue;
+                    string k = line.Substring(0, eq);
+                    if (wanted.Contains(k)) _extra["Mode." + mode + "." + k] = line.Substring(eq + 1);
+                }
+                _extra["Mode." + mode + ".Saved"] = "True";
+            }
+        }
+
+        /// <summary>Loads this mode's profile into the live settings. False when the mode has none yet (settings stay as they are).</summary>
+        public bool RestoreModeProfile(string mode)
+        {
+            lock (_gate)
+            {
+                if (!_extra.ContainsKey("Mode." + mode + ".Saved")) return false;
+                // Keys a profile lacks (e.g. no fan curve saved) fall back to "off".
+                _customFanEnabled = false;
+                _intelPl1Enabled = _intelPl2Enabled = _intelTempEnabled = false;
+                _ryzenTdpEnabled = _ryzenTempEnabled = false;
+                foreach (string key in PerModeKeys)
+                {
+                    string v;
+                    if (_extra.TryGetValue("Mode." + mode + "." + key, out v)) ParseKey(this, key, v);
+                }
+                if (!_categories.ShowCustomFanCurves || _customFanCpuSpeeds == null || _customFanGpuSpeeds == null)
+                    _customFanEnabled = false;
+                return true;
+            }
+        }
+
+        public void ClearModeProfiles()
+        {
+            lock (_gate)
+            {
+                var drop = new List<string>();
+                foreach (string k in _extra.Keys) if (k.StartsWith("Mode.", StringComparison.Ordinal) && k != "Mode.PerMode") drop.Add(k);
+                foreach (string k in drop) _extra.Remove(k);
+            }
+        }
+
+        private static bool IsSafeExtraKey(string k)
+        {
+            if (k.Length > 64) return false;
+            foreach (char c in k)
+                if (!(char.IsLetterOrDigit(c) || c == '.' || c == '_')) return false;
+            return true;
+        }
+
+        /// <summary>Feature setting stored as "Area.Key=value" (Area.Key = letters/digits/_ with a dot). Null when absent.</summary>
+        public string GetExtra(string key)
+        {
+            lock (_gate)
+            {
+                string v;
+                return _extra.TryGetValue(key, out v) ? v : null;
+            }
+        }
+
+        public string GetExtra(string key, string fallback)
+        {
+            return GetExtra(key) ?? fallback;
+        }
+
+        public int GetExtraInt(string key, int fallback)
+        {
+            int v;
+            return int.TryParse(GetExtra(key), NumberStyles.Integer, CultureInfo.InvariantCulture, out v) ? v : fallback;
+        }
+
+        public bool GetExtraBool(string key, bool fallback)
+        {
+            bool v;
+            return bool.TryParse(GetExtra(key), out v) ? v : fallback;
+        }
+
+        /// <summary>Sets (or with null removes) a feature setting. Call Save() afterwards. Value must be one line.</summary>
+        public void SetExtra(string key, string value)
+        {
+            if (key == null || key.IndexOf('.') <= 0 || !IsSafeExtraKey(key))
+                throw new ArgumentException("Extra setting keys look like Area.Key", "key");
+            lock (_gate)
+            {
+                if (value == null) { _extra.Remove(key); return; }
+                value = value.Replace("\r", " ").Replace("\n", " ");
+                if (_extra.Count >= 256 && !_extra.ContainsKey(key)) return;
+                _extra[key] = value;
+            }
+        }
+
+        public void SetExtra(string key, int value) { SetExtra(key, value.ToString(CultureInfo.InvariantCulture)); }
+        public void SetExtra(string key, bool value) { SetExtra(key, value.ToString()); }
+
         public KeyboardRgbSettings GetRgbSettings()
         {
             lock (_gate)
@@ -587,7 +705,12 @@ namespace MHelper.Hardware
                     string k = rawLine.Substring(0, eq).Trim();
                     string v = rawLine.Substring(eq + 1).Trim();
                     int iv;
-                    bool bv;
+
+                    if (k.IndexOf('.') > 0 && IsSafeExtraKey(k))
+                    {
+                        if (s._extra.Count < 256) s._extra[k] = v;
+                        continue;
+                    }
 
                     if (k.StartsWith("MsiSvcStart_", StringComparison.Ordinal))
                     {
@@ -597,108 +720,7 @@ namespace MHelper.Hardware
                         continue;
                     }
 
-                    switch (k)
-                    {
-                        case "RyzenAutoApplyOnStartup": if (bool.TryParse(v, out bv)) s._ryzenAutoApplyOnStartup = bv; break;
-                        case "RyzenApplyPending": if (bool.TryParse(v, out bv)) s._ryzenApplyPending = bv; break;
-                        case "RyzenCoEnabled": if (bool.TryParse(v, out bv)) s._ryzenCoEnabled = bv; break;
-                        case "RyzenCoAllCore":
-                            if (int.TryParse(v, out iv))
-                                s._ryzenCoAllCore = Math.Max(RyzenSmuController.MinCo, Math.Min(RyzenSmuController.MaxCo, iv));
-                            break;
-                        case "RyzenTdpEnabled": if (bool.TryParse(v, out bv)) s._ryzenTdpEnabled = bv; break;
-                        case "RyzenTdpWatts":
-                            if (int.TryParse(v, out iv))
-                                s._ryzenTdpWatts = Math.Max(RyzenSmuController.MinTdpW, Math.Min(RyzenSmuController.MaxTdpW, iv));
-                            break;
-                        case "RyzenTempEnabled": if (bool.TryParse(v, out bv)) s._ryzenTempEnabled = bv; break;
-                        case "RyzenTempLimitC":
-                            if (int.TryParse(v, out iv))
-                                s._ryzenTempLimitC = Math.Max(RyzenSmuController.MinTempC, Math.Min(RyzenSmuController.MaxTempC, iv));
-                            break;
-                        case "IntelAutoApplyOnStartup": if (bool.TryParse(v, out bv)) s._intelAutoApplyOnStartup = bv; break;
-                        case "IntelApplyPending": if (bool.TryParse(v, out bv)) s._intelApplyPending = bv; break;
-                        case "IntelPl1Enabled": if (bool.TryParse(v, out bv)) s._intelPl1Enabled = bv; break;
-                        case "IntelPl1Watts":
-                            if (int.TryParse(v, out iv))
-                                s._intelPl1Watts = Math.Max(IntelMsrController.MinPl1W, Math.Min(IntelMsrController.MaxPl1W, iv));
-                            break;
-                        case "IntelPl2Enabled": if (bool.TryParse(v, out bv)) s._intelPl2Enabled = bv; break;
-                        case "IntelPl2Watts":
-                            if (int.TryParse(v, out iv))
-                                s._intelPl2Watts = Math.Max(IntelMsrController.MinPl2W, Math.Min(IntelMsrController.MaxPl2W, iv));
-                            break;
-                        case "IntelTempEnabled": if (bool.TryParse(v, out bv)) s._intelTempEnabled = bv; break;
-                        case "IntelTempLimitC":
-                            if (int.TryParse(v, out iv))
-                                s._intelTempLimitC = Math.Max(IntelMsrController.MinTempC, Math.Min(IntelMsrController.MaxTempC, iv));
-                            break;
-                        case "IntelUvEnabled": if (bool.TryParse(v, out bv)) s._intelUvEnabled = bv; break;
-                        case "IntelUvMv":
-                            if (int.TryParse(v, out iv))
-                                s._intelUvMv = Math.Max(IntelMsrController.MinUvMv, Math.Min(IntelMsrController.MaxUvMv, iv));
-                            break;
-                        case "IntelUvCacheMv":
-                            if (int.TryParse(v, out iv))
-                                s._intelUvCacheMv = Math.Max(IntelMsrController.MinUvMv, Math.Min(IntelMsrController.MaxUvMv, iv));
-                            break;
-                        case "IntelUvLinked": if (bool.TryParse(v, out bv)) s._intelUvLinked = bv; break;
-                        case "CatLiveTelemetry": if (bool.TryParse(v, out bv)) s._categories.ShowLiveTelemetry = bv; break;
-                        case "CatPerformanceModes": if (bool.TryParse(v, out bv)) s._categories.ShowPerformanceModes = bv; break;
-                        case "CatFansCooling": if (bool.TryParse(v, out bv)) s._categories.ShowFansCooling = bv; break;
-                        case "CatGpuMux": if (bool.TryParse(v, out bv)) s._categories.ShowGpuMux = bv; break;
-                        case "CatBatteryLimit": if (bool.TryParse(v, out bv)) s._categories.ShowBatteryLimit = bv; break;
-                        case "CatKeyboardRgb": if (bool.TryParse(v, out bv)) s._categories.ShowKeyboardRgb = bv; break;
-                        case "RgbMode":
-                            if (int.TryParse(v, out iv))
-                                s._rgbMode = (KeyboardRgbMode)Math.Max(0, Math.Min(4, iv));
-                            break;
-                        case "RgbColor":
-                            if (int.TryParse(v.TrimStart('#'), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out iv))
-                                s._rgbColor = iv & 0xFFFFFF;
-                            break;
-                        case "RgbBrightness":
-                            if (int.TryParse(v, out iv))
-                                s._rgbBrightness = Math.Max(0, Math.Min(100, iv));
-                            break;
-                        case "RgbSpeed":
-                            if (int.TryParse(v, out iv))
-                                s._rgbSpeed = (KeyboardRgbSpeed)Math.Max(0, Math.Min(2, iv));
-                            break;
-                        case "RgbEffectColors":
-                        {
-                            var list = new List<int>();
-                            foreach (string part in v.Split(','))
-                            {
-                                int c;
-                                if (list.Count < MaxRgbEffectColors &&
-                                    int.TryParse(part.Trim().TrimStart('#'), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out c))
-                                    list.Add(c & 0xFFFFFF);
-                            }
-                            s._rgbEffectColors = list.ToArray();
-                            break;
-                        }
-                        case "CatRyzenTuning": if (bool.TryParse(v, out bv)) s._categories.ShowRyzenTuning = bv; break;
-                        case "CatWindowsPower": if (bool.TryParse(v, out bv)) s._categories.ShowWindowsPower = bv; break;
-                        case "CatCustomFanCurves": if (bool.TryParse(v, out bv)) s._categories.ShowCustomFanCurves = bv; break;
-                        case "CatHardwareSwitches": if (bool.TryParse(v, out bv)) s._categories.ShowHardwareSwitches = bv; break;
-                        case "CatMsiServices": if (bool.TryParse(v, out bv)) s._categories.ShowMsiServices = bv; break;
-                        case "CatHotkeys": if (bool.TryParse(v, out bv)) s._categories.ShowHotkeys = bv; break;
-                        case "HotkeysEnabled": if (bool.TryParse(v, out bv)) s._hotkeysEnabled = bv; break;
-                        case "HotkeyOsd": if (bool.TryParse(v, out bv)) s._hotkeyOsd = bv; break;
-                        case "HotkeyMicLed": if (bool.TryParse(v, out bv)) s._hotkeyMicLed = bv; break;
-                        case "HotkeyMap": s._hotkeyMap = HotkeyCatalog.ParseMap(v); break;
-                        case "UiLargeText": if (bool.TryParse(v, out bv)) s._uiLargeText = bv; break;
-                        case "CustomFanEnabled": if (bool.TryParse(v, out bv)) s._customFanEnabled = bv; break;
-                        case "CustomFanCpu":
-                            int[] cpuCurve;
-                            if (TryParseFanCurve(v, out cpuCurve)) s._customFanCpuSpeeds = cpuCurve;
-                            break;
-                        case "CustomFanGpu":
-                            int[] gpuCurve;
-                            if (TryParseFanCurve(v, out gpuCurve)) s._customFanGpuSpeeds = gpuCurve;
-                            break;
-                    }
+                    ParseKey(s, k, v);
                 }
 
                 if (!s._categories.ShowRyzenTuning)
@@ -737,11 +759,184 @@ namespace MHelper.Hardware
             return s;
         }
 
+        private static void ParseKey(AppSettings s, string k, string v)
+        {
+            int iv;
+            bool bv;
+            switch (k)
+            {
+                case "RyzenAutoApplyOnStartup": if (bool.TryParse(v, out bv)) s._ryzenAutoApplyOnStartup = bv; break;
+                case "RyzenApplyPending": if (bool.TryParse(v, out bv)) s._ryzenApplyPending = bv; break;
+                case "RyzenCoEnabled": if (bool.TryParse(v, out bv)) s._ryzenCoEnabled = bv; break;
+                case "RyzenCoAllCore":
+                    if (int.TryParse(v, out iv))
+                        s._ryzenCoAllCore = Math.Max(RyzenSmuController.MinCo, Math.Min(RyzenSmuController.MaxCo, iv));
+                    break;
+                case "RyzenTdpEnabled": if (bool.TryParse(v, out bv)) s._ryzenTdpEnabled = bv; break;
+                case "RyzenTdpWatts":
+                    if (int.TryParse(v, out iv))
+                        s._ryzenTdpWatts = Math.Max(RyzenSmuController.MinTdpW, Math.Min(RyzenSmuController.MaxTdpW, iv));
+                    break;
+                case "RyzenTempEnabled": if (bool.TryParse(v, out bv)) s._ryzenTempEnabled = bv; break;
+                case "RyzenTempLimitC":
+                    if (int.TryParse(v, out iv))
+                        s._ryzenTempLimitC = Math.Max(RyzenSmuController.MinTempC, Math.Min(RyzenSmuController.MaxTempC, iv));
+                    break;
+                case "IntelAutoApplyOnStartup": if (bool.TryParse(v, out bv)) s._intelAutoApplyOnStartup = bv; break;
+                case "IntelApplyPending": if (bool.TryParse(v, out bv)) s._intelApplyPending = bv; break;
+                case "IntelPl1Enabled": if (bool.TryParse(v, out bv)) s._intelPl1Enabled = bv; break;
+                case "IntelPl1Watts":
+                    if (int.TryParse(v, out iv))
+                        s._intelPl1Watts = Math.Max(IntelMsrController.MinPl1W, Math.Min(IntelMsrController.MaxPl1W, iv));
+                    break;
+                case "IntelPl2Enabled": if (bool.TryParse(v, out bv)) s._intelPl2Enabled = bv; break;
+                case "IntelPl2Watts":
+                    if (int.TryParse(v, out iv))
+                        s._intelPl2Watts = Math.Max(IntelMsrController.MinPl2W, Math.Min(IntelMsrController.MaxPl2W, iv));
+                    break;
+                case "IntelTempEnabled": if (bool.TryParse(v, out bv)) s._intelTempEnabled = bv; break;
+                case "IntelTempLimitC":
+                    if (int.TryParse(v, out iv))
+                        s._intelTempLimitC = Math.Max(IntelMsrController.MinTempC, Math.Min(IntelMsrController.MaxTempC, iv));
+                    break;
+                case "IntelUvEnabled": if (bool.TryParse(v, out bv)) s._intelUvEnabled = bv; break;
+                case "IntelUvMv":
+                    if (int.TryParse(v, out iv))
+                        s._intelUvMv = Math.Max(IntelMsrController.MinUvMv, Math.Min(IntelMsrController.MaxUvMv, iv));
+                    break;
+                case "IntelUvCacheMv":
+                    if (int.TryParse(v, out iv))
+                        s._intelUvCacheMv = Math.Max(IntelMsrController.MinUvMv, Math.Min(IntelMsrController.MaxUvMv, iv));
+                    break;
+                case "IntelUvLinked": if (bool.TryParse(v, out bv)) s._intelUvLinked = bv; break;
+                case "CatLiveTelemetry": if (bool.TryParse(v, out bv)) s._categories.ShowLiveTelemetry = bv; break;
+                case "CatPerformanceModes": if (bool.TryParse(v, out bv)) s._categories.ShowPerformanceModes = bv; break;
+                case "CatFansCooling": if (bool.TryParse(v, out bv)) s._categories.ShowFansCooling = bv; break;
+                case "CatGpuMux": if (bool.TryParse(v, out bv)) s._categories.ShowGpuMux = bv; break;
+                case "CatBatteryLimit": if (bool.TryParse(v, out bv)) s._categories.ShowBatteryLimit = bv; break;
+                case "CatKeyboardRgb": if (bool.TryParse(v, out bv)) s._categories.ShowKeyboardRgb = bv; break;
+                case "RgbMode":
+                    if (int.TryParse(v, out iv))
+                        s._rgbMode = (KeyboardRgbMode)Math.Max(0, Math.Min(4, iv));
+                    break;
+                case "RgbColor":
+                    if (int.TryParse(v.TrimStart('#'), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out iv))
+                        s._rgbColor = iv & 0xFFFFFF;
+                    break;
+                case "RgbBrightness":
+                    if (int.TryParse(v, out iv))
+                        s._rgbBrightness = Math.Max(0, Math.Min(100, iv));
+                    break;
+                case "RgbSpeed":
+                    if (int.TryParse(v, out iv))
+                        s._rgbSpeed = (KeyboardRgbSpeed)Math.Max(0, Math.Min(2, iv));
+                    break;
+                case "RgbEffectColors":
+                {
+                    var list = new List<int>();
+                    foreach (string part in v.Split(','))
+                    {
+                        int c;
+                        if (list.Count < MaxRgbEffectColors &&
+                            int.TryParse(part.Trim().TrimStart('#'), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out c))
+                            list.Add(c & 0xFFFFFF);
+                    }
+                    s._rgbEffectColors = list.ToArray();
+                    break;
+                }
+                case "CatRyzenTuning": if (bool.TryParse(v, out bv)) s._categories.ShowRyzenTuning = bv; break;
+                case "CatWindowsPower": if (bool.TryParse(v, out bv)) s._categories.ShowWindowsPower = bv; break;
+                case "CatCustomFanCurves": if (bool.TryParse(v, out bv)) s._categories.ShowCustomFanCurves = bv; break;
+                case "CatHardwareSwitches": if (bool.TryParse(v, out bv)) s._categories.ShowHardwareSwitches = bv; break;
+                case "CatMsiServices": if (bool.TryParse(v, out bv)) s._categories.ShowMsiServices = bv; break;
+                case "CatHotkeys": if (bool.TryParse(v, out bv)) s._categories.ShowHotkeys = bv; break;
+                case "HotkeysEnabled": if (bool.TryParse(v, out bv)) s._hotkeysEnabled = bv; break;
+                case "HotkeyOsd": if (bool.TryParse(v, out bv)) s._hotkeyOsd = bv; break;
+                case "HotkeyMicLed": if (bool.TryParse(v, out bv)) s._hotkeyMicLed = bv; break;
+                case "HotkeyMap": s._hotkeyMap = HotkeyCatalog.ParseMap(v); break;
+                case "UiLargeText": if (bool.TryParse(v, out bv)) s._uiLargeText = bv; break;
+                case "CustomFanEnabled": if (bool.TryParse(v, out bv)) s._customFanEnabled = bv; break;
+                case "CustomFanCpu":
+                    int[] cpuCurve;
+                    if (TryParseFanCurve(v, out cpuCurve)) s._customFanCpuSpeeds = cpuCurve;
+                    break;
+                case "CustomFanGpu":
+                    int[] gpuCurve;
+                    if (TryParseFanCurve(v, out gpuCurve)) s._customFanGpuSpeeds = gpuCurve;
+                    break;
+            }
+        }
+
         public bool Save(out string error)
         {
             lock (_gate)
             {
                 return SaveLocked(out error);
+            }
+        }
+
+        private void AppendIniLines(StringBuilder sb)
+        {
+            sb.AppendLine("RyzenAutoApplyOnStartup=" + _ryzenAutoApplyOnStartup);
+            sb.AppendLine("RyzenApplyPending=" + _ryzenApplyPending);
+            sb.AppendLine("RyzenCoEnabled=" + _ryzenCoEnabled);
+            sb.AppendLine("RyzenCoAllCore=" + _ryzenCoAllCore);
+            sb.AppendLine("RyzenTdpEnabled=" + _ryzenTdpEnabled);
+            sb.AppendLine("RyzenTdpWatts=" + _ryzenTdpWatts);
+            sb.AppendLine("RyzenTempEnabled=" + _ryzenTempEnabled);
+            sb.AppendLine("RyzenTempLimitC=" + _ryzenTempLimitC);
+            sb.AppendLine("IntelAutoApplyOnStartup=" + _intelAutoApplyOnStartup);
+            sb.AppendLine("IntelApplyPending=" + _intelApplyPending);
+            sb.AppendLine("IntelPl1Enabled=" + _intelPl1Enabled);
+            sb.AppendLine("IntelPl1Watts=" + _intelPl1Watts);
+            sb.AppendLine("IntelPl2Enabled=" + _intelPl2Enabled);
+            sb.AppendLine("IntelPl2Watts=" + _intelPl2Watts);
+            sb.AppendLine("IntelTempEnabled=" + _intelTempEnabled);
+            sb.AppendLine("IntelTempLimitC=" + _intelTempLimitC);
+            sb.AppendLine("IntelUvEnabled=" + _intelUvEnabled);
+            sb.AppendLine("IntelUvMv=" + _intelUvMv);
+            sb.AppendLine("IntelUvCacheMv=" + (_intelUvLinked ? _intelUvMv : _intelUvCacheMv));
+            sb.AppendLine("IntelUvLinked=" + _intelUvLinked);
+            sb.AppendLine("CatLiveTelemetry=" + _categories.ShowLiveTelemetry);
+            sb.AppendLine("CatPerformanceModes=" + _categories.ShowPerformanceModes);
+            sb.AppendLine("CatFansCooling=" + _categories.ShowFansCooling);
+            sb.AppendLine("CatGpuMux=" + _categories.ShowGpuMux);
+            sb.AppendLine("CatBatteryLimit=" + _categories.ShowBatteryLimit);
+            sb.AppendLine("CatKeyboardRgb=" + _categories.ShowKeyboardRgb);
+            sb.AppendLine("RgbMode=" + (int)_rgbMode);
+            sb.AppendLine("RgbColor=" + _rgbColor.ToString("X6", CultureInfo.InvariantCulture));
+            sb.AppendLine("RgbBrightness=" + _rgbBrightness);
+            sb.AppendLine("RgbSpeed=" + (int)_rgbSpeed);
+            {
+                var parts = new List<string>();
+                foreach (int c in _rgbEffectColors) parts.Add(c.ToString("X6", CultureInfo.InvariantCulture));
+                sb.AppendLine("RgbEffectColors=" + string.Join(",", parts.ToArray()));
+            }
+            sb.AppendLine("CatRyzenTuning=" + _categories.ShowRyzenTuning);
+            sb.AppendLine("CatWindowsPower=" + _categories.ShowWindowsPower);
+            sb.AppendLine("CatCustomFanCurves=" + _categories.ShowCustomFanCurves);
+            sb.AppendLine("CatHardwareSwitches=" + _categories.ShowHardwareSwitches);
+            sb.AppendLine("CatMsiServices=" + _categories.ShowMsiServices);
+            sb.AppendLine("CatHotkeys=" + _categories.ShowHotkeys);
+            sb.AppendLine("HotkeysEnabled=" + _hotkeysEnabled);
+            sb.AppendLine("HotkeyOsd=" + _hotkeyOsd);
+            if (_hotkeyMicLed.HasValue)
+                sb.AppendLine("HotkeyMicLed=" + _hotkeyMicLed.Value);
+            if (_hotkeyMap != null)
+                sb.AppendLine("HotkeyMap=" + HotkeyCatalog.FormatMap(_hotkeyMap));
+            sb.AppendLine("UiLargeText=" + _uiLargeText);
+            sb.AppendLine("CustomFanEnabled=" + _customFanEnabled);
+            if (_customFanCpuSpeeds != null && _customFanCpuSpeeds.Length == 7)
+                sb.AppendLine("CustomFanCpu=" + FormatFanCurve(_customFanCpuSpeeds));
+            if (_customFanGpuSpeeds != null && _customFanGpuSpeeds.Length == 7)
+                sb.AppendLine("CustomFanGpu=" + FormatFanCurve(_customFanGpuSpeeds));
+            foreach (KeyValuePair<string, int> kv in _msiServiceOriginalStart)
+            {
+                sb.AppendLine("MsiSvcStart_" + kv.Key + "=" + kv.Value);
+            }
+            foreach (KeyValuePair<string, string> kv in _extra)
+            {
+                sb.AppendLine(kv.Key + "=" + kv.Value);
             }
         }
 
@@ -762,63 +957,7 @@ namespace MHelper.Hardware
                 }
 
                 var sb = new StringBuilder();
-                sb.AppendLine("RyzenAutoApplyOnStartup=" + _ryzenAutoApplyOnStartup);
-                sb.AppendLine("RyzenApplyPending=" + _ryzenApplyPending);
-                sb.AppendLine("RyzenCoEnabled=" + _ryzenCoEnabled);
-                sb.AppendLine("RyzenCoAllCore=" + _ryzenCoAllCore);
-                sb.AppendLine("RyzenTdpEnabled=" + _ryzenTdpEnabled);
-                sb.AppendLine("RyzenTdpWatts=" + _ryzenTdpWatts);
-                sb.AppendLine("RyzenTempEnabled=" + _ryzenTempEnabled);
-                sb.AppendLine("RyzenTempLimitC=" + _ryzenTempLimitC);
-                sb.AppendLine("IntelAutoApplyOnStartup=" + _intelAutoApplyOnStartup);
-                sb.AppendLine("IntelApplyPending=" + _intelApplyPending);
-                sb.AppendLine("IntelPl1Enabled=" + _intelPl1Enabled);
-                sb.AppendLine("IntelPl1Watts=" + _intelPl1Watts);
-                sb.AppendLine("IntelPl2Enabled=" + _intelPl2Enabled);
-                sb.AppendLine("IntelPl2Watts=" + _intelPl2Watts);
-                sb.AppendLine("IntelTempEnabled=" + _intelTempEnabled);
-                sb.AppendLine("IntelTempLimitC=" + _intelTempLimitC);
-                sb.AppendLine("IntelUvEnabled=" + _intelUvEnabled);
-                sb.AppendLine("IntelUvMv=" + _intelUvMv);
-                sb.AppendLine("IntelUvCacheMv=" + (_intelUvLinked ? _intelUvMv : _intelUvCacheMv));
-                sb.AppendLine("IntelUvLinked=" + _intelUvLinked);
-                sb.AppendLine("CatLiveTelemetry=" + _categories.ShowLiveTelemetry);
-                sb.AppendLine("CatPerformanceModes=" + _categories.ShowPerformanceModes);
-                sb.AppendLine("CatFansCooling=" + _categories.ShowFansCooling);
-                sb.AppendLine("CatGpuMux=" + _categories.ShowGpuMux);
-                sb.AppendLine("CatBatteryLimit=" + _categories.ShowBatteryLimit);
-                sb.AppendLine("CatKeyboardRgb=" + _categories.ShowKeyboardRgb);
-                sb.AppendLine("RgbMode=" + (int)_rgbMode);
-                sb.AppendLine("RgbColor=" + _rgbColor.ToString("X6", CultureInfo.InvariantCulture));
-                sb.AppendLine("RgbBrightness=" + _rgbBrightness);
-                sb.AppendLine("RgbSpeed=" + (int)_rgbSpeed);
-                {
-                    var parts = new List<string>();
-                    foreach (int c in _rgbEffectColors) parts.Add(c.ToString("X6", CultureInfo.InvariantCulture));
-                    sb.AppendLine("RgbEffectColors=" + string.Join(",", parts.ToArray()));
-                }
-                sb.AppendLine("CatRyzenTuning=" + _categories.ShowRyzenTuning);
-                sb.AppendLine("CatWindowsPower=" + _categories.ShowWindowsPower);
-                sb.AppendLine("CatCustomFanCurves=" + _categories.ShowCustomFanCurves);
-                sb.AppendLine("CatHardwareSwitches=" + _categories.ShowHardwareSwitches);
-                sb.AppendLine("CatMsiServices=" + _categories.ShowMsiServices);
-                sb.AppendLine("CatHotkeys=" + _categories.ShowHotkeys);
-                sb.AppendLine("HotkeysEnabled=" + _hotkeysEnabled);
-                sb.AppendLine("HotkeyOsd=" + _hotkeyOsd);
-                if (_hotkeyMicLed.HasValue)
-                    sb.AppendLine("HotkeyMicLed=" + _hotkeyMicLed.Value);
-                if (_hotkeyMap != null)
-                    sb.AppendLine("HotkeyMap=" + HotkeyCatalog.FormatMap(_hotkeyMap));
-                sb.AppendLine("UiLargeText=" + _uiLargeText);
-                sb.AppendLine("CustomFanEnabled=" + _customFanEnabled);
-                if (_customFanCpuSpeeds != null && _customFanCpuSpeeds.Length == 7)
-                    sb.AppendLine("CustomFanCpu=" + FormatFanCurve(_customFanCpuSpeeds));
-                if (_customFanGpuSpeeds != null && _customFanGpuSpeeds.Length == 7)
-                    sb.AppendLine("CustomFanGpu=" + FormatFanCurve(_customFanGpuSpeeds));
-                foreach (KeyValuePair<string, int> kv in _msiServiceOriginalStart)
-                {
-                    sb.AppendLine("MsiSvcStart_" + kv.Key + "=" + kv.Value);
-                }
+                AppendIniLines(sb);
 
                 if (IsReparsePointOrSymlink(target))
                     throw new InvalidOperationException("Refusing to overwrite reparse point / symlink at '" + target + "'.");

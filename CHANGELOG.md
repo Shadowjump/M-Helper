@@ -1,5 +1,24 @@
 # M-Helper changelog (handoff notes; newest on top)
 
+## 2026-12-07 (v1.0.8, IN PROGRESS — not committed yet)
+- Owner asked (G-Helper gap list): 1-2 battery/plugged-in auto switching + refresh rate (opt-in, no clutter), 3 per-mode
+  settings, 4 GPU tuning (own button), 5 overlay (3 rows, per-item toggles, font size, colour per item/row, top-left/right,
+  GPU stats only while a game runs), 9 BIOS/driver check by exact model. Also: measure how much heavier the app gets.
+- Done (compiles before overlay wiring): `AppSettings` extra store (`Area.Key=value` lines kept/round-tripped, GetExtra*/SetExtra;
+  also fixes the "old version drops unknown keys" trap for new keys). ParseKey/AppendIniLines refactor (round-trip verified).
+  Per-mode: `PerModeEnabled`, Capture/RestoreModeProfile (fan curve + Intel PL1/PL2/temp + Ryzen TDP/temp; UV/CO stay global),
+  `MainForm.Power.cs` (partial): NoteShiftMode (from refresh + 3 s EC poll only when per-mode on), re-apply after 1.5 s,
+  battery/AC via PowerModeChanged StatusChange, `Auto.*` keys. `DisplayRefresh.cs` (QueryDisplayConfig internal panel;
+  this PC: \.\DISPLAY1 60/240 Hz). Settings: AUTOMATION card, GPU/Overlay button toggles (`Cat.GpuTuning`, `Cat.Overlay`).
+  Main popup: 5-6 buttons → rows of 3. Tray: GPU Tuning…, Overlay…, BIOS && driver updates….
+- Agents built: `GpuTuning.cs`/`GpuTuningForm.cs` (NVAPI Pstates20, keys `Gpu.*`, only Apply(0,0) tested), `MsiUpdates.cs`/
+  `UpdatesForm.cs` (msi.com panel API; needs Sec-Fetch-* headers to pass Akamai; /r:System.Web.Extensions.dll).
+  Overlay (`Telemetry.cs`, `Overlay.cs`, `OverlayForm.cs`) being built; needs `OpenOverlayWindow` in MainForm.Features.cs.
+- Owner PC is AMD Ryzen 9 9955HX (not Intel): CPU power on overlay needs AMD energy MSR 0xC001029B — our PawnIO modules
+  can't read it (would need PawnIO AMDFamily17 module = download, ask owner).
+- Next: wire overlay, build, measure RAM/CPU before/after, test with owner (Hz switch, plug/unplug, per-mode swap — check
+  PL/fan really reset when a mode's profile has them off, GPU offsets non-zero, overlay in a real game), docs, release v1.0.8.
+
 ## 2026-12-06 (v1.0.7)
 - Keyboard RGB: own colours for Wave / Cycle (juniorventer #3 asked). `KeyboardRgbController.Apply(..., Color[] effectColors, ...)`
   overload: n colours spread evenly as keyframes 0..100, last = first (n ≤ 6 → ≤ 7 keyframes, same as rainbow; payload

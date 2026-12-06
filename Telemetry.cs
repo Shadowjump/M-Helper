@@ -1,0 +1,559 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+
+namespace MHelper
+{
+    // Data sources for the in-game overlay. Everything here is started only while the overlay is visible.
+    // GPU rule: NVML is touched ONLY while a game is detected AND the dGPU PnP power state says D0 (never wakes a sleeping dGPU).
+
+    internal sealed class OvlSnapshot
+    {
+        public double? CpuPercent;
+        public int? GpuTempC;
+        public double? GpuPowerW;
+        public double? VramGB;
+        public double? Fps;
+        public string Api = "";
+        public int GamePid;
+    }
+
+    // ---- Real-time ETW on Microsoft-Windows-DxgKrnl, Present_Info (id 184): presents per process ----
+    internal sealed class OvlEtwFps
+    {
+        private const string SessionName = "MHelperFpsSession";
+        private static readonly Guid DxgKrnl = new Guid("802EC45A-1E99-4B83-9920-87C98277BA9D");
+        private const int TotalSize = 120 + 1024 + 1024, NameOff = 120;
+
+        [DllImport("advapi32.dll", CharSet = CharSet.Unicode)]
+        private static extern uint StartTraceW(out ulong handle, string name, IntPtr props);
+        [DllImport("advapi32.dll", CharSet = CharSet.Unicode)]
+        private static extern uint ControlTraceW(ulong handle, string name, IntPtr props, uint code);
+        [DllImport("advapi32.dll")]
+        private static extern uint EnableTraceEx2(ulong handle, ref Guid provider, uint ctrl, byte level, ulong matchAny, ulong matchAll, uint timeout, IntPtr enableParams);
+        [DllImport("advapi32.dll", CharSet = CharSet.Unicode)]
+        private static extern ulong OpenTraceW(IntPtr logfile);
+        [DllImport("advapi32.dll")]
+        private static extern uint ProcessTrace(ulong[] handles, uint count, IntPtr start, IntPtr end);
+        [DllImport("advapi32.dll")]
+        private static extern uint CloseTrace(ulong handle);
+
+        private delegate void EventRecordCallback(IntPtr rec);
+        private static EventRecordCallback _cb;   // kept alive for the native side
+
+        private readonly object _lk = new object();
+        private Dictionary<uint, int> _counts = new Dictionary<uint, int>();
+        private ulong _session;
+        private ulong _trace;
+        private Thread _thread;
+        private IntPtr _logfile, _nameW, _filterEv, _filterDesc, _filterParams;
+        private bool _running;
+        private EventHandler _exitHandler;
+
+        public string Error = "";
+        public bool IsRunning { get { return _running; } }
+
+        private static IntPtr MakeProps()
+        {
+            IntPtr p = Marshal.AllocHGlobal(TotalSize);
+            for (int i = 0; i < TotalSize; i += 8) Marshal.WriteInt64(p, i, 0);
+            Marshal.WriteInt32(p, 0, TotalSize);              // WNODE_HEADER.BufferSize
+            Marshal.WriteInt32(p, 44, 0x00020000);            // WNODE_FLAG_TRACED_GUID
+            Marshal.WriteInt32(p, 40, 1);                     // ClientContext = QPC
+            Marshal.WriteInt32(p, 64, 0x100 | 0x10000000);    // REAL_TIME | NO_PER_PROCESSOR_BUFFERING
+            Marshal.WriteInt32(p, 116, NameOff);              // LoggerNameOffset
+            return p;
+        }
+
+        private static uint StopByName()
+        {
+            IntPtr p = MakeProps();
+            try { return ControlTraceW(0, SessionName, p, 1); }
+            finally { Marshal.FreeHGlobal(p); }
+        }
+
+        private void OnEvent(IntPtr r)
+        {
+            try
+            {
+                if ((ushort)Marshal.ReadInt16(r, 40) != 184) return;
+                uint pid = (uint)Marshal.ReadInt32(r, 12);
+                lock (_lk)
+                {
+                    int c;
+                    _counts.TryGetValue(pid, out c);
+                    _counts[pid] = c + 1;
+                }
+            }
+            catch { }
+        }
+
+        public bool Start()
+        {
+            if (_running) return true;
+            Error = "";
+            try
+            {
+                StopByName();   // stale session of a crashed run
+                IntPtr props = MakeProps();
+                uint rc;
+                try
+                {
+                    rc = StartTraceW(out _session, SessionName, props);
+                    if (rc == 183) { StopByName(); rc = StartTraceW(out _session, SessionName, props); }
+                }
+                finally { Marshal.FreeHGlobal(props); }
+                if (rc != 0) { Error = "ETW session failed (" + rc + ")" + (rc == 5 ? ": run as administrator" : ""); return false; }
+
+                // event-id filter: only id 184
+                _filterEv = Marshal.AllocHGlobal(6);
+                Marshal.WriteByte(_filterEv, 0, 1);
+                Marshal.WriteByte(_filterEv, 1, 0);
+                Marshal.WriteInt16(_filterEv, 2, 1);
+                Marshal.WriteInt16(_filterEv, 4, 184);
+                _filterDesc = Marshal.AllocHGlobal(16);
+                Marshal.WriteInt64(_filterDesc, 0, _filterEv.ToInt64());
+                Marshal.WriteInt32(_filterDesc, 8, 6);
+                Marshal.WriteInt32(_filterDesc, 12, unchecked((int)0x80000200));
+                _filterParams = Marshal.AllocHGlobal(48);
+                for (int i = 0; i < 48; i += 8) Marshal.WriteInt64(_filterParams, i, 0);
+                Marshal.WriteInt32(_filterParams, 0, 2);
+                Marshal.WriteInt64(_filterParams, 32, _filterDesc.ToInt64());
+                Marshal.WriteInt32(_filterParams, 40, 1);
+
+                Guid g = DxgKrnl;
+                rc = EnableTraceEx2(_session, ref g, 1, 4, 0x8000000UL, 0, 0, _filterParams);
+                if (rc != 0) { Error = "ETW enable failed (" + rc + ")"; Cleanup(false); return false; }
+
+                _cb = new EventRecordCallback(OnEvent);
+                _logfile = Marshal.AllocHGlobal(448);   // EVENT_TRACE_LOGFILEW x64
+                for (int i = 0; i < 448; i += 8) Marshal.WriteInt64(_logfile, i, 0);
+                _nameW = Marshal.StringToHGlobalUni(SessionName);
+                Marshal.WriteIntPtr(_logfile, 8, _nameW);
+                Marshal.WriteInt32(_logfile, 28, 0x100 | 0x10000000);
+                Marshal.WriteIntPtr(_logfile, 424, Marshal.GetFunctionPointerForDelegate(_cb));
+                _trace = OpenTraceW(_logfile);
+                if (_trace == ulong.MaxValue) { Error = "ETW open failed"; Cleanup(false); return false; }
+
+                ulong th = _trace;
+                _thread = new Thread(delegate () { try { ProcessTrace(new ulong[] { th }, 1, IntPtr.Zero, IntPtr.Zero); } catch { } });
+                _thread.IsBackground = true;
+                _thread.Name = "MHelper-OverlayEtw";
+                _thread.Start();
+
+                _exitHandler = delegate { Stop(); };
+                AppDomain.CurrentDomain.ProcessExit += _exitHandler;
+                lock (_lk) { _counts = new Dictionary<uint, int>(); }
+                _running = true;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Error = "ETW: " + ex.Message;
+                try { Cleanup(false); } catch { }
+                return false;
+            }
+        }
+
+        public Dictionary<uint, int> Drain()
+        {
+            lock (_lk)
+            {
+                Dictionary<uint, int> d = _counts;
+                _counts = new Dictionary<uint, int>();
+                return d;
+            }
+        }
+
+        public void Stop()
+        {
+            if (!_running && _trace == 0 && _session == 0) return;
+            Cleanup(true);
+        }
+
+        private void Cleanup(bool joinThread)
+        {
+            _running = false;
+            if (_exitHandler != null)
+            {
+                try { AppDomain.CurrentDomain.ProcessExit -= _exitHandler; } catch { }
+                _exitHandler = null;
+            }
+            try { StopByName(); } catch { }   // makes ProcessTrace return
+            if (_thread != null)
+            {
+                if (joinThread) _thread.Join(3000);
+                _thread = null;
+            }
+            if (_trace != 0 && _trace != ulong.MaxValue) { try { CloseTrace(_trace); } catch { } }
+            _trace = 0;
+            _session = 0;
+            Free(ref _logfile); Free(ref _nameW); Free(ref _filterEv); Free(ref _filterDesc); Free(ref _filterParams);
+        }
+
+        private static void Free(ref IntPtr p)
+        {
+            if (p != IntPtr.Zero) { Marshal.FreeHGlobal(p); p = IntPtr.Zero; }
+        }
+    }
+
+    // ---- Total CPU usage: PDH "% Processor Utility" (matches Task Manager), GetSystemTimes fallback ----
+    internal sealed class OvlCpuMeter
+    {
+        [DllImport("kernel32.dll")] private static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
+        [DllImport("pdh.dll", CharSet = CharSet.Unicode)] private static extern uint PdhOpenQueryW(string src, IntPtr ud, out IntPtr q);
+        [DllImport("pdh.dll", CharSet = CharSet.Unicode)] private static extern uint PdhAddEnglishCounterW(IntPtr q, string path, IntPtr ud, out IntPtr c);
+        [DllImport("pdh.dll")] private static extern uint PdhCollectQueryData(IntPtr q);
+        [DllImport("pdh.dll")] private static extern uint PdhCloseQuery(IntPtr q);
+        [StructLayout(LayoutKind.Sequential)] private struct FMT { public uint status; public double v; }
+        [DllImport("pdh.dll")] private static extern uint PdhGetFormattedCounterValue(IntPtr c, uint fmt, out uint type, out FMT val);
+
+        private IntPtr _q, _c;
+        private bool _pdhOk;
+        private long _i0, _k0, _u0;
+
+        public OvlCpuMeter()
+        {
+            try
+            {
+                if (PdhOpenQueryW(null, IntPtr.Zero, out _q) == 0)
+                {
+                    if (PdhAddEnglishCounterW(_q, @"\Processor Information(_Total)\% Processor Utility", IntPtr.Zero, out _c) == 0)
+                    {
+                        _pdhOk = true;
+                        PdhCollectQueryData(_q);
+                    }
+                    else { PdhCloseQuery(_q); _q = IntPtr.Zero; }
+                }
+            }
+            catch { _pdhOk = false; }
+            GetSystemTimes(out _i0, out _k0, out _u0);
+        }
+
+        public double? Read()
+        {
+            double? v = null;
+            if (_pdhOk)
+            {
+                try
+                {
+                    PdhCollectQueryData(_q);
+                    uint ty; FMT f;
+                    uint rc = PdhGetFormattedCounterValue(_c, 0x200, out ty, out f);
+                    if (rc == 0 && (f.status == 0 || f.status == 1) && !double.IsNaN(f.v)) v = f.v;
+                }
+                catch { }
+            }
+            long i1, k1, u1;
+            GetSystemTimes(out i1, out k1, out u1);
+            if (v == null)
+            {
+                double tot = (k1 - _k0) + (u1 - _u0), idle = i1 - _i0;
+                if (tot > 0) v = (tot - idle) * 100.0 / tot;
+            }
+            _i0 = i1; _k0 = k1; _u0 = u1;
+            if (v == null) return null;
+            return Math.Max(0.0, Math.Min(100.0, v.Value));
+        }
+
+        public void Close()
+        {
+            if (_q != IntPtr.Zero) { try { PdhCloseQuery(_q); } catch { } _q = IntPtr.Zero; }
+            _pdhOk = false;
+        }
+    }
+
+    // ---- NVIDIA dGPU: PnP power state (no wake) + NVML (only when D0) ----
+    internal sealed class OvlGpuProbe
+    {
+        [StructLayout(LayoutKind.Sequential)] private struct DEVPROPKEY { public Guid fmtid; public uint pid; }
+        [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)] private static extern int CM_Get_Device_ID_List_SizeW(out uint len, string filter, uint flags);
+        [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)] private static extern int CM_Get_Device_ID_ListW(string filter, byte[] buf, uint len, uint flags);
+        [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)] private static extern int CM_Locate_DevNodeW(out uint inst, string id, uint flags);
+        [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)] private static extern int CM_Get_DevNode_PropertyW(uint inst, ref DEVPROPKEY k, out uint type, byte[] buf, ref uint size, uint flags);
+        [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)] private static extern int CM_Get_DevNode_Registry_PropertyW(uint inst, uint prop, out uint type, byte[] buf, ref uint len, uint flags);
+        [DllImport("cfgmgr32.dll")] private static extern int CM_Get_DevNode_Status(out uint status, out uint problem, uint inst, uint flags);
+        private static readonly DEVPROPKEY PowerData = new DEVPROPKEY { fmtid = new Guid("a45c254e-df1c-4efd-8020-67d146a850e0"), pid = 32 };
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern IntPtr LoadLibraryW(string path);
+        [DllImport("nvml.dll")] private static extern int nvmlInit_v2();
+        [DllImport("nvml.dll")] private static extern int nvmlShutdown();
+        [DllImport("nvml.dll")] private static extern int nvmlDeviceGetHandleByIndex_v2(uint i, out IntPtr h);
+        [DllImport("nvml.dll")] private static extern int nvmlDeviceGetTemperature(IntPtr h, int sensor, out uint t);
+        [DllImport("nvml.dll")] private static extern int nvmlDeviceGetPowerUsage(IntPtr h, out uint mW);
+        [StructLayout(LayoutKind.Sequential)] private struct NvMem { public ulong total, free, used; }
+        [DllImport("nvml.dll")] private static extern int nvmlDeviceGetMemoryInfo(IntPtr h, out NvMem m);
+
+        private uint _inst;
+        private bool _haveInst;
+        private bool _nvmlLoaded, _nvmlMissing;
+        private bool _inited;
+        private IntPtr _h;
+        private DateTime _retryAt = DateTime.MinValue;
+
+        public bool NvmlActive { get { return _inited; } }
+
+        private bool Locate()
+        {
+            uint len;
+            if (CM_Get_Device_ID_List_SizeW(out len, "PCI", 0x1) != 0 || len < 2) return false;   // filter by enumerator
+            byte[] b = new byte[len * 2];
+            if (CM_Get_Device_ID_ListW("PCI", b, len, 0x1) != 0) return false;
+            foreach (string s in Encoding.Unicode.GetString(b).Split('\0'))
+            {
+                if (s.IndexOf("VEN_10DE", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                uint inst;
+                if (CM_Locate_DevNodeW(out inst, s, 0) != 0) continue;
+                byte[] cb = new byte[128]; uint cl = 128, ct;
+                if (CM_Get_DevNode_Registry_PropertyW(inst, 0x08 /*CM_DRP_CLASS*/, out ct, cb, ref cl, 0) != 0) continue;
+                string cls = Encoding.Unicode.GetString(cb, 0, (int)Math.Min(cl, 128)).TrimEnd('\0');
+                if (!string.Equals(cls, "Display", StringComparison.OrdinalIgnoreCase)) continue;
+                _inst = inst; _haveInst = true;
+                return true;
+            }
+            return false;
+        }
+
+        // DEVICE_POWER_STATE: 1 = D0 awake ... 4 = D3 asleep; -1 unknown; -2 no NVIDIA display device / not started
+        public int PowerState()
+        {
+            try
+            {
+                if (!_haveInst && !Locate()) return -2;
+                uint st, pr;
+                if (CM_Get_DevNode_Status(out st, out pr, _inst, 0) != 0 || (st & 0x8) == 0) { _haveInst = false; return -2; }
+                byte[] d = new byte[256]; uint sz = 256, ty;
+                DEVPROPKEY k = PowerData;
+                if (CM_Get_DevNode_PropertyW(_inst, ref k, out ty, d, ref sz, 0) != 0) { _haveInst = false; return -1; }
+                return BitConverter.ToInt32(d, 4);
+            }
+            catch { return -1; }
+        }
+
+        // Call only when the dGPU is in D0. Returns false when NVML is unavailable.
+        public bool Read(out int? tempC, out double? powerW, out double? vramGB)
+        {
+            tempC = null; powerW = null; vramGB = null;
+            try
+            {
+                if (!EnsureInit()) return false;
+                uint t, mw; NvMem m;
+                if (nvmlDeviceGetTemperature(_h, 0, out t) == 0) tempC = (int)t;
+                if (nvmlDeviceGetPowerUsage(_h, out mw) == 0) powerW = mw / 1000.0;
+                if (nvmlDeviceGetMemoryInfo(_h, out m) == 0) vramGB = m.used / 1073741824.0;
+                return true;
+            }
+            catch { Shutdown(); _nvmlMissing = true; return false; }
+        }
+
+        private bool EnsureInit()
+        {
+            if (_inited) return true;
+            if (_nvmlMissing || DateTime.UtcNow < _retryAt) return false;
+            if (!_nvmlLoaded)
+            {
+                string p = Path.Combine(Environment.SystemDirectory, "nvml.dll");
+                if (!File.Exists(p) || LoadLibraryW(p) == IntPtr.Zero) { _nvmlMissing = true; return false; }
+                _nvmlLoaded = true;
+            }
+            if (nvmlInit_v2() != 0) { _retryAt = DateTime.UtcNow.AddSeconds(10); return false; }
+            if (nvmlDeviceGetHandleByIndex_v2(0, out _h) != 0) { nvmlShutdown(); _retryAt = DateTime.UtcNow.AddSeconds(10); return false; }
+            _inited = true;
+            return true;
+        }
+
+        public void Shutdown()
+        {
+            if (!_inited) return;
+            _inited = false;
+            try { nvmlShutdown(); } catch { }
+        }
+    }
+
+    // ---- Graphics API of a process from its loaded modules, cached per pid ----
+    internal sealed class OvlApiDetector
+    {
+        [DllImport("kernel32.dll")] private static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+        [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr h);
+        [DllImport("psapi.dll", SetLastError = true)] private static extern bool EnumProcessModulesEx(IntPtr h, IntPtr[] mods, int cb, out int needed, uint filter);
+        [DllImport("psapi.dll", CharSet = CharSet.Unicode)] private static extern uint GetModuleBaseNameW(IntPtr h, IntPtr mod, StringBuilder sb, uint size);
+
+        private sealed class Entry { public string Api; public DateTime Next; }
+        private readonly Dictionary<uint, Entry> _cache = new Dictionary<uint, Entry>();
+
+        public string Get(uint pid)
+        {
+            Entry e;
+            DateTime now = DateTime.UtcNow;
+            if (_cache.TryGetValue(pid, out e) && (e.Api.Length > 0 || now < e.Next)) return e.Api;
+            string api = Detect(pid);
+            if (_cache.Count > 64) _cache.Clear();
+            _cache[pid] = new Entry { Api = api, Next = now.AddSeconds(4) };   // empty result is retried (modules load late / access denied)
+            return api;
+        }
+
+        private static string Detect(uint pid)
+        {
+            IntPtr h = IntPtr.Zero;
+            try
+            {
+                h = OpenProcess(0x0410, false, pid);   // QUERY_INFORMATION | VM_READ
+                if (h == IntPtr.Zero) return "";
+                IntPtr[] mods = new IntPtr[1024];
+                int needed;
+                if (!EnumProcessModulesEx(h, mods, mods.Length * IntPtr.Size, out needed, 0x03)) return "";   // LIST_MODULES_ALL
+                int n = Math.Min(mods.Length, needed / IntPtr.Size);
+                bool d12 = false, vk = false, d11 = false, d9 = false, gl = false;
+                StringBuilder sb = new StringBuilder(260);
+                for (int i = 0; i < n; i++)
+                {
+                    sb.Length = 0;
+                    if (GetModuleBaseNameW(h, mods[i], sb, 260) == 0) continue;
+                    string nm = sb.ToString().ToLowerInvariant();
+                    if (nm == "d3d12.dll") d12 = true;
+                    else if (nm == "vulkan-1.dll") vk = true;
+                    else if (nm == "d3d11.dll") d11 = true;
+                    else if (nm == "d3d9.dll") d9 = true;
+                    else if (nm == "opengl32.dll") gl = true;
+                }
+                if (d12) return "DX12";
+                if (vk) return "Vulkan";
+                if (d11) return "DX11";
+                if (d9) return "DX9";
+                if (gl) return "OpenGL";
+                return "";
+            }
+            catch { return ""; }
+            finally { if (h != IntPtr.Zero) CloseHandle(h); }
+        }
+    }
+
+    // ---- Ties it together: one Sample() per overlay tick ----
+    internal sealed class OvlSampler : IDisposable
+    {
+        [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+
+        private const double MinFps = 5.0;
+
+        private sealed class Win { public double Dt; public Dictionary<uint, int> Counts; }
+
+        private readonly OvlEtwFps _etw = new OvlEtwFps();
+        private readonly OvlGpuProbe _gpu = new OvlGpuProbe();
+        private readonly OvlApiDetector _api = new OvlApiDetector();
+        private readonly Queue<Win> _win = new Queue<Win>();
+        private readonly Dictionary<uint, string> _names = new Dictionary<uint, string>();
+        private OvlCpuMeter _cpu;
+        private Stopwatch _sw;
+        private double _last;
+        private bool _started;
+        private readonly uint _self = (uint)Process.GetCurrentProcess().Id;
+
+        public bool Started { get { return _started; } }
+        public string EtwError { get { return _etw.Error; } }
+        public bool EtwRunning { get { return _etw.IsRunning; } }
+
+        public void Start()
+        {
+            if (_started) return;
+            _started = true;
+            _cpu = new OvlCpuMeter();
+            _win.Clear();
+            _etw.Start();
+            _sw = Stopwatch.StartNew();
+            _last = 0;
+        }
+
+        public void Stop()
+        {
+            if (!_started) return;
+            _started = false;
+            _etw.Stop();
+            _gpu.Shutdown();
+            if (_cpu != null) { _cpu.Close(); _cpu = null; }
+            _win.Clear();
+            _names.Clear();
+        }
+
+        public void Dispose() { Stop(); }
+
+        private string NameOf(uint pid)
+        {
+            string n;
+            if (_names.TryGetValue(pid, out n)) return n;
+            n = "";
+            try { using (Process p = Process.GetProcessById((int)pid)) n = p.ProcessName.ToLowerInvariant(); } catch { }
+            if (_names.Count > 128) _names.Clear();
+            _names[pid] = n;
+            return n;
+        }
+
+        private bool IsIgnored(uint pid) { return pid == _self || NameOf(pid) == "dwm"; }
+
+        public OvlSnapshot Sample()
+        {
+            OvlSnapshot s = new OvlSnapshot();
+            if (!_started) return s;
+
+            double now = _sw.Elapsed.TotalSeconds;
+            double dt = Math.Max(0.05, now - _last);
+            _last = now;
+            _win.Enqueue(new Win { Dt = dt, Counts = _etw.Drain() });
+            double span = 0;
+            foreach (Win w in _win) span += w.Dt;
+            while (_win.Count > 1 && span - _win.Peek().Dt >= 0.95) span -= _win.Dequeue().Dt;
+            Dictionary<uint, int> tot = new Dictionary<uint, int>();
+            foreach (Win w in _win)
+                foreach (KeyValuePair<uint, int> kv in w.Counts)
+                {
+                    int c; tot.TryGetValue(kv.Key, out c);
+                    tot[kv.Key] = c + kv.Value;
+                }
+
+            // game = foreground process if it presents >= 5/s, else the busiest non-DWM, non-self presenter
+            uint game = 0; double fps = 0;
+            uint fg = 0;
+            try { IntPtr fw = GetForegroundWindow(); if (fw != IntPtr.Zero) GetWindowThreadProcessId(fw, out fg); } catch { }
+            int fc;
+            if (fg != 0 && tot.TryGetValue(fg, out fc) && fc / span >= MinFps && !IsIgnored(fg))
+            {
+                game = fg; fps = fc / span;
+            }
+            else
+            {
+                foreach (KeyValuePair<uint, int> kv in tot)
+                {
+                    double r = kv.Value / span;
+                    if (r < MinFps || r <= fps) continue;
+                    if (IsIgnored(kv.Key)) continue;
+                    game = kv.Key; fps = r;
+                }
+            }
+
+            if (game != 0)
+            {
+                s.GamePid = (int)game;
+                s.Fps = fps;
+                s.Api = _api.Get(game);
+            }
+
+            if (_cpu != null) s.CpuPercent = _cpu.Read();
+
+            // GPU: only with a game running AND the dGPU awake (D0)
+            if (game != 0 && _gpu.PowerState() == 1)
+            {
+                int? t; double? p, v;
+                if (_gpu.Read(out t, out p, out v)) { s.GpuTempC = t; s.GpuPowerW = p; s.VramGB = v; }
+            }
+            else
+            {
+                _gpu.Shutdown();
+            }
+            return s;
+        }
+    }
+}

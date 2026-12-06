@@ -1,0 +1,201 @@
+using System;
+using System.Drawing;
+using System.Threading;
+using System.Windows.Forms;
+using MHelper.Hardware;
+
+namespace MHelper
+{
+    // Per-mode settings (fan curve + CPU limits follow the performance mode) and
+    // automatic battery / plugged-in switching (performance mode + built-in screen refresh rate).
+    public sealed partial class MainForm
+    {
+        private ShiftMode _lastShift = ShiftMode.Unknown;
+        private System.Windows.Forms.Timer _modeWatch;
+        private int _lastAc = -1;              // -1 unknown, 0 battery, 1 plugged in
+        private int _modeWatchBusy;
+
+        internal const string KeyAutoEnabled = "Auto.Enabled";
+        internal const string KeyAutoBatMode = "Auto.BatMode";
+        internal const string KeyAutoAcMode = "Auto.AcMode";
+        internal const string KeyAutoBatHz = "Auto.BatHz";
+        internal const string KeyAutoAcHz = "Auto.AcHz";
+
+        private void InitPowerFeatures()
+        {
+            _modeWatch = new System.Windows.Forms.Timer { Interval = 3000 };
+            _modeWatch.Tick += delegate { PollShiftMode(); };
+            UpdatePowerFeatures();
+            InitOverlay();
+
+            // Startup: put the laptop in the state chosen for the current power source.
+            var t = new System.Windows.Forms.Timer { Interval = 1500 };
+            t.Tick += delegate { t.Stop(); t.Dispose(); CheckPowerSource(true); ApplyGpuTuningAsync(0); };
+            t.Start();
+        }
+
+        /// <summary>Call after settings change: starts / stops the light mode watcher.</summary>
+        private void UpdatePowerFeatures()
+        {
+            if (_modeWatch == null) return;
+            bool need = _settings.PerModeEnabled && _acpi != null && _acpi.CanWrite;
+            if (need && !_modeWatch.Enabled) { _lastShift = ShiftMode.Unknown; PollShiftMode(); _modeWatch.Start(); }
+            else if (!need && _modeWatch.Enabled) _modeWatch.Stop();
+        }
+
+        private void DisposePowerFeatures()
+        {
+            if (_modeWatch != null) { _modeWatch.Stop(); _modeWatch.Dispose(); _modeWatch = null; }
+            DisposeOverlay();
+        }
+
+        // One EC register read every 3 s, only while per-mode settings are on (no GPU access).
+        private void PollShiftMode()
+        {
+            if (_acpi == null || Interlocked.CompareExchange(ref _modeWatchBusy, 1, 0) != 0) return;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    byte? raw = _acpi.ReadEc(MsiAcpi.RegShiftMode);
+                    ShiftMode m = ShiftModeFromByte(raw);
+                    if (m != ShiftMode.Unknown && !IsDisposed && IsHandleCreated)
+                    {
+                        try { BeginInvoke((Action)(() => NoteShiftMode(m))); } catch { }
+                    }
+                }
+                catch { }
+                finally { Interlocked.Exchange(ref _modeWatchBusy, 0); }
+            });
+        }
+
+        private static ShiftMode ShiftModeFromByte(byte? raw)
+        {
+            if (!raw.HasValue) return ShiftMode.Unknown;
+            switch (raw.Value)
+            {
+                case (byte)ShiftMode.Eco: return ShiftMode.Eco;
+                case (byte)ShiftMode.Balanced: return ShiftMode.Balanced;
+                case (byte)ShiftMode.Extreme: return ShiftMode.Extreme;
+                case (byte)ShiftMode.Sport: return ShiftMode.Sport;
+                default: return ShiftMode.Unknown;
+            }
+        }
+
+        /// <summary>Seen the current performance mode (UI thread). On a change, swaps the per-mode settings.</summary>
+        private void NoteShiftMode(ShiftMode now)
+        {
+            if (now == ShiftMode.Unknown) return;
+            ShiftMode old = _lastShift;
+            _lastShift = now;
+            if (old == ShiftMode.Unknown || old == now) return;
+            ApplyGpuTuningAsync(2000);
+            if (!_settings.PerModeEnabled) return;
+
+            bool fanWasOn = _settings.GetCustomFanSettings().Enabled;
+            _settings.CaptureModeProfile(old.ToString());
+            bool had = _settings.RestoreModeProfile(now.ToString());
+            if (!had) _settings.CaptureModeProfile(now.ToString());   // first visit: starts as a copy
+            string err;
+            _settings.Save(out err);
+            ApplyModeProfileAsync(fanWasOn);
+            // A sub-window showing the old values is now stale: close it so it reopens with this mode's values.
+            if (_activeModal is FansPowerForm) { try { _activeModal.Close(); } catch { } }
+        }
+
+        // Applies the (just restored) fan curve + CPU limits after the firmware has settled into the new mode.
+        private void ApplyModeProfileAsync(bool fanWasOn)
+        {
+            UiCategorySettings cats = _settings.GetCategories();
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    Thread.Sleep(1500);
+                    if (IsDisposed) return;
+
+                    if (_acpi != null && _acpi.CanWrite)
+                    {
+                        CustomFanSettings fs = _settings.GetCustomFanSettings();
+                        if (fs.Enabled && cats.ShowCustomFanCurves && fs.CpuSpeeds != null && fs.GpuSpeeds != null)
+                            _acpi.ApplyCustomFanSpeeds(fs.CpuSpeeds, fs.GpuSpeeds);
+                        else if (fanWasOn)
+                            _acpi.RestoreAutoFanMode(FanMode.Auto);
+                    }
+
+                    if (cats.ShowRyzenTuning && RyzenSmuController.IsPawnIoInstalled())
+                    {
+                        if (_intel != null && _intel.IsCpuSupported)
+                        {
+                            IntelSnapshotSettings i = _settings.GetIntelSnapshot();
+                            if (i.Pl1Enabled || i.Pl2Enabled || i.TempEnabled || i.UvEnabled)
+                                _settings.ApplyIntelWithCrashGuard(_intel,
+                                    i.Pl1Enabled ? (int?)i.Pl1Watts : null,
+                                    i.Pl2Enabled ? (int?)i.Pl2Watts : null,
+                                    i.TempEnabled ? (int?)i.TempLimitC : null,
+                                    i.UvEnabled ? (int?)i.UvMv : null,
+                                    i.UvEnabled ? (int?)i.UvCacheMv : null);
+                        }
+                        else if (_smu != null && _smu.IsCpuSupported)
+                        {
+                            RyzenSnapshotSettings r = _settings.GetSnapshot();
+                            if (r.CoEnabled || r.TdpEnabled || r.TempEnabled)
+                                _settings.ApplyWithCrashGuard(_smu,
+                                    r.CoEnabled ? (int?)r.CoAllCore : null,
+                                    r.TdpEnabled ? (int?)r.TdpWatts : null,
+                                    r.TempEnabled ? (int?)r.TempLimitC : null);
+                        }
+                    }
+
+                    if (!IsDisposed && IsHandleCreated)
+                    {
+                        try { BeginInvoke((Action)(() => RefreshHardwareStateAsync(false))); } catch { }
+                    }
+                }
+                catch { }
+            });
+        }
+
+        // ---- Battery / plugged in ----
+
+        private void CheckPowerSource(bool force)
+        {
+            PowerLineStatus pls = SystemInformation.PowerStatus.PowerLineStatus;
+            if (pls == PowerLineStatus.Unknown) return;
+            int ac = pls == PowerLineStatus.Online ? 1 : 0;
+            if (!force && ac == _lastAc) return;
+            _lastAc = ac;
+            ApplyPowerSource(ac == 1, !force);
+        }
+
+        private void ApplyPowerSource(bool pluggedIn, bool announce)
+        {
+            if (!_settings.GetExtraBool(KeyAutoEnabled, false)) return;
+            string modeName = _settings.GetExtra(pluggedIn ? KeyAutoAcMode : KeyAutoBatMode, "None");
+            int hz = _settings.GetExtraInt(pluggedIn ? KeyAutoAcHz : KeyAutoBatHz, 0);
+
+            ShiftMode mode = ShiftMode.Unknown;
+            if (modeName == "Eco") mode = ShiftMode.Eco;
+            else if (modeName == "Balanced") mode = ShiftMode.Balanced;
+            else if (modeName == "Extreme") mode = ShiftMode.Extreme;
+            if (mode != ShiftMode.Unknown && _acpi != null && _acpi.CanWrite) ApplyShiftMode(mode);
+
+            bool osd = announce && _settings.GetHotkeySettings().ShowOsd;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string hzText = null;
+                try
+                {
+                    string r;
+                    if (hz != 0 && DisplayRefresh.SetInternal(hz, out r)) hzText = r;
+                }
+                catch { }
+                if (!osd || IsDisposed || !IsHandleCreated) return;
+                string text = (pluggedIn ? "Plugged in" : "On battery") +
+                              (mode != ShiftMode.Unknown ? ": " + mode : "") +
+                              (hzText != null ? (mode != ShiftMode.Unknown ? ", " : ": ") + hzText : "");
+                try { BeginInvoke((Action)(() => ShowOsd(true, text, pluggedIn ? AccentBlue : AccentGreen))); } catch { }
+            });
+        }
+    }
+}

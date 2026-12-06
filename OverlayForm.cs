@@ -1,0 +1,404 @@
+using System;
+using System.Drawing;
+using System.Windows.Forms;
+using MHelper.Hardware;
+
+namespace MHelper
+{
+    // Settings window for the in-game stats overlay. Every change is saved and applied to the running overlay at once.
+    public sealed class OverlayForm : Form
+    {
+        private static readonly Color BgWindow = Color.FromArgb(24, 26, 31);
+        private static readonly Color BgCard = Color.FromArgb(34, 38, 46);
+        private static readonly Color BgButton = Color.FromArgb(46, 51, 62);
+        private static readonly Color BgButtonHover = Color.FromArgb(58, 64, 78);
+        private static readonly Color BorderSubtle = Color.FromArgb(56, 62, 74);
+        private static readonly Color TextPrimary = Color.FromArgb(242, 244, 248);
+        private static readonly Color TextMuted = Color.FromArgb(156, 163, 175);
+        private static readonly Color AccentBlue = Color.FromArgb(59, 130, 246);
+        private static readonly Color AccentGreen = Color.FromArgb(16, 185, 129);
+        private static readonly Color AccentAmber = Color.FromArgb(245, 158, 11);
+
+        private readonly AppSettings _settings;
+        private readonly Action _onChanged;
+        private readonly OverlayService _service;
+        private readonly float _dpi;
+        private bool _loading;
+        private bool _dirty;
+
+        private CheckBox _chkEnabled, _chkHotkey, _chkPerItem, _chkApi;
+        private CheckBox[] _chkItem = new CheckBox[OvlConfig.ItemCount];
+        private Button[] _swItem = new Button[OvlConfig.ItemCount];
+        private Button[] _swRow = new Button[3];
+        private Button _btnLeft, _btnRight, _btnHalf, _btnOne;
+        private ModernSlider _sliderFont, _sliderOpacity;
+        private Label _lblFont, _lblOpacity, _lblStatus;
+
+        private int S(int px) { return (int)Math.Round(px * _dpi); }
+
+        /// <summary>onChanged runs after every change (MainForm calls OverlayService.ApplySettings there).</summary>
+        public OverlayForm(AppSettings settings, Action onChanged) : this(settings, onChanged, null) { }
+
+        /// <summary>Same, but applies the changes to the service directly and can show its status (FPS/hotkey problems).</summary>
+        internal OverlayForm(AppSettings settings, OverlayService service) : this(settings, null, service) { }
+
+        private OverlayForm(AppSettings settings, Action onChanged, OverlayService service)
+        {
+            _settings = settings;
+            _onChanged = onChanged;
+            _service = service;
+
+            AutoScaleMode = AutoScaleMode.None;
+            _dpi = UiDpi.GetScale(this);
+
+            Text = "M-Helper — Overlay";
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            StartPosition = FormStartPosition.CenterScreen;
+            TopMost = true;
+            BackColor = BgWindow;
+            ForeColor = TextPrimary;
+            Font = UiFonts.DialogBody;
+            DoubleBuffered = true;
+            KeyPreview = true;
+            KeyDown += (s, e) => { if (e.KeyCode == Keys.Escape) Close(); };
+            ClientSize = new Size(S(480), S(400));
+
+            BuildUi();
+            Shown += delegate { ShowStatus("", false); };
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            UiChrome.ApplyRoundedDarkBorder(Handle, BorderSubtle);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            using (var pen = new Pen(BorderSubtle, 1))
+                e.Graphics.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
+        }
+
+        protected override void OnFormClosed(FormClosedEventArgs e)
+        {
+            if (_dirty) { string err; _settings.Save(out err); _dirty = false; }
+            base.OnFormClosed(e);
+        }
+
+        private void BuildUi()
+        {
+            OvlConfig cfg = OvlConfig.Read(_settings);
+            int pad = S(14);
+            int cpad = S(12);
+            int w = ClientSize.Width - pad * 2;
+            int inner = w - cpad * 2;
+            _loading = true;
+
+            var hdr = new Panel { Location = new Point(1, 1), Size = new Size(ClientSize.Width - 2, S(40)), BackColor = BgWindow };
+            var lblHdr = new Label
+            {
+                Text = "In-game overlay",
+                Font = UiFonts.SubWindowTitle,
+                ForeColor = TextPrimary,
+                Location = new Point(pad - 1, S(10)),
+                AutoSize = true,
+                UseMnemonic = false
+            };
+            var btnClose = new Button
+            {
+                Text = "✕",
+                FlatStyle = FlatStyle.Flat,
+                ForeColor = TextMuted,
+                BackColor = BgWindow,
+                Size = new Size(S(28), S(26)),
+                Location = new Point(hdr.Width - pad - S(26), S(7)),
+                Cursor = Cursors.Hand,
+                TabStop = false,
+                UseMnemonic = false
+            };
+            btnClose.FlatAppearance.BorderSize = 0;
+            btnClose.FlatAppearance.MouseOverBackColor = BgCard;
+            btnClose.Click += delegate { Close(); };
+            hdr.MouseDown += (s, e) => UiChrome.BeginDragWindow(this, e);
+            lblHdr.MouseDown += (s, e) => UiChrome.BeginDragWindow(this, e);
+            hdr.Controls.AddRange(new Control[] { lblHdr, btnClose });
+            Controls.Add(hdr);
+
+            int y = hdr.Bottom + S(4);
+
+            // --- CARD 1: ON / POSITION ---
+            var c1 = CreateCard(pad, y, w, S(160), "OVERLAY");
+            _chkEnabled = CreateCheck("Show the stats overlay", cpad, S(30));
+            _chkEnabled.Checked = cfg.Enabled;
+            _chkEnabled.CheckedChanged += delegate { if (!_loading) Change("Ovl.Enabled", _chkEnabled.Checked, _chkEnabled.Checked ? "Overlay on." : "Overlay off."); };
+            _chkHotkey = CreateCheck("Show / hide with Ctrl+Shift+Alt+O", cpad, S(56));
+            _chkHotkey.Checked = cfg.Hotkey;
+            _chkHotkey.CheckedChanged += delegate { if (!_loading) Change("Ovl.Hotkey", _chkHotkey.Checked, _chkHotkey.Checked ? "Hotkey on." : "Hotkey off."); };
+            c1.Controls.AddRange(new Control[] { _chkEnabled, _chkHotkey });
+
+            c1.Controls.Add(MutedLabel("Position", cpad, S(92)));
+            _btnLeft = CreateButton("Top left", S(110), S(86), S(100), S(28));
+            _btnRight = CreateButton("Top right", S(216), S(86), S(100), S(28));
+            _btnLeft.Click += delegate { SetPosition(false); };
+            _btnRight.Click += delegate { SetPosition(true); };
+            c1.Controls.Add(MutedLabel("Update every", cpad, S(126)));
+            _btnHalf = CreateButton("0.5 s", S(110), S(120), S(100), S(28));
+            _btnOne = CreateButton("1 s", S(216), S(120), S(100), S(28));
+            _btnHalf.Click += delegate { SetInterval(500); };
+            _btnOne.Click += delegate { SetInterval(1000); };
+            c1.Controls.AddRange(new Control[] { _btnLeft, _btnRight, _btnHalf, _btnOne });
+            Controls.Add(c1);
+            y += c1.Height + S(10);
+
+            // --- CARD 2: LOOK ---
+            var c2 = CreateCard(pad, y, w, S(102), "LOOK");
+            c2.Controls.Add(MutedLabel("Text size", cpad, S(38)));
+            _sliderFont = new ModernSlider(9, 24, cfg.FontPt, 1, AccentBlue) { Location = new Point(S(110), S(32)), Size = new Size(S(250), S(26)) };
+            _lblFont = new Label { Font = UiFonts.Semibold85, ForeColor = TextPrimary, Location = new Point(S(370), S(38)), AutoSize = true, UseMnemonic = false, Text = cfg.FontPt + " pt" };
+            _sliderFont.ValueChanged += delegate
+            {
+                _lblFont.Text = _sliderFont.Value + " pt";
+                if (!_loading) Change("Ovl.FontSize", _sliderFont.Value, null);
+            };
+            _sliderFont.ValueCommitted += delegate { CommitSave("Text size " + _sliderFont.Value + " pt."); };
+            c2.Controls.Add(MutedLabel("Background", cpad, S(70)));
+            _sliderOpacity = new ModernSlider(0, 80, cfg.Opacity, 5, AccentBlue) { Location = new Point(S(110), S(64)), Size = new Size(S(250), S(26)) };
+            _lblOpacity = new Label { Font = UiFonts.Semibold85, ForeColor = TextPrimary, Location = new Point(S(370), S(70)), AutoSize = true, UseMnemonic = false, Text = cfg.Opacity + " %" };
+            _sliderOpacity.ValueChanged += delegate
+            {
+                _lblOpacity.Text = _sliderOpacity.Value + " %";
+                if (!_loading) Change("Ovl.Opacity", _sliderOpacity.Value, null);
+            };
+            _sliderOpacity.ValueCommitted += delegate { CommitSave("Background " + _sliderOpacity.Value + " %."); };
+            c2.Controls.AddRange(new Control[] { _sliderFont, _lblFont, _sliderOpacity, _lblOpacity });
+            Controls.Add(c2);
+            y += c2.Height + S(10);
+
+            // --- CARD 3: ITEMS + COLOURS ---
+            var c3 = CreateCard(pad, y, w, S(166), "ROWS, ITEMS AND COLOURS");
+            int cellW = S(124), cellX0 = cpad + S(42);
+            string[] rowNames = { "CPU", "GPU", "FPS" };
+            for (int r = 0; r < 3; r++)
+            {
+                int ry = S(30) + r * S(32);
+                c3.Controls.Add(new Label { Text = rowNames[r], Font = UiFonts.Semibold85, ForeColor = TextMuted, Location = new Point(cpad, ry + S(5)), AutoSize = true, UseMnemonic = false });
+                int row = r;
+                _swRow[r] = CreateSwatch(inner + cpad - S(26), ry + S(2));
+                _swRow[r].Click += delegate { PickRowColor(row); };
+                c3.Controls.Add(_swRow[r]);
+            }
+            for (int i = 0; i < OvlConfig.ItemCount; i++)
+            {
+                int row = OvlConfig.RowOf(i);
+                int col = i < 3 ? i : (i < 6 ? i - 3 : 0);
+                int cx = cellX0 + col * cellW, cy = S(30) + row * S(32) + S(2);
+                int item = i;
+                _chkItem[i] = CreateCheck(OvlConfig.ItemTitles[i], cx, cy + S(2));
+                _chkItem[i].Checked = cfg.On[i];
+                _chkItem[i].CheckedChanged += delegate { if (!_loading) Change("Ovl." + OvlConfig.ItemNames[item], _chkItem[item].Checked, null); };
+                _swItem[i] = CreateSwatch(cx + cellW - S(30), cy);
+                _swItem[i].Click += delegate { PickItemColor(item); };
+                c3.Controls.Add(_chkItem[i]);
+                c3.Controls.Add(_swItem[i]);
+            }
+            _chkApi = CreateCheck("Graphics API name", cellX0 + cellW, S(30) + 2 * S(32) + S(4));
+            _chkApi.Checked = cfg.ShowApi;
+            _chkApi.CheckedChanged += delegate { if (!_loading) Change("Ovl.ShowApi", _chkApi.Checked, null); };
+            c3.Controls.Add(_chkApi);
+            _chkPerItem = CreateCheck("A different colour for each item", cpad, S(30) + 3 * S(32) + S(4));
+            _chkPerItem.Checked = cfg.PerItem;
+            _chkPerItem.CheckedChanged += delegate
+            {
+                if (_loading) return;
+                Change("Ovl.PerItemColor", _chkPerItem.Checked, null);
+                RefreshColors();
+            };
+            c3.Controls.Add(_chkPerItem);
+            Controls.Add(c3);
+            y += c3.Height + S(10);
+
+            _lblStatus = new Label
+            {
+                Text = "",
+                Font = UiFonts.Regular82,
+                ForeColor = TextMuted,
+                AutoSize = false,
+                Location = new Point(pad, y),
+                Size = new Size(w, S(20)),
+                UseMnemonic = false
+            };
+            Controls.Add(_lblStatus);
+            y += S(28);
+
+            _loading = false;
+            RefreshColors();
+            RefreshSegments();
+            ClientSize = new Size(ClientSize.Width, y);
+        }
+
+        // ---- changes ----
+
+        private void Change(string key, bool value, string msg)
+        {
+            _settings.SetExtra(key, value);
+            CommitSave(msg);
+        }
+
+        private void Change(string key, int value, string msg)
+        {
+            _settings.SetExtra(key, value);
+            if (msg != null) CommitSave(msg); else Apply();
+        }
+
+        // Applies to the running overlay; for sliders the file is written on release (and when the window closes).
+        private void Apply()
+        {
+            _dirty = true;
+            if (_service != null) _service.ApplySettings();
+            else if (_onChanged != null) _onChanged();
+        }
+
+        private void CommitSave(string okMsg)
+        {
+            Apply();
+            string err;
+            bool ok = _settings.Save(out err);
+            if (ok) _dirty = false;
+            ShowStatus(ok ? okMsg : "Could not save: " + err, !ok);
+        }
+
+        private void ShowStatus(string msg, bool warn)
+        {
+            string svc = _service != null ? _service.Status : "";
+            if (svc.Length > 0 && !warn) { _lblStatus.Text = svc; _lblStatus.ForeColor = AccentAmber; return; }
+            _lblStatus.Text = msg;
+            _lblStatus.ForeColor = warn ? AccentAmber : AccentGreen;
+        }
+
+        private void SetPosition(bool right)
+        {
+            _settings.SetExtra("Ovl.Position", right ? "TopRight" : "TopLeft");
+            RefreshSegments();
+            CommitSave(right ? "Top right." : "Top left.");
+        }
+
+        private void SetInterval(int ms)
+        {
+            _settings.SetExtra("Ovl.Interval", ms);
+            RefreshSegments();
+            CommitSave(ms == 500 ? "Updating every 0.5 s." : "Updating every 1 s.");
+        }
+
+        private void RefreshSegments()
+        {
+            OvlConfig c = OvlConfig.Read(_settings);
+            Mark(_btnLeft, !c.Right); Mark(_btnRight, c.Right);
+            Mark(_btnHalf, c.IntervalMs == 500); Mark(_btnOne, c.IntervalMs != 500);
+        }
+
+        private static void Mark(Button b, bool on)
+        {
+            b.BackColor = on ? AccentBlue : BgButton;
+            b.ForeColor = on ? Color.White : TextPrimary;
+        }
+
+        // ---- colours ----
+
+        private void RefreshColors()
+        {
+            OvlConfig c = OvlConfig.Read(_settings);
+            for (int r = 0; r < 3; r++)
+            {
+                _swRow[r].BackColor = c.RowColor[r];
+                _swRow[r].Visible = !c.PerItem;
+            }
+            for (int i = 0; i < OvlConfig.ItemCount; i++)
+            {
+                _swItem[i].BackColor = c.ColorOf(i);
+                _swItem[i].Visible = c.PerItem;
+            }
+        }
+
+        private Color? Pick(Color current)
+        {
+            using (ColorDialog dlg = new ColorDialog())
+            {
+                dlg.AnyColor = true;
+                dlg.FullOpen = true;
+                dlg.Color = current;
+                if (dlg.ShowDialog(this) != DialogResult.OK) return null;
+                return dlg.Color;
+            }
+        }
+
+        private void PickRowColor(int row)
+        {
+            OvlConfig c = OvlConfig.Read(_settings);
+            Color? picked = Pick(c.RowColor[row]);
+            if (!picked.HasValue) return;
+            _settings.SetExtra("Ovl.ColRow" + (row + 1), OvlConfig.ToHex(picked.Value));
+            RefreshColors();
+            CommitSave("Colour set.");
+        }
+
+        private void PickItemColor(int item)
+        {
+            OvlConfig c = OvlConfig.Read(_settings);
+            Color? picked = Pick(c.ColorOf(item));
+            if (!picked.HasValue) return;
+            _settings.SetExtra("Ovl.Col" + OvlConfig.ItemNames[item], OvlConfig.ToHex(picked.Value));
+            RefreshColors();
+            CommitSave("Colour set.");
+        }
+
+        // ---- widgets (same look as the other sub-windows) ----
+
+        private Label MutedLabel(string text, int x, int y)
+        {
+            return new Label { Text = text, Font = UiFonts.Regular85, ForeColor = TextMuted, Location = new Point(x, y), AutoSize = true, UseMnemonic = false };
+        }
+
+        private CheckBox CreateCheck(string text, int x, int y)
+        {
+            return new CheckBox { Text = text, ForeColor = TextPrimary, Location = new Point(x, y), AutoSize = true, UseMnemonic = false };
+        }
+
+        private Button CreateSwatch(int x, int y)
+        {
+            var b = new Button
+            {
+                Location = new Point(x, y), Size = new Size(S(26), S(22)),
+                FlatStyle = FlatStyle.Flat, BackColor = Color.Gray, Cursor = Cursors.Hand, TabStop = false, UseMnemonic = false
+            };
+            b.FlatAppearance.BorderColor = BorderSubtle;
+            b.FlatAppearance.BorderSize = 1;
+            b.FlatAppearance.MouseOverBackColor = Color.Gray;
+            b.BackColorChanged += delegate { b.FlatAppearance.MouseOverBackColor = b.BackColor; };
+            return b;
+        }
+
+        private Panel CreateCard(int x, int y, int w, int h, string heading)
+        {
+            var p = new Panel { Location = new Point(x, y), Size = new Size(w, h), BackColor = BgCard };
+            p.Paint += (s, e) => { using (var pen = new Pen(BorderSubtle, 1)) e.Graphics.DrawRectangle(pen, 0, 0, p.Width - 1, p.Height - 1); };
+            p.Controls.Add(new Label { Text = heading, Font = UiFonts.CardHeader, ForeColor = TextMuted, Location = new Point(S(12), S(9)), AutoSize = true, UseMnemonic = false });
+            return p;
+        }
+
+        private Button CreateButton(string text, int x, int y, int w, int h)
+        {
+            var btn = new Button
+            {
+                Text = text, Location = new Point(x, y), Size = new Size(w, h),
+                FlatStyle = FlatStyle.Flat, BackColor = BgButton, ForeColor = TextPrimary,
+                Font = UiFonts.Semibold84, Cursor = Cursors.Hand, TabStop = false, UseMnemonic = false
+            };
+            btn.FlatAppearance.BorderColor = BorderSubtle;
+            btn.FlatAppearance.BorderSize = 1;
+            btn.FlatAppearance.MouseOverBackColor = BgButtonHover;
+            return btn;
+        }
+    }
+}

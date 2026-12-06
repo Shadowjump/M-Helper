@@ -34,8 +34,21 @@ namespace MHelper
         private CheckBox _chkHwSwitches;
         private CheckBox _chkMsiServices;
         private CheckBox _chkHotkeys;
+        private CheckBox _chkGpuBtn;
+        private CheckBox _chkOverlayBtn;
 
         private Label _lblStatus;
+
+        // Automation card (per-mode settings, battery / plugged-in switching)
+        private Panel _cardAuto;
+        private CheckBox _chkPerMode;
+        private CheckBox _chkAuto;
+        private Panel _pnlAuto;
+        private ComboBox _cmbBatMode, _cmbAcMode, _cmbBatHz, _cmbAcHz;
+        private readonly System.Collections.Generic.List<int> _hzValues = new System.Collections.Generic.List<int>();
+        private Button _btnEnableAll, _btnDisableAll, _btnSave, _btnCancel;
+        private int _padX, _cardW;
+        private static readonly string[] ModeChoices = { "Don't change", "Eco", "Balanced", "Extreme" };
 
         private int S(int px) { return (int)Math.Round(px * _dpi); }
 
@@ -129,7 +142,7 @@ namespace MHelper
             int y = hdr.Bottom + S(4);
 
             // --- CARD 1: MAIN POPUP CATEGORIES ---
-            var cardMain = CreateCard(pad, y, w, S(226), "MAIN TRAY POPUP");
+            var cardMain = CreateCard(pad, y, w, S(280), "MAIN TRAY POPUP");
             _chkTelemetry = CreateCheck("Live Header Telemetry (Temps, Fan RPMs, Watts & Health)", cpad, S(30));
             _chkPerf = CreateCheck("Performance Mode (Eco / Balanced / Extreme)", cpad, S(57));
             _chkFans = CreateCheck("Fans & Cooling (Auto / Silent / Cooler Boost)", cpad, S(84));
@@ -137,7 +150,9 @@ namespace MHelper
             _chkBattery = CreateCheck("Battery Charge Limit (60% / 80% / 100% & Slider)", cpad, S(138));
             _chkKeyboardRgb = CreateCheck("Keyboard RGB Button (USB Mystic Light — Off / Static / Effects)", cpad, S(165));
             _chkHotkeys = CreateCheck("Hotkeys Button (MSI Fn keys — mic, mode key & more)", cpad, S(192));
-            cardMain.Controls.AddRange(new Control[] { _chkTelemetry, _chkPerf, _chkFans, _chkGpuMux, _chkBattery, _chkKeyboardRgb, _chkHotkeys });
+            _chkGpuBtn = CreateCheck("GPU Tuning Button (NVIDIA core / memory clock offsets)", cpad, S(219));
+            _chkOverlayBtn = CreateCheck("Overlay Button (in-game CPU / GPU / FPS stats)", cpad, S(246));
+            cardMain.Controls.AddRange(new Control[] { _chkTelemetry, _chkPerf, _chkFans, _chkGpuMux, _chkBattery, _chkKeyboardRgb, _chkHotkeys, _chkGpuBtn, _chkOverlayBtn });
             Controls.Add(cardMain);
             y += cardMain.Height + S(10);
 
@@ -167,6 +182,18 @@ namespace MHelper
             Controls.Add(cardEx);
             y += cardEx.Height + S(10);
 
+            // --- CARD 4: AUTOMATION ---
+            _padX = pad; _cardW = w;
+            _cardAuto = CreateCard(pad, y, w, S(94), "AUTOMATION");
+            _chkPerMode = CreateCheck("Separate fan curve & CPU limits for each performance mode", cpad, S(30));
+            _chkAuto = CreateCheck("Switch automatically on battery / plugged in", cpad, S(57));
+            _chkAuto.CheckedChanged += delegate { Relayout(); };
+            _pnlAuto = new Panel { Location = new Point(cpad + S(22), S(84)), Size = new Size(w - cpad * 2 - S(22), S(66)), BackColor = BgCard };
+            BuildAutoRows();
+            _cardAuto.Controls.AddRange(new Control[] { _chkPerMode, _chkAuto, _pnlAuto });
+            Controls.Add(_cardAuto);
+            y += _cardAuto.Height + S(10);
+
             _lblStatus = new Label
             {
                 Text = "Disabled categories are hidden and stop polling.",
@@ -195,10 +222,89 @@ namespace MHelper
             btnSave.Click += delegate { SaveAndClose(); };
 
             Controls.AddRange(new Control[] { btnEnableAll, btnDisableAll, btnSave, btnCancel });
+            _btnEnableAll = btnEnableAll; _btnDisableAll = btnDisableAll; _btnSave = btnSave; _btnCancel = btnCancel;
             y += S(42);
 
             ClientSize = new Size(ClientSize.Width, y);
         }
+
+        private void BuildAutoRows()
+        {
+            _hzValues.Clear();
+            _hzValues.Add(0); _hzValues.Add(-1); _hzValues.Add(-2);
+            var hzNames = new System.Collections.Generic.List<string> { "Screen: don't change", "Screen: lowest Hz", "Screen: highest Hz" };
+            try
+            {
+                foreach (int hz in DisplayRefresh.AvailableHz(DisplayRefresh.InternalDisplayName()))
+                {
+                    _hzValues.Add(hz);
+                    hzNames.Add("Screen: " + hz + " Hz");
+                }
+            }
+            catch { }
+
+            int lblW = S(78), gap = S(6);
+            int cw = (_pnlAuto.Width - lblW - gap) / 2 - gap;
+            for (int row = 0; row < 2; row++)
+            {
+                int ry = row * S(32);
+                _pnlAuto.Controls.Add(new Label
+                {
+                    Text = row == 0 ? "On battery" : "Plugged in",
+                    ForeColor = TextMuted,
+                    Font = UiFonts.Regular83,
+                    Location = new Point(0, ry + S(5)),
+                    AutoSize = true,
+                    UseMnemonic = false
+                });
+                ComboBox mode = CreateCombo(ModeChoices, lblW, ry, cw);
+                ComboBox hzBox = CreateCombo(hzNames.ToArray(), lblW + cw + gap, ry, cw);
+                _pnlAuto.Controls.Add(mode);
+                _pnlAuto.Controls.Add(hzBox);
+                if (row == 0) { _cmbBatMode = mode; _cmbBatHz = hzBox; } else { _cmbAcMode = mode; _cmbAcHz = hzBox; }
+            }
+        }
+
+        private ComboBox CreateCombo(string[] items, int x, int y, int w)
+        {
+            var c = new ComboBox
+            {
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                FlatStyle = FlatStyle.Flat,
+                BackColor = BgButton,
+                ForeColor = TextPrimary,
+                Location = new Point(x, y),
+                Width = w
+            };
+            c.Items.AddRange(items);
+            c.SelectedIndex = 0;
+            // Owner-drawn so the closed box and the list stay dark.
+            c.DrawMode = DrawMode.OwnerDrawFixed;
+            c.DrawItem += (s, e) =>
+            {
+                if (e.Index < 0) return;
+                bool sel = (e.State & DrawItemState.Selected) != 0 && (e.State & DrawItemState.ComboBoxEdit) == 0;
+                using (var b = new SolidBrush(sel ? AccentBlue : BgButton)) e.Graphics.FillRectangle(b, e.Bounds);
+                TextRenderer.DrawText(e.Graphics, c.Items[e.Index].ToString(), c.Font, e.Bounds, TextPrimary,
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+            };
+            return c;
+        }
+
+        // Shows the battery / plugged-in rows only while automatic switching is ticked.
+        private void Relayout()
+        {
+            if (_cardAuto == null || _btnSave == null) return;
+            _pnlAuto.Visible = _chkAuto.Checked;
+            _cardAuto.Height = _chkAuto.Checked ? S(94) + _pnlAuto.Height + S(4) : S(94);
+            int y = _cardAuto.Bottom + S(10);
+            _lblStatus.Top = y;
+            y += S(24);
+            _btnEnableAll.Top = _btnDisableAll.Top = _btnSave.Top = _btnCancel.Top = y;
+            ClientSize = new Size(ClientSize.Width, y + S(42));
+            _cardAuto.Invalidate();
+        }
+
 
         private void LoadState()
         {
@@ -215,6 +321,38 @@ namespace MHelper
             _chkHwSwitches.Checked = c.ShowHardwareSwitches;
             _chkMsiServices.Checked = c.ShowMsiServices;
             _chkHotkeys.Checked = c.ShowHotkeys;
+
+            _chkGpuBtn.Checked = _settings.GetExtraBool(MainForm.KeyCatGpu, true);
+            _chkOverlayBtn.Checked = _settings.GetExtraBool(MainForm.KeyCatOverlay, true);
+            _chkPerMode.Checked = _settings.PerModeEnabled;
+            _chkAuto.Checked = _settings.GetExtraBool(MainForm.KeyAutoEnabled, false);
+            SelectMode(_cmbBatMode, _settings.GetExtra(MainForm.KeyAutoBatMode, "None"));
+            SelectMode(_cmbAcMode, _settings.GetExtra(MainForm.KeyAutoAcMode, "None"));
+            SelectHz(_cmbBatHz, _settings.GetExtraInt(MainForm.KeyAutoBatHz, 0));
+            SelectHz(_cmbAcHz, _settings.GetExtraInt(MainForm.KeyAutoAcHz, 0));
+            Relayout();
+        }
+
+        private static void SelectMode(ComboBox c, string mode)
+        {
+            int i = Array.IndexOf(ModeChoices, mode);
+            c.SelectedIndex = i > 0 ? i : 0;
+        }
+
+        private void SelectHz(ComboBox c, int hz)
+        {
+            int i = _hzValues.IndexOf(hz);
+            c.SelectedIndex = i >= 0 ? i : 0;
+        }
+
+        private static string ModeValue(ComboBox c)
+        {
+            return c.SelectedIndex > 0 ? ModeChoices[c.SelectedIndex] : "None";
+        }
+
+        private int HzValue(ComboBox c)
+        {
+            return c.SelectedIndex >= 0 && c.SelectedIndex < _hzValues.Count ? _hzValues[c.SelectedIndex] : 0;
         }
 
         private void SetAllChecks(bool state)
@@ -231,6 +369,8 @@ namespace MHelper
             _chkHwSwitches.Checked = state;
             _chkMsiServices.Checked = state;
             _chkHotkeys.Checked = state;
+            _chkGpuBtn.Checked = state;
+            _chkOverlayBtn.Checked = state;
         }
 
         private void SaveAndClose()
@@ -252,6 +392,14 @@ namespace MHelper
             };
 
             _settings.UpdateCategories(updated);
+            _settings.SetExtra(MainForm.KeyCatGpu, _chkGpuBtn.Checked);
+            _settings.SetExtra(MainForm.KeyCatOverlay, _chkOverlayBtn.Checked);
+            _settings.PerModeEnabled = _chkPerMode.Checked;
+            _settings.SetExtra(MainForm.KeyAutoEnabled, _chkAuto.Checked);
+            _settings.SetExtra(MainForm.KeyAutoBatMode, ModeValue(_cmbBatMode));
+            _settings.SetExtra(MainForm.KeyAutoAcMode, ModeValue(_cmbAcMode));
+            _settings.SetExtra(MainForm.KeyAutoBatHz, HzValue(_cmbBatHz));
+            _settings.SetExtra(MainForm.KeyAutoAcHz, HzValue(_cmbAcHz));
             string err;
             if (!_settings.Save(out err))
             {

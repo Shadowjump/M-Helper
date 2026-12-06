@@ -1,0 +1,85 @@
+using System;
+using System.IO;
+using System.Threading;
+using MHelper.Hardware;
+
+namespace MHelper
+{
+    // GPU tuning, overlay and BIOS / driver update windows.
+    public sealed partial class MainForm
+    {
+        internal const string KeyCatGpu = "Cat.GpuTuning";
+        internal const string KeyCatOverlay = "Cat.Overlay";
+
+        private static bool? _nvapiPresent;
+
+        // File check only: loading NVAPI here could wake a sleeping NVIDIA GPU.
+        private static bool NvapiPresent
+        {
+            get
+            {
+                if (!_nvapiPresent.HasValue)
+                {
+                    try { _nvapiPresent = File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "nvapi64.dll")); }
+                    catch { _nvapiPresent = false; }
+                }
+                return _nvapiPresent.Value;
+            }
+        }
+
+        private bool ShowGpuButton { get { return NvapiPresent && _settings.GetExtraBool(KeyCatGpu, true); } }
+        private bool ShowOverlayButton { get { return _settings.GetExtraBool(KeyCatOverlay, true); } }
+
+        private OverlayService _overlay;
+
+        private void InitOverlay()
+        {
+            _overlay = new OverlayService(_settings,
+                () =>
+                {
+                    if (_acpi == null) return null;
+                    byte? t = _acpi.ReadEc(MsiAcpi.RegCpuTemp);
+                    return t.HasValue && t.Value > 0 && t.Value < 120 ? (int?)t.Value : null;
+                },
+                () =>
+                {
+                    double w; uint reasons;
+                    if (_intel != null && _intel.IsCpuSupported && _intel.TryReadLivePower(out w, out reasons) && w > 0) return w;
+                    return null;   // AMD: package power needs an MSR module M-Helper doesn't ship yet
+                });
+            _overlay.ApplySettings();
+        }
+
+        private void DisposeOverlay()
+        {
+            if (_overlay != null) { try { _overlay.Dispose(); } catch { } _overlay = null; }
+        }
+
+        private void OpenOverlayWindow()
+        {
+            if (!ShowOverlayButton || _overlay == null) return;
+            OpenSubWindow(() => new OverlayForm(_settings, _overlay));
+        }
+
+        private void OpenGpuWindow()
+        {
+            if (!ShowGpuButton) return;
+            OpenSubWindow(() => new GpuTuningForm(_settings, null));
+        }
+
+        /// <summary>Re-applies saved GPU clock offsets (quietly skipped while the GPU sleeps).</summary>
+        private void ApplyGpuTuningAsync(int delayMs)
+        {
+            if (!NvapiPresent || !_settings.GetExtraBool("Gpu.Enabled", false)) return;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    if (delayMs > 0) Thread.Sleep(delayMs);
+                    if (!IsDisposed) GpuTuning.ApplySaved(_settings);
+                }
+                catch { }
+            });
+        }
+    }
+}
