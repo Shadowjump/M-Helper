@@ -401,8 +401,8 @@ namespace MHelper
 
                     cy += S(48);
                     _chkUv = new CheckBox { Text = "CPU Undervolt (core + cache, experimental)", ForeColor = TextPrimary, Location = new Point(cpad, cy), AutoSize = true, UseMnemonic = false };
-                    _lblUvVal = new Label { Text = "-50 mV", Font = UiFonts.Semibold90, ForeColor = AccentRed, TextAlign = ContentAlignment.TopRight, Location = new Point(w - S(84), cy), Size = new Size(S(72), S(18)), UseMnemonic = false };
-                    _sldUv = new ModernSlider(IntelMsrController.MinUvMv, IntelMsrController.MaxUvMv, -50, 5, AccentRed)
+                    _lblUvVal = new Label { Text = "0 mV", Font = UiFonts.Semibold90, ForeColor = AccentRed, TextAlign = ContentAlignment.TopRight, Location = new Point(w - S(84), cy), Size = new Size(S(72), S(18)), UseMnemonic = false };
+                    _sldUv = new ModernSlider(IntelMsrController.MinUvMv, IntelMsrController.MaxUvMv, 0, 5, AccentRed)
                     {
                         BackColor = BgCard,
                         Location = new Point(cpad - S(4), cy + S(21)),

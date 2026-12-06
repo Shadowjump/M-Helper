@@ -8,6 +8,7 @@
   Blocked undervolt (BIOS protection) does not fail PL/temp or untick auto-apply; it unticks itself + amber hint.
 - Render check: Intel card forced on this AMD PC via a scratch harness → `release/ui-check_fans_intel_v1.0.5.png`.
 - **Released v1.0.5** (workflow zip verified: exe 1.0.5.0 + 3 modules). Replied on #1 (startup guess, undervolt test steps).
+- Undervolt slider now defaults to 0 mV (was -50); on main, not in the v1.0.5 download (no version bump).
 - Next: tomek98543 tests undervolt + Run on Startup on v1.0.5 (asked for exact error text and exe location).
 
 ## 2026-12-06 (later)

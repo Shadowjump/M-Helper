@@ -135,7 +135,7 @@ namespace MHelper.Hardware
         private bool _intelTempEnabled;
         private int _intelTempLimitC = 85;
         private bool _intelUvEnabled;
-        private int _intelUvMv = -50;
+        private int _intelUvMv = 0;
         private KeyboardRgbMode _rgbMode = KeyboardRgbMode.Static;
         private int _rgbColor = 0xE11D48;
         private int _rgbBrightness = 100;
