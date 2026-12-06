@@ -132,7 +132,7 @@ Click **Keyboard RGB** on the main popup to configure MSI Mystic Light USB keybo
 Without MSI Center, some MSI `Fn` keys do nothing. Click **Hotkeys** on the main popup to let M-Helper handle them:
 - **Defaults** (measured on a Vector A18 HX; your keys may differ):
   - **Mic key:** mutes / unmutes all microphones, shows a small popup and lights the key's LED while muted (LED on by default only where it's confirmed; tick **Light the mic key LED** to try it on other models).
-  - **MSI Center key:** opens M-Helper. **Bluetooth key:** opens Bluetooth settings. **Screen key (`Fn + →`)** and **crosshair key (`Fn + ↓`):** listed but set to **Do nothing**; pick an action if you want one (e.g. **Turn display off**).
+  - **MSI Center key:** switches performance mode (Eco → Balanced → Extreme) and shows the new mode in the popup. **Bluetooth key:** opens Bluetooth settings. **Screen key (`Fn + →`)** and **crosshair key (`Fn + ↓`):** listed but set to **Do nothing**; pick an action if you want one (e.g. **Turn display off**).
   - **Fan key (`Fn + ↑`):** the laptop switches the fans itself; M-Helper only shows the new fan mode.
 - **Change what a key does:** click the action next to it and pick another one, e.g. **Switch performance mode** (Eco → Balanced → Extreme), **Toggle Cooler Boost**, **Turn webcam on / off**, **Turn display off**, **Open M-Helper** or **Do nothing**.
 - **Add a key:** click **Add a key...**, press the key within 10 seconds, then pick its action. The bottom line always shows the last MSI key you pressed.

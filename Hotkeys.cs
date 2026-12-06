@@ -56,7 +56,7 @@ namespace MHelper
             var d = new Dictionary<string, HotkeyAction>(StringComparer.Ordinal);
             d["E071"] = HotkeyAction.MicMute;
             d["E03D"] = HotkeyAction.ShowFanMode;      // the laptop itself toggles Auto / Cooler Boost
-            d["E011"] = HotkeyAction.OpenMHelper;
+            d["E011"] = HotkeyAction.CyclePerformanceMode;   // MSI Center key: Eco -> Balanced -> Extreme
             d["E057"] = HotkeyAction.BluetoothSettings;
             d["E026"] = HotkeyAction.None;            // icon meaning unconfirmed; users can pick "Turn display off"
             d["E073"] = HotkeyAction.None;

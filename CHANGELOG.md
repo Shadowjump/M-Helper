@@ -8,7 +8,7 @@
 - Vector A18 HX scan codes (MSI Center gone): Esc/FnLock E075, F5 mic E071, F6 BT E057, F7 MSI-head E011,
   Fn+Up fan key E03D (firmware already toggles Auto/Cooler Boost → default = show fan mode only), Fn+Down crosshair
   E073, Fn+Right screen-off E026 (default None, icon unconfirmed), Fn+Left = MediaPlayPause. Volume/touchpad/screen + kbd brightness (F8) never reach
-  the hook. No MSI_Event WMI events fire. Owner's own map: E011 = cycle performance mode.
+  the hook. No MSI_Event WMI events fire. Default E011 (MSI key) = cycle performance mode (v1.0.6 re-published in place for this).
 - Mic LED = EC 0x2C bit 1 (verified on 182LIMS1). Mute = Core Audio, all active capture endpoints.
 - Eco (EC 0xD2=C2) turns the keyboard backlight off inside firmware; writing D3 (kbd level 80..83) or F5 doesn't
   relight it, only a real Fn+F8. Not fixable; documented.
