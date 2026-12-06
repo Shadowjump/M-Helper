@@ -1,6 +1,12 @@
 # M-Helper changelog (handoff notes; newest on top)
 
 ## 2026-12-06 (v1.0.5)
+- Self-update: footer link "Check for updates" → "Update to vX" → downloads release zip into memory, swaps files
+  (*.new → current, old → *.old, rollback on failure), restarts with `--after-update` (waits 20 s for the mutex),
+  new instance deletes *.old and refreshes the Program Files startup copy if it ran from elsewhere. Click-only
+  (no auto-check). Tested: GitHub check + swap incl. the running exe (scratch v1.0.4 copy), restart handoff with a
+  renamed mutex, footer render normal + large text. NOT tested: real elevated Program Files update (needs a v1.0.6).
+  v1.0.5 release rebuilt again in place to include it.
 - Intel CPU undervolt (experimental, untested on real MSI Intel hardware): Fans + Power slider -125..0 mV
   (default -50), core + cache via OC mailbox MSR 0x150, read-back ±2 mV, rollback on failure, "blocked" hint when
   BIOS Undervolt Protection is on. Saved as `IntelUvEnabled`/`IntelUvMv`, auto-applied with PL/temp. CLI `--uv=`.

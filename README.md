@@ -51,6 +51,7 @@ Inspired by **[G-Helper](https://github.com/seerge/g-helper)** (for ASUS laptops
   - **Keyboard RGB Sub-Window (`USB HID 0DB0:1605`):** Opens on demand via the **Keyboard RGB** button — driver-free Mystic Light control (`Off` / `Static` / `Breath` / `Cycle` / `Wave`), 8 color swatches + custom RGB picker, brightness slider, and `Slow / Medium / Fast` speed toggle.
   - **`aA` Text Size Toggle (`100%` / `150%`):** Instant header toggle enlarges all fonts and UI cards to `150%` readability mode (persisted in settings) alongside a centered dark Windows 11 tray menu.
   - **Run on Startup (No UAC):** Copies a protected build to `C:\Program Files\M-Helper` (Admin-only write ACLs) and registers a logon Scheduled Task.
+  - **Check for updates:** one click checks GitHub; a second click downloads the new release, swaps the files and restarts M-Helper (settings kept; no network access unless you click it).
 - **Fans + Power Sub-Window**
   - **AMD Ryzen SMU Tuning** via WHQL-signed **[PawnIO](https://pawnio.eu/)** + signed `RyzenSMU.bin`:
     - **All-Core Curve Optimizer (Undervolt):** `0` to `-30`

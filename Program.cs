@@ -87,7 +87,9 @@ namespace MHelper
         {
             try { SetDefaultDllDirectories(LoadLibrarySearchSystem32); } catch { }
             bool isTrayLaunch = args.Length == 1 && string.Equals(args[0], "--tray", StringComparison.OrdinalIgnoreCase);
-            if (args.Length > 0 && !isTrayLaunch)
+            // Started by the self-updater: open the UI once the old instance has exited.
+            bool isAfterUpdate = args.Length == 1 && string.Equals(args[0], Updater.RestartArg, StringComparison.OrdinalIgnoreCase);
+            if (args.Length > 0 && !isTrayLaunch && !isAfterUpdate)
             {
                 IntPtr stdOut = GetStdHandle(StdOutputHandle);
                 if (stdOut == IntPtr.Zero || stdOut == new IntPtr(-1))
@@ -102,7 +104,7 @@ namespace MHelper
                 bool ownsMutex = false;
                 try
                 {
-                    try { ownsMutex = singleInstance.WaitOne(0, false); }
+                    try { ownsMutex = singleInstance.WaitOne(isAfterUpdate ? 20000 : 0, false); }
                     catch (AbandonedMutexException) { ownsMutex = true; }
 
                     if (!ownsMutex)
@@ -115,6 +117,9 @@ namespace MHelper
                         catch { }
                         return 0;
                     }
+
+                    Updater.JustUpdated = isAfterUpdate;
+                    Updater.CleanupLeftovers();
 
                     using (EventWaitHandle activateEvent = TryCreateActivateEvent())
                     using (var settings = AppSettings.Load())

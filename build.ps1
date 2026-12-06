@@ -24,6 +24,7 @@ $outExe = if ($Out) { $Out } else { Join-Path $dir "M-Helper.exe" }
     /r:System.Windows.Forms.dll `
     /r:System.Management.dll `
     /r:System.ServiceProcess.dll `
+    /r:System.IO.Compression.dll `
     "$(Join-Path $dir 'AssemblyInfo.cs')" `
     "$(Join-Path $dir 'MsiAcpi.cs')" `
     "$(Join-Path $dir 'FirmwareGpuSwitch.cs')" `
@@ -37,6 +38,7 @@ $outExe = if ($Out) { $Out } else { Join-Path $dir "M-Helper.exe" }
     "$(Join-Path $dir 'ExtraForm.cs')" `
     "$(Join-Path $dir 'HardwareReport.cs')" `
     "$(Join-Path $dir 'MainForm.cs')" `
+    "$(Join-Path $dir 'Updater.cs')" `
     "$(Join-Path $dir 'Program.cs')"
 
 if ($LASTEXITCODE -ne 0) {

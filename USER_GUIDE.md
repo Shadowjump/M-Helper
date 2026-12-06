@@ -20,6 +20,9 @@ Welcome to **M-Helper** — a tiny, fast tray app that lets you control your MSI
 2. Check **Run on Startup (no UAC)** at the bottom-left.
 3. M-Helper copies itself to a protected `C:\Program Files\M-Helper` folder and registers a Windows scheduled task so it launches silently in the background every time you sign in.
 
+### Updating
+Click **Check for updates** at the bottom of the main popup. If a newer version is out, it changes to **Update to vX.Y.Z**: click it, confirm, and M-Helper downloads the new version from GitHub, replaces its files and restarts. Your settings and Run on Startup are kept. M-Helper only goes online when you click this.
+
 ### Optional: Replacing MSI Center
 If you want to stop or remove MSI Center completely:
 1. Click **Extra** at the bottom of the main popup.

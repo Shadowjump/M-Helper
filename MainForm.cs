@@ -798,6 +798,11 @@ namespace MHelper
         private CheckBox _chkStartup;
         private Button _btnExit;
         private Label _lblStatusMsg;
+        private Label _lnkUpdate;
+        private string _updateTag;          // newer release found on GitHub, e.g. "v1.0.6"
+        private bool _updateBusy;
+        private string _updateLinkText = "Check for updates";
+        private bool _updateLinkAccent;
         private bool _lastCustomFanActive;
 
         // Dynamic tray menu items
@@ -898,7 +903,21 @@ namespace MHelper
             }
             else
             {
-                if (StartupTask.IsInstalledBinaryOutdated())
+                if (Updater.JustUpdated)
+                {
+                    SetStatus("Updated to v" + Updater.CurrentVersion + ".", false);
+                    SetUpdateLink("Up to date", false);
+                    // Running from a folder other than Program Files: refresh the protected startup copy too.
+                    if (StartupTask.IsInstalledBinaryOutdated())
+                    {
+                        string ignoredExe;
+                        string copyErr = StartupTask.InstallCopyToProgramFiles(out ignoredExe);
+                        SetStatus(copyErr == null
+                            ? "Updated to v" + Updater.CurrentVersion + " (startup copy too)."
+                            : "Updated, but the startup copy could not be refreshed: " + copyErr, copyErr != null);
+                    }
+                }
+                else if (StartupTask.IsInstalledBinaryOutdated())
                 {
                     SetStatus("Startup copy in Program Files is older — re-toggle Startup to update.", true);
                 }
@@ -1385,7 +1404,158 @@ namespace MHelper
             _btnExit.Click += delegate { ExitApp(); };
             Controls.Add(_btnExit);
 
+            _lnkUpdate = new Label
+            {
+                AutoSize = false,
+                TextAlign = ContentAlignment.MiddleRight,
+                Font = UiFonts.Regular80,
+                BackColor = BgWindow,
+                Cursor = Cursors.Hand,
+                UseMnemonic = false
+            };
+            _lnkUpdate.Click += delegate { OnUpdateLinkClicked(); };
+            _lnkUpdate.MouseEnter += delegate { _lnkUpdate.ForeColor = TextPrimary; };
+            _lnkUpdate.MouseLeave += delegate { _lnkUpdate.ForeColor = _updateLinkAccent ? AccentBlue : TextMuted; };
+            _toolTip.SetToolTip(_lnkUpdate, "Check GitHub for a newer M-Helper. Updating downloads it, keeps your settings and restarts M-Helper.");
+            Controls.Add(_lnkUpdate);
+            LayoutUpdateLink(y);
+
             ClientSize = new Size(ClientSize.Width, y + S(38));
+        }
+
+        // --- Self-update (footer link between Run on Startup and Quit) ---
+
+        private void LayoutUpdateLink(int y)
+        {
+            if (_lnkUpdate == null) return;
+            int left = _chkStartup.Left + _chkStartup.PreferredSize.Width + S(6);
+            int right = _btnExit.Left - S(8);
+            _lnkUpdate.Bounds = new Rectangle(left, y, Math.Max(0, right - left), S(26));
+            SetUpdateLink(_updateLinkText, _updateLinkAccent);
+        }
+
+        private void SetUpdateLink(string text, bool accent)
+        {
+            _updateLinkText = text;
+            _updateLinkAccent = accent;
+            if (_lnkUpdate == null || _lnkUpdate.IsDisposed) return;
+            // Shorten when the footer is tight (large text).
+            string shown = text;
+            if (TextRenderer.MeasureText(shown, _lnkUpdate.Font).Width > _lnkUpdate.Width)
+            {
+                if (text == "Check for updates") shown = "Updates";
+                else if (text.StartsWith("Update to ", StringComparison.Ordinal)) shown = "Update " + text.Substring(10);
+            }
+            _lnkUpdate.Text = shown;
+            _lnkUpdate.ForeColor = accent ? AccentBlue : TextMuted;
+        }
+
+        private void RunOnUi(Action a)
+        {
+            if (IsDisposed || !IsHandleCreated) return;
+            try { BeginInvoke((Action)(() => { if (!IsDisposed) a(); })); } catch (InvalidOperationException) { }
+        }
+
+        private void OnUpdateLinkClicked()
+        {
+            if (_updateBusy) return;
+            if (_updateTag == null) CheckForUpdates();
+            else InstallUpdate();
+        }
+
+        private void CheckForUpdates()
+        {
+            _updateBusy = true;
+            SetUpdateLink("Checking…", false);
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string tag, err;
+                Version latest;
+                bool ok = Updater.TryGetLatest(out tag, out latest, out err);
+                RunOnUi(() =>
+                {
+                    _updateBusy = false;
+                    if (!ok)
+                    {
+                        SetUpdateLink("Check for updates", false);
+                        SetStatus(err, true);
+                    }
+                    else if (latest > Updater.CurrentVersion)
+                    {
+                        _updateTag = tag;
+                        SetUpdateLink("Update to " + tag, true);
+                        SetStatus("M-Helper " + tag + " is available. Click Update to install it.", false);
+                    }
+                    else
+                    {
+                        SetUpdateLink("Up to date", false);
+                        SetStatus("You have the latest version (v" + Updater.CurrentVersion + ").", false);
+                    }
+                });
+            });
+        }
+
+        private void InstallUpdate()
+        {
+            if (_gpuSwitchInProgress || _modalOpen)
+            {
+                SetStatus("Finish the GPU switch / open window first, then update.", true);
+                return;
+            }
+
+            string tag = _updateTag;
+            DialogResult ans;
+            _modalOpen = true;
+            try
+            {
+                ans = MessageBox.Show(
+                    this,
+                    "Download M-Helper " + tag + " from GitHub and restart M-Helper?\n\nYour settings are kept.",
+                    "Update M-Helper",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Question);
+            }
+            finally
+            {
+                _modalOpen = false;
+            }
+            if (ans != DialogResult.Yes) return;
+
+            _updateBusy = true;
+            SetUpdateLink("Updating…", false);
+            SetStatus("Downloading M-Helper " + tag + "…", false);
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string newExe;
+                string err = Updater.DownloadAndInstall(tag, out newExe);
+                RunOnUi(() =>
+                {
+                    _updateBusy = false;
+                    if (err != null)
+                    {
+                        SetUpdateLink("Update to " + tag, true);
+                        SetStatus(err, true);
+                        return;
+                    }
+                    try
+                    {
+                        // Not a crash: don't let the 60 s CPU-tuning guard fire on the restart.
+                        _settings.MarkCleanShutdown();
+                        Process.Start(new ProcessStartInfo(newExe, Updater.RestartArg)
+                        {
+                            UseShellExecute = false,
+                            WorkingDirectory = Path.GetDirectoryName(newExe)
+                        });
+                    }
+                    catch (Exception ex)
+                    {
+                        SetUpdateLink("Up to date", false);
+                        SetStatus("Updated to " + tag + ", but could not restart (" + ex.Message + "). Quit and start M-Helper again.", true);
+                        return;
+                    }
+                    ExitApp();
+                });
+            });
         }
 
         internal void ToggleFontSize()
@@ -1591,6 +1761,7 @@ namespace MHelper
 
                 _chkStartup.Location = new Point(pad, y + S(3));
                 _btnExit.Location = new Point(ClientSize.Width - pad - S(68), y);
+                LayoutUpdateLink(y);
 
                 ClientSize = new Size(ClientSize.Width, y + S(38));
             }
@@ -2560,7 +2731,7 @@ namespace MHelper
             return sawAdminOrSystemAllow;
         }
 
-        private static void ApplyProtectedFileAcl(string filePath)
+        internal static void ApplyProtectedFileAcl(string filePath)
         {
             var sec = new FileSecurity();
             sec.SetOwner(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null));
