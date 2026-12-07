@@ -1,6 +1,20 @@
 # M-Helper changelog (handoff notes; newest on top)
 
-## 2026-12-07 (v1.0.8, IN PROGRESS — WIP commit 0b00b62, builds, not released, not hardware-tested)
+## 2026-12-07 (v1.0.8 released)
+- Shipped: overlay, GPU tuning button, per-mode settings, battery/AC mode + Hz switching, BIOS/driver check. All opt-in.
+- Overlay redone RivaTuner-style after owner feedback: drawn INSIDE the foreground game's client area (top-left/right),
+  hidden when the game isn't in front; no panel by default (Ovl.Opacity default 0); label = row colour, values white
+  (per-item colour overrides), small units; font Bahnschrift SemiBold (fallback Segoe UI Semibold); outline = text stamped
+  in black at offsets r≤2 then grid-fit fill (GraphicsPath+pen outline looked blobby at small sizes); row 3 label = API.
+- CPU watts on AMD: no MSR module needed — Windows PDH `\Energy Meter(RAPL_Package0_PKG)\Power` (mW) works on the 9955HX
+  (~16-18 W idle). Used by the overlay when the Intel MSR path gives nothing.
+- Tested on owner PC: battery/AC switch (Eco+60 / Extreme+240, popup), per-mode swap via EC D2 writes, GPU offsets
+  +50/+100 + limit 2000 read back then reset, overlay on OpenGL test window (CPU %, temp, W, GPU temp/W/VRAM, FPS, API).
+- Cost: idle WS 44→50 MB, private 33→27 MB, 0% CPU, threads 8→14; overlay on ≈ +30 MB WS, ~0.3% of one core. Exe 291→373 KB.
+- Owner ini still has Ovl.Enabled=True (from testing) + his Auto.* choices.
+- Next: user feedback; real DX12/Vulkan game check on a friend's machine; exclusive-fullscreen games may cover the overlay.
+
+### Build notes (v1.0.8 work log)
 - Owner asked (G-Helper gap list): 1-2 battery/plugged-in auto switching + refresh rate (opt-in, no clutter), 3 per-mode
   settings, 4 GPU tuning (own button), 5 overlay (3 rows, per-item toggles, font size, colour per item/row, top-left/right,
   GPU stats only while a game runs), 9 BIOS/driver check by exact model. Also: measure how much heavier the app gets.

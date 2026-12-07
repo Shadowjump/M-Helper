@@ -38,6 +38,12 @@ Inspired by **[G-Helper](https://github.com/seerge/g-helper)** (for ASUS laptops
 
 ## Features
 
+- **In-Game Overlay (RivaTuner-style)**
+  - Outlined text inside the game window: CPU usage / temp / watts, GPU temp / watts / VRAM, FPS + graphics API (DX12 / DX11 / Vulkan / OpenGL).
+  - FPS from Windows' own DXGI kernel events (ETW), with no injection into games. CPU watts from Windows' built-in RAPL energy meter. The NVIDIA GPU is only read while a game runs and the GPU is awake.
+- **GPU Tuning (NVIDIA):** core and memory clock offsets plus a max-clock limit, with its own button.
+- **Automation:** separate fan curve and CPU limits per performance mode, plus automatic mode and refresh-rate switching on battery / plugged in (both optional).
+- **BIOS & Driver Update Check:** queries MSI's support site for your exact model.
 - **`⚙ Settings` — Modular Per-Category UI**
   - Toggle any of the **12 categories** on or off (`Enable All` / `Disable All` / `Save & Apply`).
   - Disabled categories collapse with **zero empty gaps** and disable their corresponding EC / WMI / UEFI reads.

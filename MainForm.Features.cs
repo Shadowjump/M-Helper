@@ -45,7 +45,7 @@ namespace MHelper
                 {
                     double w; uint reasons;
                     if (_intel != null && _intel.IsCpuSupported && _intel.TryReadLivePower(out w, out reasons) && w > 0) return w;
-                    return null;   // AMD: package power needs an MSR module M-Helper doesn't ship yet
+                    return null;   // otherwise the overlay uses Windows' energy meter counter
                 });
             _overlay.ApplySettings();
         }

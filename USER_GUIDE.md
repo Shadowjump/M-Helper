@@ -162,7 +162,30 @@ Click **`⚙ Settings`** (top-right of the main popup) to toggle any of the **12
 
 ---
 
-## 8. Frequently Asked Questions
+## 8. Overlay, GPU Tuning, Automation & Updates (v1.0.8)
+
+### In-game overlay
+Click **Overlay** on the main popup. Like RivaTuner, it draws outlined text inside the game window (top left or top right), only while the game is in front:
+- Row 1: CPU usage, CPU temp, CPU watts. Row 2: GPU temp, GPU watts, VRAM. Row 3: FPS, labelled with the graphics API (DX12, DX11, Vulkan, OpenGL...).
+- Each item can be turned on or off. You can set the text size, a colour per row (the label) or per item (the value), and an optional background.
+- **Ctrl+Shift+Alt+O** shows or hides it (optional).
+- The NVIDIA GPU is only read while a game is running and the GPU is already awake, so the overlay never wakes it up.
+- Exclusive-fullscreen games may draw over it. Use borderless / windowed fullscreen.
+
+### GPU tuning (NVIDIA)
+Click **GPU** on the main popup (shown only on laptops with an NVIDIA GPU): core and memory clock offsets, plus an optional maximum core clock. Settings are re-applied after a restart and a mode change. **Reset** goes back to stock.
+
+### Automation (⚙ Settings → AUTOMATION)
+Both are off by default:
+- **Separate settings per performance mode:** fan curve and CPU limits are saved per mode (Eco / Balanced / Extreme) and swap in when the mode changes.
+- **Switch automatically on battery / plugged in:** pick a performance mode and a screen refresh rate for each.
+
+### BIOS & driver updates
+Right-click the tray icon → **BIOS & driver updates...** M-Helper asks MSI's support site about your exact laptop model and shows whether a newer BIOS or driver exists. It only links to MSI's page and never installs anything itself.
+
+---
+
+## 9. Frequently Asked Questions
 
 **Q: Why didn't GPU Mode change after clicking Restart?**  
 Windows Fast Startup turns normal restarts/shutdowns in some configurations into a partial hibernation. Click **Start → Power → Shut down** completely, wait a few seconds, and press the power button.
@@ -190,7 +213,7 @@ No. On laptops NVIDIA only lets the laptop's firmware set the GPU power limit; a
 
 ---
 
-## 9. Command-Line Shortcuts (Optional)
+## 10. Command-Line Shortcuts (Optional)
 
 You can also automate M-Helper from scripts, shortcuts, or PowerShell:
 

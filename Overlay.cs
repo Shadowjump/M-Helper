@@ -24,7 +24,7 @@ namespace MHelper
         public const int ItemCount = 7;
 
         public bool Enabled, Hotkey, Right, PerItem, ShowApi;
-        public int FontPt = 12, Opacity = 50, IntervalMs = 1000;
+        public int FontPt = 12, Opacity = 0, IntervalMs = 1000;
         public bool[] On = new bool[ItemCount];
         public Color[] RowColor = new Color[3];
         public Color?[] ItemColorRaw = new Color?[ItemCount];
@@ -41,10 +41,11 @@ namespace MHelper
             }
         }
 
+        // RivaTuner look: the row label takes the row colour, values are white unless the item has its own colour.
         public Color ColorOf(int item)
         {
             if (PerItem && ItemColorRaw[item].HasValue) return ItemColorRaw[item].Value;
-            return RowColor[RowOf(item)];
+            return Color.White;
         }
 
         public static string ToHex(Color c) { return (c.R << 16 | c.G << 8 | c.B).ToString("X6", CultureInfo.InvariantCulture); }
@@ -65,7 +66,7 @@ namespace MHelper
             c.PerItem = st.GetExtraBool("Ovl.PerItemColor", false);
             c.ShowApi = st.GetExtraBool("Ovl.ShowApi", true);
             c.FontPt = Math.Max(9, Math.Min(24, st.GetExtraInt("Ovl.FontSize", 12)));
-            c.Opacity = Math.Max(0, Math.Min(80, st.GetExtraInt("Ovl.Opacity", 50)));
+            c.Opacity = Math.Max(0, Math.Min(80, st.GetExtraInt("Ovl.Opacity", 0)));
             c.IntervalMs = st.GetExtraInt("Ovl.Interval", 1000) <= 500 ? 500 : 1000;
             for (int i = 0; i < ItemCount; i++)
             {
@@ -81,11 +82,13 @@ namespace MHelper
         }
     }
 
+    // One piece of overlay text. Kind: 0 = row label, 1 = value, 2 = unit (smaller, right after its value).
     internal struct OvlSeg
     {
         public string Text;
         public Color Col;
-        public OvlSeg(string t, Color c) { Text = t; Col = c; }
+        public int Kind;
+        public OvlSeg(string t, Color c, int kind) { Text = t; Col = c; Kind = kind; }
     }
 
     // Message-only window that owns the toggle hotkey (exists only while the overlay feature is enabled and the hotkey is on).
@@ -150,12 +153,10 @@ namespace MHelper
         [DllImport("gdi32.dll")] private static extern bool DeleteDC(IntPtr dc);
         [StructLayout(LayoutKind.Sequential)] private struct BLEND { public byte Op, Flags, SrcAlpha, AlphaFormat; }
 
-        private Font _font;
+        private Font _font, _small;
         private int _fontPt = -1;
-        private float _cw;
-        private int _lineH;
         private float _scale = 1f;
-        private int _cols;
+        private int _maxW;
         private string _lastKey = "";
 
         protected override CreateParams CreateParams
@@ -181,55 +182,105 @@ namespace MHelper
             try { uint d = GetDpiForSystem(); if (d >= 96 && d <= 480) _scale = d / 96f; } catch { }
         }
 
-        // New settings: forget the grown width so the box can shrink again.
-        public void ResetLayout() { _cols = 0; _lastKey = ""; }
+        // New settings: forget the grown width so the text block can shrink again.
+        public void ResetLayout() { _maxW = 0; _lastKey = ""; }
+
+        public void HideOverlay()
+        {
+            if (Visible) Hide();
+            _lastKey = "";
+        }
 
         private void EnsureFont(int pt)
         {
             if (_font != null && _fontPt == pt) return;
             if (_font != null) _font.Dispose();
+            if (_small != null) _small.Dispose();
             _fontPt = pt;
-            _font = new Font("Consolas", pt * _scale * 96f / 72f, FontStyle.Bold, GraphicsUnit.Pixel);
-            using (Bitmap b = new Bitmap(1, 1))
-            using (Graphics g = Graphics.FromImage(b))
-            {
-                g.TextRenderingHint = TextRenderingHint.AntiAlias;
-                _cw = g.MeasureString("WWWWWWWWWW", _font, 0, StringFormat.GenericTypographic).Width / 10f;
-            }
-            _lineH = _font.Height;
-            _cols = 0; _lastKey = "";
+            float px = pt * _scale * 96f / 72f;
+            string fam = PickFamily();
+            FontStyle st = fam == "Segoe UI" ? FontStyle.Bold : FontStyle.Regular;
+            _font = new Font(fam, px, st, GraphicsUnit.Pixel);
+            _small = new Font(fam, px * 0.7f, st, GraphicsUnit.Pixel);
+            _maxW = 0; _lastKey = "";
         }
 
-        public void Render(List<List<OvlSeg>> rows, OvlConfig cfg, Rectangle screen)
+        // Bahnschrift (Windows 10+, clean DIN-style) or Segoe UI Semibold.
+        private static string PickFamily()
         {
-            if (rows.Count == 0)
+            foreach (string n in new[] { "Bahnschrift SemiBold", "Bahnschrift", "Segoe UI Semibold" })
             {
-                if (Visible) Hide();
-                _lastKey = "";
-                return;
+                try { using (FontFamily f = new FontFamily(n)) if (f.IsStyleAvailable(FontStyle.Regular)) return n; } catch { }
             }
+            return "Segoe UI";
+        }
+
+        private static float Ascent(Font f)
+        {
+            FontFamily ff = f.FontFamily;
+            return f.Size * ff.GetCellAscent(f.Style) / ff.GetEmHeight(f.Style);
+        }
+
+        private static float TextW(Graphics g, string t, Font f)
+        {
+            if (string.IsNullOrEmpty(t)) return 0;
+            return g.MeasureString(t, f, PointF.Empty, StringFormat.GenericTypographic).Width;
+        }
+
+        /// <summary>Draws the rows inside area (the game's client area): outlined text, no panel unless a background is set.</summary>
+        public void Render(List<List<OvlSeg>> rows, OvlConfig cfg, Rectangle area)
+        {
+            if (rows.Count == 0 || area.Width < 50 || area.Height < 50) { HideOverlay(); return; }
             EnsureFont(cfg.FontPt);
 
-            int maxCols = 0;
             StringBuilder key = new StringBuilder();
             foreach (List<OvlSeg> row in rows)
             {
-                int n = 0;
-                foreach (OvlSeg s in row)
-                {
-                    n += s.Text.Length + 1;
-                    key.Append(s.Text).Append('|').Append(s.Col.ToArgb()).Append(';');
-                }
-                maxCols = Math.Max(maxCols, n - 1);
+                foreach (OvlSeg sg in row) key.Append(sg.Text).Append('|').Append(sg.Col.ToArgb()).Append(';');
                 key.Append('\n');
             }
-            _cols = Math.Max(_cols, maxCols);
-            int padX = (int)Math.Round(7 * _scale), padY = (int)Math.Round(5 * _scale), margin = (int)Math.Round(12 * _scale);
-            int w = (int)Math.Ceiling(_cols * _cw) + padX * 2;
-            int h = rows.Count * _lineH + padY * 2;
-            int x = cfg.Right ? screen.Right - w - margin : screen.Left + margin;
-            int y = screen.Top + margin;
-            key.Append(w).Append(',').Append(h).Append(',').Append(x).Append(',').Append(y).Append(',').Append(cfg.Opacity);
+
+            float big = _font.Size;
+            float gap = big * 0.55f, thin = big * 0.12f, lineH = big * 1.22f;
+            float aBig = Ascent(_font), aSmall = Ascent(_small);
+            int outlinePx = 2;
+            int pad = (cfg.Opacity > 0 ? (int)Math.Round(6 * _scale) : 0) + outlinePx + 1;
+
+            // positions: label column, then value+unit groups
+            List<List<float>> xs = new List<List<float>>();
+            float labelCol = 0, maxRow = 0;
+            using (Bitmap mb = new Bitmap(1, 1))
+            using (Graphics mg = Graphics.FromImage(mb))
+            {
+                mg.TextRenderingHint = TextRenderingHint.AntiAlias;
+                foreach (List<OvlSeg> row in rows)
+                    if (row.Count > 0 && row[0].Kind == 0) labelCol = Math.Max(labelCol, TextW(mg, row[0].Text, _font));
+                if (labelCol > 0) labelCol += gap;
+                foreach (List<OvlSeg> row in rows)
+                {
+                    List<float> px = new List<float>();
+                    float x = 0;
+                    bool first = true;
+                    foreach (OvlSeg sg in row)
+                    {
+                        if (sg.Kind == 0) { px.Add(0); x = labelCol; continue; }
+                        if (sg.Kind == 1) { if (!first) x += gap; first = false; }
+                        else x += thin;
+                        px.Add(x);
+                        x += TextW(mg, sg.Text, sg.Kind == 2 ? _small : _font);
+                    }
+                    xs.Add(px);
+                    maxRow = Math.Max(maxRow, x);
+                }
+            }
+            int w = (int)Math.Ceiling(maxRow) + pad * 2;
+            _maxW = Math.Max(_maxW, w);
+            w = _maxW;
+            int h = (int)Math.Ceiling(rows.Count * lineH) + pad * 2;
+            int margin = (int)Math.Round(10 * _scale);
+            int ox = cfg.Right ? area.Right - w - margin : area.Left + margin;
+            int oy = area.Top + margin;
+            key.Append(w).Append(',').Append(h).Append(',').Append(ox).Append(',').Append(oy).Append(',').Append(cfg.Opacity);
             string k = key.ToString();
             if (k == _lastKey && Visible) return;
             _lastKey = k;
@@ -251,20 +302,33 @@ namespace MHelper
                             g.FillPath(bg, gp);
                     }
                     StringFormat sf = StringFormat.GenericTypographic;
-                    float sh = Math.Max(1f, _scale);
-                    using (SolidBrush shadow = new SolidBrush(Color.FromArgb(170, 0, 0, 0)))
+                    g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+                    // 2 px black outline: the text stamped in black around each glyph, then the sharp coloured text on top.
+                    using (SolidBrush black = new SolidBrush(Color.Black))
                     {
-                        for (int ri = 0; ri < rows.Count; ri++)
+                        for (int pass = 0; pass < 2; pass++)
                         {
-                            int col = 0;
-                            float ty = padY + ri * _lineH;
-                            foreach (OvlSeg s in rows[ri])
+                            for (int ri = 0; ri < rows.Count; ri++)
                             {
-                                float tx = padX + col * _cw;
-                                g.DrawString(s.Text, _font, shadow, tx + sh, ty + sh, sf);
-                                using (SolidBrush fg = new SolidBrush(s.Col))
-                                    g.DrawString(s.Text, _font, fg, tx, ty, sf);
-                                col += s.Text.Length + 1;
+                                float rowTop = pad + ri * lineH;
+                                for (int si = 0; si < rows[ri].Count; si++)
+                                {
+                                    OvlSeg sg = rows[ri][si];
+                                    Font f = sg.Kind == 2 ? _small : _font;
+                                    float tx = (float)Math.Round(pad + xs[ri][si]);
+                                    float ty = (float)Math.Round(rowTop + (sg.Kind == 2 ? aBig - aSmall : 0));
+                                    if (pass == 0)
+                                    {
+                                        for (int dy = -outlinePx; dy <= outlinePx; dy++)
+                                            for (int dx = -outlinePx; dx <= outlinePx; dx++)
+                                                if ((dx != 0 || dy != 0) && dx * dx + dy * dy <= outlinePx * outlinePx + 1)
+                                                    g.DrawString(sg.Text, f, black, tx + dx, ty + dy, sf);
+                                    }
+                                    else
+                                    {
+                                        using (SolidBrush fg = new SolidBrush(sg.Col)) g.DrawString(sg.Text, f, fg, tx, ty, sf);
+                                    }
+                                }
                             }
                         }
                     }
@@ -273,7 +337,7 @@ namespace MHelper
                 IntPtr mem = CreateCompatibleDC(scr);
                 IntPtr hb = bmp.GetHbitmap(Color.FromArgb(0));
                 IntPtr old = SelectObject(mem, hb);
-                Point dst = new Point(x, y), src = Point.Empty;
+                Point dst = new Point(ox, oy), src = Point.Empty;
                 Size sz = new Size(w, h);
                 BLEND bl = new BLEND { Op = 0, Flags = 0, SrcAlpha = 255, AlphaFormat = 1 };
                 UpdateLayeredWindow(Handle, scr, ref dst, ref sz, mem, ref src, 0, ref bl, 2);
@@ -301,7 +365,7 @@ namespace MHelper
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing && _font != null) { _font.Dispose(); _font = null; }
+            if (disposing) { if (_font != null) { _font.Dispose(); _font = null; } if (_small != null) { _small.Dispose(); _small = null; } }
             base.Dispose(disposing);
         }
     }
@@ -309,6 +373,11 @@ namespace MHelper
     internal sealed class OverlayService : IDisposable
     {
         [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+        [DllImport("user32.dll")] private static extern bool GetClientRect(IntPtr h, out RECT r);
+        [DllImport("user32.dll")] private static extern bool ClientToScreen(IntPtr h, ref Point p);
+        [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr h);
+        [StructLayout(LayoutKind.Sequential)] private struct RECT { public int L, T, R, B; }
 
         private readonly AppSettings _settings;
         private readonly Func<int?> _cpuTempC;
@@ -420,22 +489,38 @@ namespace MHelper
                 int? ct = null; double? cp = null;
                 if (c.On[1] && _cpuTempC != null) { try { ct = _cpuTempC(); } catch { } }
                 if (c.On[2] && _cpuPowerW != null) { try { cp = _cpuPowerW(); } catch { } }
+                if (!cp.HasValue) cp = s.CpuPowerW;
                 List<List<OvlSeg>> rows = Compose(c, s, ct, cp);
 
-                Rectangle scr = Screen.PrimaryScreen.Bounds;
-                try
-                {
-                    IntPtr fw = GetForegroundWindow();
-                    if (fw != IntPtr.Zero && fw != _win.Handle) scr = Screen.FromHandle(fw).Bounds;
-                }
-                catch { }
+                // Like RivaTuner: drawn inside the game window, only while the game is in front.
+                Rectangle area = Rectangle.Empty;
+                if (s.GamePid != 0) area = GameArea(s.GamePid);
+                if (area.IsEmpty) rows.Clear();
                 StringBuilder dbg = new StringBuilder();
                 foreach (List<OvlSeg> rw in rows) { foreach (OvlSeg sg in rw) dbg.Append(sg.Text).Append(' '); dbg.Append(" / "); }
                 LastText = dbg.ToString();
-                _win.Render(rows, c, scr);
+                _win.Render(rows, c, area);
                 if (++_tick % Math.Max(1, 1000 / c.IntervalMs) == 0) _win.KeepTop();
             }
             catch { }
+        }
+
+        private Rectangle GameArea(int pid)
+        {
+            try
+            {
+                IntPtr fw = GetForegroundWindow();
+                if (fw == IntPtr.Zero || fw == _win.Handle || IsIconic(fw)) return Rectangle.Empty;
+                uint fp;
+                GetWindowThreadProcessId(fw, out fp);
+                if (fp != (uint)pid) return Rectangle.Empty;
+                RECT rc;
+                if (!GetClientRect(fw, out rc)) return Rectangle.Empty;
+                Point o = Point.Empty;
+                if (!ClientToScreen(fw, ref o)) return Rectangle.Empty;
+                return new Rectangle(o.X, o.Y, rc.R - rc.L, rc.B - rc.T);
+            }
+            catch { return Rectangle.Empty; }
         }
 
         private static string N0(double v) { return ((int)Math.Round(v)).ToString(CultureInfo.InvariantCulture); }
@@ -443,39 +528,41 @@ namespace MHelper
         internal static List<List<OvlSeg>> Compose(OvlConfig c, OvlSnapshot s, int? cpuTemp, double? cpuPower)
         {
             List<List<OvlSeg>> rows = new List<List<OvlSeg>>();
-            string dash = "—";
 
-            // Row 1: CPU
             List<OvlSeg> r1 = new List<OvlSeg>();
-            if (c.On[0]) r1.Add(new OvlSeg(s.CpuPercent.HasValue ? N0(s.CpuPercent.Value) + "%" : dash, c.ColorOf(0)));
-            if (c.On[1]) r1.Add(new OvlSeg(cpuTemp.HasValue ? cpuTemp.Value.ToString(CultureInfo.InvariantCulture) + "°C" : dash, c.ColorOf(1)));
-            if (c.On[2]) r1.Add(new OvlSeg(cpuPower.HasValue ? N0(cpuPower.Value) + "W" : dash, c.ColorOf(2)));
-            AddRow(rows, r1, "CPU ");
+            if (c.On[0]) Item(r1, c, 0, s.CpuPercent.HasValue ? N0(s.CpuPercent.Value) : null, "%");
+            if (c.On[1]) Item(r1, c, 1, cpuTemp.HasValue ? cpuTemp.Value.ToString(CultureInfo.InvariantCulture) : null, "°C");
+            if (c.On[2]) Item(r1, c, 2, cpuPower.HasValue ? N0(cpuPower.Value) : null, "W");
+            AddRow(rows, r1, "CPU", c.RowColor[0]);
 
-            // Row 2: GPU (all "—" collapses to one "GPU —")
             List<OvlSeg> r2 = new List<OvlSeg>();
-            bool any = s.GpuTempC.HasValue || s.GpuPowerW.HasValue || s.VramGB.HasValue;
-            if (c.On[3]) r2.Add(new OvlSeg(s.GpuTempC.HasValue ? s.GpuTempC.Value.ToString(CultureInfo.InvariantCulture) + "°C" : dash, c.ColorOf(3)));
-            if (c.On[4]) r2.Add(new OvlSeg(s.GpuPowerW.HasValue ? N0(s.GpuPowerW.Value) + "W" : dash, c.ColorOf(4)));
-            if (c.On[5]) r2.Add(new OvlSeg(s.VramGB.HasValue ? s.VramGB.Value.ToString("0.0", CultureInfo.InvariantCulture) + "GB" : dash, c.ColorOf(5)));
-            if (!any && r2.Count > 1) r2.RemoveRange(1, r2.Count - 1);
-            AddRow(rows, r2, "GPU ");
+            if (c.On[3]) Item(r2, c, 3, s.GpuTempC.HasValue ? s.GpuTempC.Value.ToString(CultureInfo.InvariantCulture) : null, "°C");
+            if (c.On[4]) Item(r2, c, 4, s.GpuPowerW.HasValue ? N0(s.GpuPowerW.Value) : null, "W");
+            if (c.On[5]) Item(r2, c, 5, s.VramGB.HasValue ? s.VramGB.Value.ToString("0.0", CultureInfo.InvariantCulture) : null, "GB");
+            AddRow(rows, r2, "GPU", c.RowColor[1]);
 
-            // Row 3: FPS (+ API)
+            // Row 3: the label is the graphics API (DX12, Vulkan, OpenGL...) like RivaTuner, or "FPS".
             if (c.On[6])
             {
-                string t = s.Fps.HasValue ? N0(s.Fps.Value) + " FPS" + (c.ShowApi && !string.IsNullOrEmpty(s.Api) ? " " + s.Api : "") : dash + " FPS";
                 List<OvlSeg> r3 = new List<OvlSeg>();
-                r3.Add(new OvlSeg(t, c.ColorOf(6)));
-                rows.Add(r3);
+                Item(r3, c, 6, s.Fps.HasValue ? N0(s.Fps.Value) : null, "FPS");
+                AddRow(rows, r3, c.ShowApi && !string.IsNullOrEmpty(s.Api) ? s.Api : "FPS", c.RowColor[2]);
             }
             return rows;
         }
 
-        private static void AddRow(List<List<OvlSeg>> rows, List<OvlSeg> row, string label)
+        // Missing values are left out (an all-missing row disappears).
+        private static void Item(List<OvlSeg> row, OvlConfig c, int item, string value, string unit)
+        {
+            if (value == null) return;
+            row.Add(new OvlSeg(value, c.ColorOf(item), 1));
+            row.Add(new OvlSeg(unit, c.ColorOf(item), 2));
+        }
+
+        private static void AddRow(List<List<OvlSeg>> rows, List<OvlSeg> row, string label, Color labelCol)
         {
             if (row.Count == 0) return;
-            row[0] = new OvlSeg(label + row[0].Text, row[0].Col);
+            row.Insert(0, new OvlSeg(label, labelCol, 0));
             rows.Add(row);
         }
 

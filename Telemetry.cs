@@ -17,6 +17,7 @@ namespace MHelper
         public int? GpuTempC;
         public double? GpuPowerW;
         public double? VramGB;
+        public double? CpuPowerW;
         public double? Fps;
         public string Api = "";
         public int GamePid;
@@ -212,7 +213,11 @@ namespace MHelper
         [StructLayout(LayoutKind.Sequential)] private struct FMT { public uint status; public double v; }
         [DllImport("pdh.dll")] private static extern uint PdhGetFormattedCounterValue(IntPtr c, uint fmt, out uint type, out FMT val);
 
-        private IntPtr _q, _c;
+        private IntPtr _q, _c, _pw;
+        private bool _pwOk;
+
+        /// <summary>CPU package power from Windows' built-in energy meter (RAPL, works on AMD and Intel), or null.</summary>
+        public double? PowerW;
         private bool _pdhOk;
         private long _i0, _k0, _u0;
 
@@ -225,6 +230,7 @@ namespace MHelper
                     if (PdhAddEnglishCounterW(_q, @"\Processor Information(_Total)\% Processor Utility", IntPtr.Zero, out _c) == 0)
                     {
                         _pdhOk = true;
+                        _pwOk = PdhAddEnglishCounterW(_q, @"\Energy Meter(RAPL_Package0_PKG)\Power", IntPtr.Zero, out _pw) == 0;
                         PdhCollectQueryData(_q);
                     }
                     else { PdhCloseQuery(_q); _q = IntPtr.Zero; }
@@ -245,6 +251,9 @@ namespace MHelper
                     uint ty; FMT f;
                     uint rc = PdhGetFormattedCounterValue(_c, 0x200, out ty, out f);
                     if (rc == 0 && (f.status == 0 || f.status == 1) && !double.IsNaN(f.v)) v = f.v;
+                    PowerW = null;
+                    if (_pwOk && PdhGetFormattedCounterValue(_pw, 0x200, out ty, out f) == 0 && (f.status == 0 || f.status == 1) && f.v > 0 && f.v < 1000000)
+                        PowerW = f.v / 1000.0;   // milliwatts
                 }
                 catch { }
             }
@@ -541,7 +550,7 @@ namespace MHelper
                 s.Api = _api.Get(game);
             }
 
-            if (_cpu != null) s.CpuPercent = _cpu.Read();
+            if (_cpu != null) { s.CpuPercent = _cpu.Read(); s.CpuPowerW = _cpu.PowerW; }
 
             // GPU: only with a game running AND the dGPU awake (D0)
             if (game != 0 && _gpu.PowerState() == 1)
