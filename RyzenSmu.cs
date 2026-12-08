@@ -737,29 +737,44 @@ namespace MHelper.Hardware
                         int idx = (int)one[0];
                         w.WriteLine("  Module code name : {0} ({1})", idx >= 0 && idx < ModuleCodeNames.Length ? ModuleCodeNames[idx] : "Undefined", idx);
                     }
+                    else w.WriteLine("  Module code name : failed ({0})", _lastExecError);
+                    w.WriteLine("  M-Helper CPU kind: {0}", _cpuKind);
                     if (Execute("ioctl_get_smu_version", new long[0], one))
                     {
                         uint v = unchecked((uint)one[0]);
                         w.WriteLine("  SMU firmware     : {0}.{1}.{2} (0x{3:X8})", (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF, v);
                     }
+                    else w.WriteLine("  SMU firmware     : failed ({0})", _lastExecError);
+
+                    // Read-only peek at the mailbox registers (no command is sent).
+                    var regs = new[] {
+                        new { Name = "MP1 (Ryzen AI) rsp", Addr = StrixMp1Rsp }, new { Name = "MP1 (Ryzen AI) arg0", Addr = StrixMp1Arg },
+                        new { Name = "PSMU (Ryzen AI) rsp", Addr = StrixPsmuRsp }, new { Name = "PSMU (Ryzen AI) arg0", Addr = StrixPsmuArg },
+                        new { Name = "MP1 (Zen4 HX) rsp", Addr = Mp1AddrRsp }, new { Name = "RSMU (Zen4 HX) rsp", Addr = RsmuAddrRsp } };
+                    foreach (var r in regs)
+                    {
+                        uint val;
+                        if (Read32(r.Addr, out val)) w.WriteLine("  {0,-20}: 0x{1:X8}  (@0x{2:X})", r.Name, val, r.Addr);
+                        else w.WriteLine("  {0,-20}: read failed ({1})", r.Name, _lastExecError);
+                    }
 
                     long[] two = new long[2];
                     if (!Execute("ioctl_resolve_pm_table", new long[0], two))
                     {
-                        w.WriteLine("  PM table         : could not be located");
+                        w.WriteLine("  PM table         : could not be located ({0})", _lastExecError);
                         return;
                     }
                     w.WriteLine("  PM table version : 0x{0:X8} (base 0x{1:X})", unchecked((uint)two[0]), two[1]);
                     if (!Execute("ioctl_update_pm_table", new long[0], new long[0]))
                     {
-                        w.WriteLine("  PM table         : refresh failed");
+                        w.WriteLine("  PM table         : refresh failed ({0})", _lastExecError);
                         return;
                     }
                     Thread.Sleep(100);
                     long[] table = new long[512]; // 4 KB, the module maps one page
                     if (!Execute("ioctl_read_pm_table", new long[0], table))
                     {
-                        w.WriteLine("  PM table         : read failed");
+                        w.WriteLine("  PM table         : read failed ({0})", _lastExecError);
                         return;
                     }
                     int last = table.Length - 1;
@@ -873,8 +888,11 @@ namespace MHelper.Hardware
             return Execute("ioctl_write_smu_register", new long[] { unchecked((long)reg), unchecked((long)value) }, new long[0]);
         }
 
+        private string _lastExecError;
+
         private bool Execute(string fnName, long[] inArgs, long[] outArgs)
         {
+            _lastExecError = null;
             if (!IsLoaded) return false;
 
             byte[] req = new byte[FunctionNameBytes + (inArgs.Length * 8)];
@@ -889,11 +907,11 @@ namespace MHelper.Hardware
             uint respLen = resp != null ? (uint)resp.Length : 0u;
             uint returned;
             bool ok = DeviceIoControl(_device, IoctlExecuteFn, req, (uint)req.Length, resp, respLen, out returned, IntPtr.Zero);
-            if (!ok) return false;
+            if (!ok) { _lastExecError = "Win32 error " + Marshal.GetLastWin32Error(); return false; }
 
             if (resp != null && outArgs.Length > 0)
             {
-                if (returned < respLen) return false;
+                if (returned < respLen) { _lastExecError = "short reply " + returned + "/" + respLen + " bytes"; return false; }
                 Buffer.BlockCopy(resp, 0, outArgs, 0, outArgs.Length * 8);
             }
             return true;
