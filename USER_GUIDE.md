@@ -174,6 +174,7 @@ Click **`⚙ Settings`** (top-right of the main popup) to toggle any of the **12
 Click **Overlay** on the main popup. Like RivaTuner, it draws outlined text inside the game window (top left or top right), only while the game is in front:
 - Row 1: CPU usage, CPU temp, CPU watts. Row 2: GPU temp, GPU watts, VRAM. Row 3: FPS, labelled with the graphics API (DX12, DX11, Vulkan, OpenGL...).
 - Each item can be turned on or off. You can set the text size, a colour per row (the label) or per item (the value), and an optional background.
+- Pick a font (Default, Orbitron or Tomorrow). The Overlay window shows a live preview of how it will look.
 - A hotkey you pick (default **Ctrl+Shift+Alt+O**) shows or hides it: click the hotkey button, then press your combo.
 - The NVIDIA GPU is only read while a game is running and the GPU is already awake, so the overlay never wakes it up.
 - Exclusive-fullscreen games may draw over it. Use borderless / windowed fullscreen.

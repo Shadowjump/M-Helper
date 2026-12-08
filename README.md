@@ -159,6 +159,7 @@ M-Helper stands on the shoulders of awesome open-source projects and hardware re
 
 - **[Sergei (`seerge`) — G-Helper](https://github.com/seerge/g-helper)**: Inspiration for the clean, lightweight, single-popup tray UX philosophy.
 - **[namazso — PawnIO](https://pawnio.eu/) ([PawnIO.Setup](https://github.com/namazso/PawnIO.Setup) & [PawnIO.Modules](https://github.com/namazso/PawnIO.Modules))**: Author of the WHQL-signed, HVCI-safe PawnIO driver and the bundled `RyzenSMU.bin` (`LGPL-2.1-or-later`) module.
+- **Orbitron** ([The League of Moveable Type](https://github.com/theleagueof/orbitron)) and **Tomorrow** (Tony de Marco & Monica Rizzolli): overlay fonts, bundled under the SIL Open Font License 1.1 (`fonts/OFL-*.txt`).
 - **[BeardOverflow, ParkerReed & MControlSuite — msi-ec](https://github.com/BeardOverflow/msi-ec) ([MControlSuite/msi-ec](https://github.com/MControlSuite/msi-ec))**: Linux kernel MSI Embedded Controller register documentation (`CONF_G2_10` / `182LIMS1.1`).
 - **[JamesCJ60 — Universal x86 Tuning Utility (UXTU)](https://github.com/JamesCJ60/Universal-x86-Tuning-Utility)** & **[irusanov — SMUDebugTool](https://github.com/irusanov/SMUDebugTool)**: Reference documentation for AMD Socket AM5 / Fire Range SMU mailbox addresses and command opcodes.
 - **[LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor)**: Reference for user-mode PawnIO `DeviceIoControl` and `Global\Access_PCI` synchronization conventions.

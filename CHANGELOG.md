@@ -8,6 +8,11 @@
   fullscreen. Ends 3 s after exit, on unplug (`Game.OnlyAc`), when Never'd or disabled. Per-mode swap + battery/AC switching
   paused while a game holds settings. Switches serialized (`_switchGate`, `_switchPending`); no learn while start switch runs.
 - ETW session shared (`OvlEtwFps.Shared` Acquire/Drain/Release) and now restarts itself if stopped from outside (a 2nd copy).
+- Overlay font choice (owner picked): Default (Bahnschrift) / Orbitron (Black 900, fontsource static ttf; the Google
+  variable ttf only gives the thin default weight in GDI+) / Tomorrow Bold. Bundled as exe resources (`fonts/`, OFL texts
+  there), loaded with PrivateFontCollection.AddMemoryFont (`OvlFonts`), key `Ovl.Font`. Drawing moved into `OvlPainter`
+  (shared by the in-game window and the new live preview in the Overlay window's LOOK card). Press Start 2P tried, dropped.
+  build.ps1: Push-Location $dir + relative `/resource:fonts\x` (csc rejects a quoted path with spaces in /resource).
 - Overlay outline: smooth black stroke (text shapes at 3x, 1 px outside, bicubic shrink) + crisp grid-fit letters on top;
   owner found stamped outline "photoshop-y" and the all-shape version soft (L blurry, 4 hole filled).
 - Tested here: settings capture/restore/crash recovery (19 checks, temp ini); detection with GlTest via test hook
