@@ -44,6 +44,12 @@ namespace MHelper
         private CheckBox _chkPerMode;
         private CheckBox _chkAuto;
         private Panel _pnlAuto;
+        private CheckBox _chkGame, _chkGameAc;
+        private Panel _pnlGame;
+        private Label _lblGameProfile;
+
+        /// <summary>Set by MainForm: saves the current settings as the game profile.</summary>
+        public Action CaptureGameProfile { get; set; }
         private ComboBox _cmbBatMode, _cmbAcMode, _cmbBatHz, _cmbAcHz;
         private readonly System.Collections.Generic.List<int> _hzValues = new System.Collections.Generic.List<int>();
         private Button _btnEnableAll, _btnDisableAll, _btnSave, _btnCancel;
@@ -190,7 +196,11 @@ namespace MHelper
             _chkAuto.CheckedChanged += delegate { Relayout(); };
             _pnlAuto = new Panel { Location = new Point(cpad + S(22), S(84)), Size = new Size(w - cpad * 2 - S(22), S(66)), BackColor = BgCard };
             BuildAutoRows();
-            _cardAuto.Controls.AddRange(new Control[] { _chkPerMode, _chkAuto, _pnlAuto });
+            _chkGame = CreateCheck("Game mode: use my game settings while a game runs", cpad, S(84));
+            _chkGame.CheckedChanged += delegate { Relayout(); };
+            _pnlGame = new Panel { Location = new Point(cpad + S(22), S(111)), Size = new Size(w - cpad * 2 - S(22), S(62)), BackColor = BgCard };
+            BuildGameRows();
+            _cardAuto.Controls.AddRange(new Control[] { _chkPerMode, _chkAuto, _pnlAuto, _chkGame, _pnlGame });
             Controls.Add(_cardAuto);
             y += _cardAuto.Height + S(10);
 
@@ -265,6 +275,33 @@ namespace MHelper
             }
         }
 
+        private void BuildGameRows()
+        {
+            _lblGameProfile = new Label
+            {
+                ForeColor = TextMuted,
+                Font = UiFonts.Regular80,
+                Location = new Point(0, 0),
+                Size = new Size(_pnlGame.Width, S(18)),
+                AutoEllipsis = true,
+                UseMnemonic = false
+            };
+            var btnUse = CreateButton("Use my current settings", 0, S(24), S(170), S(28));
+            btnUse.Click += delegate
+            {
+                if (CaptureGameProfile != null) CaptureGameProfile();
+                _lblGameProfile.Text = "Saved: " + MainForm.DescribeGameProfile(_settings);
+                _lblGameProfile.ForeColor = TextPrimary;
+            };
+            var btnGames = CreateButton("Games…", btnUse.Right + S(6), S(24), S(76), S(28));
+            btnGames.Click += delegate { using (var f = new GamesForm(_settings)) f.ShowDialog(this); };
+            _chkGameAc = CreateCheck("Only plugged in", btnGames.Right + S(10), S(29));
+            _pnlGame.Controls.AddRange(new Control[] { _lblGameProfile, btnUse, btnGames, _chkGameAc });
+            var tip = new ToolTip();
+            tip.SetToolTip(btnUse, "Set things up the way you like to play (mode, fans, undervolt, CPU limits), then click this.");
+            tip.SetToolTip(btnGames, "See which programs were detected as games, or add one yourself.");
+        }
+
         private ComboBox CreateCombo(string[] items, int x, int y, int w)
         {
             var c = new ComboBox
@@ -296,7 +333,11 @@ namespace MHelper
         {
             if (_cardAuto == null || _btnSave == null) return;
             _pnlAuto.Visible = _chkAuto.Checked;
-            _cardAuto.Height = _chkAuto.Checked ? S(94) + _pnlAuto.Height + S(4) : S(94);
+            int gy = _chkAuto.Checked ? S(84) + _pnlAuto.Height + S(4) : S(84);
+            _chkGame.Top = gy;
+            _pnlGame.Top = gy + S(27);
+            _pnlGame.Visible = _chkGame.Checked;
+            _cardAuto.Height = gy + S(37) + (_chkGame.Checked ? _pnlGame.Height + S(4) : 0);
             int y = _cardAuto.Bottom + S(10);
             _lblStatus.Top = y;
             y += S(24);
@@ -330,6 +371,9 @@ namespace MHelper
             SelectMode(_cmbAcMode, _settings.GetExtra(MainForm.KeyAutoAcMode, "None"));
             SelectHz(_cmbBatHz, _settings.GetExtraInt(MainForm.KeyAutoBatHz, 0));
             SelectHz(_cmbAcHz, _settings.GetExtraInt(MainForm.KeyAutoAcHz, 0));
+            _chkGame.Checked = _settings.GetExtraBool(GameWatcher.KeyEnabled, false);
+            _chkGameAc.Checked = _settings.GetExtraBool(GameWatcher.KeyOnlyAc, true);
+            _lblGameProfile.Text = MainForm.DescribeGameProfile(_settings);
             Relayout();
         }
 
@@ -400,6 +444,8 @@ namespace MHelper
             _settings.SetExtra(MainForm.KeyAutoAcMode, ModeValue(_cmbAcMode));
             _settings.SetExtra(MainForm.KeyAutoBatHz, HzValue(_cmbBatHz));
             _settings.SetExtra(MainForm.KeyAutoAcHz, HzValue(_cmbAcHz));
+            _settings.SetExtra(GameWatcher.KeyEnabled, _chkGame.Checked);
+            _settings.SetExtra(GameWatcher.KeyOnlyAc, _chkGameAc.Checked);
             string err;
             if (!_settings.Save(out err))
             {

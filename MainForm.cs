@@ -986,6 +986,7 @@ namespace MHelper
             }
             if (e.Mode == PowerModes.Resume)
             {
+                try { BeginInvoke((Action)OnResumeGame); } catch { }
                 RyzenSnapshotSettings snap = _settings.GetSnapshot();
                 UiCategorySettings cats = _settings.GetCategories();
                 if (snap.AutoApplyOnStartup && cats.ShowRyzenTuning && _smu != null && _smu.IsCpuSupported)
@@ -1863,6 +1864,7 @@ namespace MHelper
                 using (var dlg = new SettingsForm(_settings))
                 {
                     _activeModal = dlg;
+                    dlg.CaptureGameProfile = CaptureCurrentAsGameProfile;
                     dlg.ShowDialog(this);
                     saved = dlg.SavedChanges;
                 }

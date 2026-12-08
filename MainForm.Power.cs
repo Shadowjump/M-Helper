@@ -27,6 +27,7 @@ namespace MHelper
             _modeWatch = new System.Windows.Forms.Timer { Interval = 3000 };
             _modeWatch.Tick += delegate { PollShiftMode(); };
             if (_acpi != null) _fanFollow = new FanFollowHotter(_acpi, _settings);
+            InitGameMode();
             UpdatePowerFeatures();
             InitOverlay();
 
@@ -40,6 +41,7 @@ namespace MHelper
         private void UpdatePowerFeatures()
         {
             UpdateFanFollow();
+            UpdateGameMode();
             if (_modeWatch == null) return;
             bool need = _settings.PerModeEnabled && _acpi != null && _acpi.CanWrite;
             if (need && !_modeWatch.Enabled) { _lastShift = ShiftMode.Unknown; PollShiftMode(); _modeWatch.Start(); }
@@ -48,6 +50,7 @@ namespace MHelper
 
         private void DisposePowerFeatures()
         {
+            EndGameOnExit();
             if (_modeWatch != null) { _modeWatch.Stop(); _modeWatch.Dispose(); _modeWatch = null; }
             DisposeOverlay();
             if (_fanFollow != null) { try { _fanFollow.Dispose(); } catch { } _fanFollow = null; }
@@ -100,7 +103,7 @@ namespace MHelper
             _lastShift = now;
             if (old == ShiftMode.Unknown || old == now) return;
             ApplyGpuTuningAsync(2000);
-            if (!_settings.PerModeEnabled) return;
+            if (!_settings.PerModeEnabled || GameHoldsSettings) return;   // a game profile owns the settings right now
 
             bool fanWasOn = _settings.GetCustomFanSettings().Enabled;
             _settings.CaptureModeProfile(old.ToString());
@@ -188,6 +191,7 @@ namespace MHelper
             if (modeName == "Eco") mode = ShiftMode.Eco;
             else if (modeName == "Balanced") mode = ShiftMode.Balanced;
             else if (modeName == "Extreme") mode = ShiftMode.Extreme;
+            if (GameHoldsSettings) mode = ShiftMode.Unknown;   // the game profile's mode wins until the game closes
             if (mode != ShiftMode.Unknown && _acpi != null && _acpi.CanWrite) ApplyShiftMode(mode);
 
             bool osd = announce && _settings.GetHotkeySettings().ShowOsd;

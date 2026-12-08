@@ -1,0 +1,99 @@
+{
+  "url": "https://api.github.com/repos/Shadowjump/M-Helper/issues/2",
+  "repository_url": "https://api.github.com/repos/Shadowjump/M-Helper",
+  "labels_url": "https://api.github.com/repos/Shadowjump/M-Helper/issues/2/labels{/name}",
+  "comments_url": "https://api.github.com/repos/Shadowjump/M-Helper/issues/2/comments",
+  "events_url": "https://api.github.com/repos/Shadowjump/M-Helper/issues/2/events",
+  "html_url": "https://github.com/Shadowjump/M-Helper/issues/2",
+  "id": 6780347559,
+  "node_id": "I_kwDOWD66eM8AAAABlCPkpw",
+  "number": 2,
+  "title": "[Hardware] Micro-Star International Co., Ltd. | Crosshair A16 HX D8WGKG | Crosshair A | 15PL.1",
+  "user": {
+    "login": "cesarcamps",
+    "id": 39138774,
+    "node_id": "MDQ6VXNlcjM5MTM4Nzc0",
+    "avatar_url": "https://avatars.githubusercontent.com/u/39138774?v=4",
+    "gravatar_id": "",
+    "url": "https://api.github.com/users/cesarcamps",
+    "html_url": "https://github.com/cesarcamps",
+    "followers_url": "https://api.github.com/users/cesarcamps/followers",
+    "following_url": "https://api.github.com/users/cesarcamps/following{/other_user}",
+    "gists_url": "https://api.github.com/users/cesarcamps/gists{/gist_id}",
+    "starred_url": "https://api.github.com/users/cesarcamps/starred{/owner}{/repo}",
+    "subscriptions_url": "https://api.github.com/users/cesarcamps/subscriptions",
+    "organizations_url": "https://api.github.com/users/cesarcamps/orgs",
+    "repos_url": "https://api.github.com/users/cesarcamps/repos",
+    "events_url": "https://api.github.com/users/cesarcamps/events{/privacy}",
+    "received_events_url": "https://api.github.com/users/cesarcamps/received_events",
+    "type": "User",
+    "user_view_type": "public",
+    "site_admin": false
+  },
+  "labels": [
+    {
+      "id": 13310917424,
+      "node_id": "LA_kwDOWD66eM8AAAADGWR7MA",
+      "url": "https://api.github.com/repos/Shadowjump/M-Helper/labels/enhancement",
+      "name": "enhancement",
+      "color": "a2eeef",
+      "default": true,
+      "description": "New feature or request",
+      "archived_at": null,
+      "archived_by": null
+    }
+  ],
+  "state": "open",
+  "locked": false,
+  "assignees": [
+
+  ],
+  "milestone": null,
+  "comments": 0,
+  "created_at": "2026-12-03T23:00:33Z",
+  "updated_at": "2026-12-03T23:00:33Z",
+  "closed_at": null,
+  "assignee": null,
+  "author_association": "NONE",
+  "issue_field_values": [
+
+  ],
+  "type": null,
+  "status": {
+    "id": 2,
+    "name": "Backlog",
+    "category": "backlog"
+  },
+  "active_lock_reason": null,
+  "sub_issues_summary": {
+    "total": 0,
+    "completed": 0,
+    "percent_completed": 0
+  },
+  "issue_dependencies_summary": {
+    "blocked_by": 0,
+    "total_blocked_by": 0,
+    "blocking": 0,
+    "total_blocking": 0
+  },
+  "body_html": "<p dir=\"auto\">M-Helper Hardware Report<br>\nM-Helper      : v1.0.0.0<br>\nGenerated     : 2026-12-03 22:57 UTC<br>\nRead-only report. Contains no serial numbers, UUIDs, computer name or user name.</p>\n<p dir=\"auto\">[System]<br>\nModel         : Micro-Star International Co., Ltd. | Crosshair A16 HX D8WGKG | Crosshair A | 15PL.1<br>\nMainboard     : Micro-Star International Co., Ltd. | MS-15PL | REV:1.0<br>\nBIOS          : American Megatrends International, LLC. | E15PLAMS.10B | 20260527000000.000000+000<br>\nCPU           : AMD Ryzen 9 8940HX with Radeon Graphics | 16 | 32<br>\nGPU           : AMD Radeon(TM) 610M | 32.0.21039.2003<br>\nGPU           : NVIDIA GeForce RTX 5070 Laptop GPU | 32.0.16.2147<br>\nWindows       : Microsoft Windows 11 Pro | 10.0.26300 | 64-bit</p>\n<p dir=\"auto\">[M-Helper Status]<br>\nWMI Version   : 2.8<br>\nEC Firmware   : 15PLIMS1.1060211202614:33:02<br>\nWrite Safety  : OK<br>\nCPU / GPU     : CPU 64C (1967 RPM) | GPU 53C (1904 RPM)<br>\nBattery       : 94% (AC) | Rate: 0.0W | Health: 95.0% | Limit: 60%<br>\nPerformance   : Balanced | Win Power: Balanced | CPU Boost: EfficientEnabled<br>\nFan / Cooling : Auto | Cooler Boost: OFF<br>\nExtra (EC)    : Webcam=OFF | FnWinSwap=DEFAULT<br>\nMSI Services  : 3 running / 4 installed<br>\nRyzen SMU     : CPU=Supported (MobileHxAm5) | PawnIO=v2.2.0.0 | RyzenSMU.bin=Verified (SHA-256 OK)<br>\nKeyboard RGB  : MysticLight MS-1603 (1462:1603)<br>\nGPU MUX Mode  : Active=Hybrid, Requested=Hybrid (MsiDCVarData[5]=0xB0, Supported=True, FastStartup=OFF)</p>\n<p dir=\"auto\">[Keyboard RGB device]<br>\nDetected      : VID_1462 PID_1603 (MysticLight MS-1603 (1462:1603))</p>\n<p dir=\"auto\">[MSI / SteelSeries USB + HID devices]<br>\nHID\\VID_1462&amp;PID_1603  (HID-compliant device)<br>\nUSB\\VID_1462&amp;PID_1603  (USB Input Device)</p>\n<p dir=\"auto\">[EC RAM dump 0x00-0xFF] (read-only, '--' = unreadable)<br>\n00 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F<br>\n0x00: 00 80 00 00 00 00 00 00 00 00 00 00 00 00 00 00<br>\n0x10: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00<br>\n0x20: 00 00 00 00 00 00 00 00 0A 05 00 00 00 00 09 43<br>\n0x30: 03 09 00 0D 01 00 50 81 44 16 78 3C 3A 02 E0 00<br>\n0x40: 00 00 5E 00 28 15 00 00 C8 13 A5 43 BD 0B 00 00<br>\n0x50: 00 00 00 00 00 02 00 00 00 00 00 00 00 00 00 00<br>\n0x60: 00 00 00 00 55 00 00 00 40 00 32 37 3A 44 4A 4E<br>\n0x70: 6E 20 00 20 30 3C 46 51 69 00 05 03 02 04 04 04<br>\n0x80: 35 00 32 37 3A 44 4A 4E 64 20 00 20 30 3C 46 51<br>\n0x90: 69 00 05 03 02 04 04 04 03 00 55 02 00 00 00 00<br>\n0xA0: 31 35 50 4C 49 4D 53 31 2E 31 30 36 30 32 31 31<br>\n0xB0: 32 30 32 36 31 34 3A 33 33 3A 30 32 00 00 00 08<br>\n0xC0: 00 00 06 23 00 00 5B 00 00 FB 00 FB 00 00 00 00<br>\n0xD0: 00 00 C1 83 0D 00 05 BC 00 01 00 00 00 00 00 00<br>\n0xE0: E2 00 00 28 15 00 00 40 00 00 00 00 00 9A 00 00<br>\n0xF0: 00 00 70 00 34 50 33 B0 00 00 00 00 00 01 01 00</p>",
+  "body_text": "M-Helper Hardware Report\nM-Helper      : v1.0.0.0\nGenerated     : 2026-12-03 22:57 UTC\nRead-only report. Contains no serial numbers, UUIDs, computer name or user name.\n[System]\nModel         : Micro-Star International Co., Ltd. | Crosshair A16 HX D8WGKG | Crosshair A | 15PL.1\nMainboard     : Micro-Star International Co., Ltd. | MS-15PL | REV:1.0\nBIOS          : American Megatrends International, LLC. | E15PLAMS.10B | 20260527000000.000000+000\nCPU           : AMD Ryzen 9 8940HX with Radeon Graphics | 16 | 32\nGPU           : AMD Radeon(TM) 610M | 32.0.21039.2003\nGPU           : NVIDIA GeForce RTX 5070 Laptop GPU | 32.0.16.2147\nWindows       : Microsoft Windows 11 Pro | 10.0.26300 | 64-bit\n[M-Helper Status]\nWMI Version   : 2.8\nEC Firmware   : 15PLIMS1.1060211202614:33:02\nWrite Safety  : OK\nCPU / GPU     : CPU 64C (1967 RPM) | GPU 53C (1904 RPM)\nBattery       : 94% (AC) | Rate: 0.0W | Health: 95.0% | Limit: 60%\nPerformance   : Balanced | Win Power: Balanced | CPU Boost: EfficientEnabled\nFan / Cooling : Auto | Cooler Boost: OFF\nExtra (EC)    : Webcam=OFF | FnWinSwap=DEFAULT\nMSI Services  : 3 running / 4 installed\nRyzen SMU     : CPU=Supported (MobileHxAm5) | PawnIO=v2.2.0.0 | RyzenSMU.bin=Verified (SHA-256 OK)\nKeyboard RGB  : MysticLight MS-1603 (1462:1603)\nGPU MUX Mode  : Active=Hybrid, Requested=Hybrid (MsiDCVarData[5]=0xB0, Supported=True, FastStartup=OFF)\n[Keyboard RGB device]\nDetected      : VID_1462 PID_1603 (MysticLight MS-1603 (1462:1603))\n[MSI / SteelSeries USB + HID devices]\nHID\\VID_1462&PID_1603  (HID-compliant device)\nUSB\\VID_1462&PID_1603  (USB Input Device)\n[EC RAM dump 0x00-0xFF] (read-only, '--' = unreadable)\n00 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F\n0x00: 00 80 00 00 00 00 00 00 00 00 00 00 00 00 00 00\n0x10: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00\n0x20: 00 00 00 00 00 00 00 00 0A 05 00 00 00 00 09 43\n0x30: 03 09 00 0D 01 00 50 81 44 16 78 3C 3A 02 E0 00\n0x40: 00 00 5E 00 28 15 00 00 C8 13 A5 43 BD 0B 00 00\n0x50: 00 00 00 00 00 02 00 00 00 00 00 00 00 00 00 00\n0x60: 00 00 00 00 55 00 00 00 40 00 32 37 3A 44 4A 4E\n0x70: 6E 20 00 20 30 3C 46 51 69 00 05 03 02 04 04 04\n0x80: 35 00 32 37 3A 44 4A 4E 64 20 00 20 30 3C 46 51\n0x90: 69 00 05 03 02 04 04 04 03 00 55 02 00 00 00 00\n0xA0: 31 35 50 4C 49 4D 53 31 2E 31 30 36 30 32 31 31\n0xB0: 32 30 32 36 31 34 3A 33 33 3A 30 32 00 00 00 08\n0xC0: 00 00 06 23 00 00 5B 00 00 FB 00 FB 00 00 00 00\n0xD0: 00 00 C1 83 0D 00 05 BC 00 01 00 00 00 00 00 00\n0xE0: E2 00 00 28 15 00 00 40 00 00 00 00 00 9A 00 00\n0xF0: 00 00 70 00 34 50 33 B0 00 00 00 00 00 01 01 00",
+  "body": "M-Helper Hardware Report\n  M-Helper      : v1.0.0.0\n  Generated     : 2026-12-03 22:57 UTC\n  Read-only report. Contains no serial numbers, UUIDs, computer name or user name.\n\n[System]\n  Model         : Micro-Star International Co., Ltd. | Crosshair A16 HX D8WGKG | Crosshair A | 15PL.1\n  Mainboard     : Micro-Star International Co., Ltd. | MS-15PL | REV:1.0\n  BIOS          : American Megatrends International, LLC. | E15PLAMS.10B | 20260527000000.000000+000\n  CPU           : AMD Ryzen 9 8940HX with Radeon Graphics | 16 | 32\n  GPU           : AMD Radeon(TM) 610M | 32.0.21039.2003\n  GPU           : NVIDIA GeForce RTX 5070 Laptop GPU | 32.0.16.2147\n  Windows       : Microsoft Windows 11 Pro | 10.0.26300 | 64-bit\n\n[M-Helper Status]\n  WMI Version   : 2.8\n  EC Firmware   : 15PLIMS1.1060211202614:33:02\n  Write Safety  : OK\n  CPU / GPU     : CPU 64C (1967 RPM) | GPU 53C (1904 RPM)\n  Battery       : 94% (AC) | Rate: 0.0W | Health: 95.0% | Limit: 60%\n  Performance   : Balanced | Win Power: Balanced | CPU Boost: EfficientEnabled\n  Fan / Cooling : Auto | Cooler Boost: OFF\n  Extra (EC)    : Webcam=OFF | FnWinSwap=DEFAULT\n  MSI Services  : 3 running / 4 installed\n  Ryzen SMU     : CPU=Supported (MobileHxAm5) | PawnIO=v2.2.0.0 | RyzenSMU.bin=Verified (SHA-256 OK)\n  Keyboard RGB  : MysticLight MS-1603 (1462:1603)\n  GPU MUX Mode  : Active=Hybrid, Requested=Hybrid (MsiDCVarData[5]=0xB0, Supported=True, FastStartup=OFF)\n\n[Keyboard RGB device]\n  Detected      : VID_1462 PID_1603 (MysticLight MS-1603 (1462:1603))\n\n[MSI / SteelSeries USB + HID devices]\n  HID\\VID_1462&PID_1603  (HID-compliant device)\n  USB\\VID_1462&PID_1603  (USB Input Device)\n\n[EC RAM dump 0x00-0xFF] (read-only, '--' = unreadable)\n        00 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F\n  0x00: 00 80 00 00 00 00 00 00 00 00 00 00 00 00 00 00\n  0x10: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00\n  0x20: 00 00 00 00 00 00 00 00 0A 05 00 00 00 00 09 43\n  0x30: 03 09 00 0D 01 00 50 81 44 16 78 3C 3A 02 E0 00\n  0x40: 00 00 5E 00 28 15 00 00 C8 13 A5 43 BD 0B 00 00\n  0x50: 00 00 00 00 00 02 00 00 00 00 00 00 00 00 00 00\n  0x60: 00 00 00 00 55 00 00 00 40 00 32 37 3A 44 4A 4E\n  0x70: 6E 20 00 20 30 3C 46 51 69 00 05 03 02 04 04 04\n  0x80: 35 00 32 37 3A 44 4A 4E 64 20 00 20 30 3C 46 51\n  0x90: 69 00 05 03 02 04 04 04 03 00 55 02 00 00 00 00\n  0xA0: 31 35 50 4C 49 4D 53 31 2E 31 30 36 30 32 31 31\n  0xB0: 32 30 32 36 31 34 3A 33 33 3A 30 32 00 00 00 08\n  0xC0: 00 00 06 23 00 00 5B 00 00 FB 00 FB 00 00 00 00\n  0xD0: 00 00 C1 83 0D 00 05 BC 00 01 00 00 00 00 00 00\n  0xE0: E2 00 00 28 15 00 00 40 00 00 00 00 00 9A 00 00\n  0xF0: 00 00 70 00 34 50 33 B0 00 00 00 00 00 01 01 00\n",
+  "closed_by": null,
+  "reactions": {
+    "url": "https://api.github.com/repos/Shadowjump/M-Helper/issues/2/reactions",
+    "total_count": 0,
+    "+1": 0,
+    "-1": 0,
+    "laugh": 0,
+    "hooray": 0,
+    "confused": 0,
+    "heart": 0,
+    "rocket": 0,
+    "eyes": 0
+  },
+  "timeline_url": "https://api.github.com/repos/Shadowjump/M-Helper/issues/2/timeline",
+  "performed_via_github_app": null,
+  "state_reason": null,
+  "pinned_comment": null
+}

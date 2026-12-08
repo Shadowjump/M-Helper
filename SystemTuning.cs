@@ -379,43 +379,91 @@ namespace MHelper.Hardware
         }
 
         /// <summary>Stores the current fan curve + CPU limits as the profile of this mode.</summary>
-        public void CaptureModeProfile(string mode)
+        public void CaptureModeProfile(string mode) { CaptureKeys("Mode." + mode + ".", PerModeKeys); }
+
+        /// <summary>Loads this mode's profile into the live settings. False when the mode has none yet (settings stay as they are).</summary>
+        public bool RestoreModeProfile(string mode) { return RestoreKeys("Mode." + mode + ".", PerModeKeys); }
+
+        // ---- Game mode: a full profile (per-mode keys + undervolt / Curve Optimizer) swapped in while a game runs ----
+        // Game.Profile.* = the game profile, Game.Saved.* = everyday settings while a game runs, Game.Active = swap in effect.
+        // Not under "Mode." so ClearModeProfiles never wipes it. Performance mode / Cooler Boost: Game.Profile.Shift / .CoolerBoost.
+        internal static readonly string[] GameKeys =
+        {
+            "CustomFanEnabled", "CustomFanCpu", "CustomFanGpu",
+            "IntelPl1Enabled", "IntelPl1Watts", "IntelPl2Enabled", "IntelPl2Watts", "IntelTempEnabled", "IntelTempLimitC",
+            "IntelUvEnabled", "IntelUvMv", "IntelUvCacheMv", "IntelUvLinked",
+            "RyzenTdpEnabled", "RyzenTdpWatts", "RyzenTempEnabled", "RyzenTempLimitC",
+            "RyzenCoEnabled", "RyzenCoAllCore"
+        };
+        public const string GameProfilePrefix = "Game.Profile.", GameSavedPrefix = "Game.Saved.";
+
+        public bool HasGameProfile { get { lock (_gate) return _extra.ContainsKey(GameProfilePrefix + "Saved"); } }
+        public void CaptureGameKeys(string prefix) { CaptureKeys(prefix, GameKeys); }
+        public bool RestoreGameKeys(string prefix) { return RestoreKeys(prefix, GameKeys); }
+
+        private void CaptureKeys(string prefix, string[] keys)
         {
             lock (_gate)
             {
                 var sb = new StringBuilder();
                 AppendIniLines(sb);
-                var wanted = new HashSet<string>(PerModeKeys, StringComparer.Ordinal);
+                var wanted = new HashSet<string>(keys, StringComparer.Ordinal);
+                foreach (string k in keys) _extra.Remove(prefix + k);   // no stale values from an older capture
                 foreach (string line in sb.ToString().Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
                 {
                     int eq = line.IndexOf('=');
                     if (eq <= 0) continue;
                     string k = line.Substring(0, eq);
-                    if (wanted.Contains(k)) _extra["Mode." + mode + "." + k] = line.Substring(eq + 1);
+                    if (wanted.Contains(k)) _extra[prefix + k] = line.Substring(eq + 1);
                 }
-                _extra["Mode." + mode + ".Saved"] = "True";
+                _extra[prefix + "Saved"] = "True";
             }
         }
 
-        /// <summary>Loads this mode's profile into the live settings. False when the mode has none yet (settings stay as they are).</summary>
-        public bool RestoreModeProfile(string mode)
+        private bool RestoreKeys(string prefix, string[] keys)
         {
             lock (_gate)
             {
-                if (!_extra.ContainsKey("Mode." + mode + ".Saved")) return false;
+                if (!_extra.ContainsKey(prefix + "Saved")) return false;
                 // Keys a profile lacks (e.g. no fan curve saved) fall back to "off".
+                var set = new HashSet<string>(keys, StringComparer.Ordinal);
                 _customFanEnabled = false;
                 _intelPl1Enabled = _intelPl2Enabled = _intelTempEnabled = false;
                 _ryzenTdpEnabled = _ryzenTempEnabled = false;
-                foreach (string key in PerModeKeys)
+                if (set.Contains("IntelUvEnabled")) _intelUvEnabled = false;
+                if (set.Contains("RyzenCoEnabled")) _ryzenCoEnabled = false;
+                foreach (string key in keys)
                 {
                     string v;
-                    if (_extra.TryGetValue("Mode." + mode + "." + key, out v)) ParseKey(this, key, v);
+                    if (_extra.TryGetValue(prefix + key, out v)) ParseKey(this, key, v);
                 }
                 if (!_categories.ShowCustomFanCurves || _customFanCpuSpeeds == null || _customFanGpuSpeeds == null)
                     _customFanEnabled = false;
                 return true;
             }
+        }
+
+        /// <summary>
+        /// Startup after a crash / kill during a game: puts the everyday settings back before anything is auto-applied.
+        /// A crash inside the 60 s CPU-tuning guard during a game blames the game profile's CPU part, not everyday auto-apply.
+        /// </summary>
+        private void RecoverFromGameLocked()
+        {
+            string act;
+            if (!_extra.TryGetValue("Game.Active", out act) || act != "True") return;
+            bool hadEveryday = _extra.ContainsKey(GameSavedPrefix + "Saved");
+            if (_ryzenApplyPending || _intelApplyPending)
+            {
+                _ryzenApplyPending = false;
+                _intelApplyPending = false;
+                foreach (string k in new[] { "IntelPl1Enabled", "IntelPl2Enabled", "IntelTempEnabled", "IntelUvEnabled",
+                                             "RyzenTdpEnabled", "RyzenTempEnabled", "RyzenCoEnabled" })
+                    _extra[GameProfilePrefix + k] = "False";
+                _extra["Game.CpuCrash"] = "True";
+            }
+            if (hadEveryday) RestoreKeys(GameSavedPrefix, GameKeys);
+            _extra["Game.Active"] = "False";
+            _extra["Game.Recovered"] = "True";   // MainForm puts the performance mode / Cooler Boost back and resets UV / CO
         }
 
         public void ClearModeProfiles()
@@ -733,8 +781,15 @@ namespace MHelper.Hardware
                     s._customFanEnabled = false;
                 }
 
+                bool gameRecovered = false;
+                lock (s._gate)
+                {
+                    string ga;
+                    if (s._extra.TryGetValue("Game.Active", out ga) && ga == "True") { s.RecoverFromGameLocked(); gameRecovered = true; }
+                }
+
                 // H4 Crash Guard: if RyzenApplyPending or IntelApplyPending is still True on startup, clear pending & auto-apply
-                bool needsGuardSave = false;
+                bool needsGuardSave = gameRecovered;
                 if (s._ryzenApplyPending)
                 {
                     s._crashGuardTriggered = true;

@@ -1,0 +1,278 @@
+using System;
+using System.Drawing;
+using System.Globalization;
+using System.Text;
+using System.Threading;
+using MHelper.Hardware;
+
+namespace MHelper
+{
+    // Game mode: while a game runs, the game profile (performance mode, Cooler Boost, fan curve, CPU limits,
+    // undervolt / Curve Optimizer) replaces the everyday settings; when the game closes, the everyday settings come back.
+    // Both sets live in m-helper.ini (Game.Profile.* / Game.Saved.*, Game.Active) so a crash mid-game recovers at startup.
+    // Changes made during a game are remembered in the game profile.
+    public sealed partial class MainForm
+    {
+        private GameWatcher _game;
+        private volatile bool _gameSwitching;
+
+        /// <summary>True while a game profile is active or being swapped: per-mode swaps and battery/AC mode changes wait.</summary>
+        private bool GameHoldsSettings { get { return _gameSwitching || (_game != null && _game.GameActive); } }
+
+        private struct CpuTuneState { public bool Uv, Co, Limits; }
+
+        private CpuTuneState CpuNow()
+        {
+            IntelSnapshotSettings i = _settings.GetIntelSnapshot();
+            RyzenSnapshotSettings r = _settings.GetSnapshot();
+            return new CpuTuneState
+            {
+                Uv = i.UvEnabled,
+                Co = r.CoEnabled,
+                Limits = i.Pl1Enabled || i.Pl2Enabled || i.TempEnabled || r.TdpEnabled || r.TempEnabled
+            };
+        }
+
+        private CpuTuneState CpuOfPrefix(string prefix)
+        {
+            Func<string, bool> b = k => string.Equals(_settings.GetExtra(prefix + k, "False"), "True", StringComparison.OrdinalIgnoreCase);
+            return new CpuTuneState
+            {
+                Uv = b("IntelUvEnabled"),
+                Co = b("RyzenCoEnabled"),
+                Limits = b("IntelPl1Enabled") || b("IntelPl2Enabled") || b("IntelTempEnabled") || b("RyzenTdpEnabled") || b("RyzenTempEnabled")
+            };
+        }
+
+        private ShiftMode ReadShiftNow()
+        {
+            if (_acpi == null) return ShiftMode.Unknown;
+            try { return ShiftModeFromByte(_acpi.ReadEc(MsiAcpi.RegShiftMode)); } catch { return ShiftMode.Unknown; }
+        }
+
+        private bool ReadCoolerBoostNow()
+        {
+            if (_acpi == null) return false;
+            byte? cb = _acpi.ReadEc(MsiAcpi.RegCoolerBoost);
+            return cb.HasValue && (cb.Value & 0x80) != 0;
+        }
+
+        private static ShiftMode ParseShift(string s)
+        {
+            if (s == "Eco") return ShiftMode.Eco;
+            if (s == "Balanced") return ShiftMode.Balanced;
+            if (s == "Extreme") return ShiftMode.Extreme;
+            return ShiftMode.Unknown;
+        }
+
+        private void InitGameMode()
+        {
+            _game = new GameWatcher(_settings, OnGameStart, OnGameEnd);
+            if (_settings.GetExtraBool("Game.Recovered", false)) RecoverAfterGameCrash();
+            _game.Update();
+        }
+
+        private void UpdateGameMode()
+        {
+            if (_game == null) return;
+            try { _game.Update(); } catch { }
+        }
+
+        /// <summary>Saves the current settings (incl. the current performance mode and Cooler Boost) as the game profile.</summary>
+        internal void CaptureCurrentAsGameProfile()
+        {
+            _settings.CaptureGameKeys(AppSettings.GameProfilePrefix);
+            ShiftMode m = ReadShiftNow();
+            if (m == ShiftMode.Eco || m == ShiftMode.Balanced || m == ShiftMode.Extreme) _settings.SetExtra(AppSettings.GameProfilePrefix + "Shift", m.ToString());
+            _settings.SetExtra(AppSettings.GameProfilePrefix + "CoolerBoost", ReadCoolerBoostNow());
+            _settings.SetExtra("Game.CpuCrash", null);
+            string e; _settings.Save(out e);
+        }
+
+        /// <summary>One line for the Settings window, e.g. "Extreme · custom fan curve · undervolt -50 mV".</summary>
+        internal static string DescribeGameProfile(AppSettings s)
+        {
+            if (!s.HasGameProfile) return "Not saved yet: your current settings with Extreme mode will be used.";
+            string p = AppSettings.GameProfilePrefix;
+            Func<string, bool> b = k => string.Equals(s.GetExtra(p + k, "False"), "True", StringComparison.OrdinalIgnoreCase);
+            var sb = new StringBuilder(s.GetExtra(p + "Shift", "Current mode"));
+            if (b("CoolerBoost")) sb.Append(" · Cooler Boost");
+            else sb.Append(b("CustomFanEnabled") ? " · custom fans" : " · auto fans");
+            if (b("IntelUvEnabled")) sb.Append(" · undervolt " + s.GetExtra(p + "IntelUvMv", "0") + " mV");
+            if (b("RyzenCoEnabled")) sb.Append(" · Curve Optimizer " + s.GetExtra(p + "RyzenCoAllCore", "0"));
+            if (b("IntelPl1Enabled") || b("IntelPl2Enabled") || b("IntelTempEnabled") || b("RyzenTdpEnabled") || b("RyzenTempEnabled"))
+                sb.Append(" · CPU limits");
+            return sb.ToString();
+        }
+
+        private void OnGameStart(int pid, string exe)
+        {
+            if (_acpi == null || !_acpi.CanWrite) return;
+            _gameSwitching = true;
+            try
+            {
+                ShiftMode cur = ReadShiftNow();
+                bool cb = ReadCoolerBoostNow();
+                CpuTuneState before = CpuNow();
+                bool fanWasOn = _settings.GetCustomFanSettings().Enabled;
+
+                if (!_settings.HasGameProfile)
+                {
+                    _settings.CaptureGameKeys(AppSettings.GameProfilePrefix);
+                    _settings.SetExtra(AppSettings.GameProfilePrefix + "Shift", "Extreme");
+                    _settings.SetExtra(AppSettings.GameProfilePrefix + "CoolerBoost", false);
+                }
+                if (_settings.PerModeEnabled && cur != ShiftMode.Unknown) _settings.CaptureModeProfile(cur.ToString());
+
+                _settings.CaptureGameKeys(AppSettings.GameSavedPrefix);
+                _settings.SetExtra(AppSettings.GameSavedPrefix + "Shift", cur != ShiftMode.Unknown ? cur.ToString() : "");
+                _settings.SetExtra(AppSettings.GameSavedPrefix + "CoolerBoost", cb);
+                _settings.SetExtra("Game.Active", true);
+                _settings.RestoreGameKeys(AppSettings.GameProfilePrefix);
+                string e; _settings.Save(out e);
+
+                ShiftMode target = ParseShift(_settings.GetExtra(AppSettings.GameProfilePrefix + "Shift", ""));
+                bool tcb = _settings.GetExtraBool(AppSettings.GameProfilePrefix + "CoolerBoost", false);
+                SwitchProfile(before, cur, target, cb, tcb, fanWasOn, null);
+                ShowOsd(true, "Game mode: " + exe + (target != ShiftMode.Unknown ? " · " + target : ""), AccentRed);
+                if (_activeModal is FansPowerForm) { try { _activeModal.Close(); } catch { } }
+            }
+            catch { _gameSwitching = false; }
+        }
+
+        private void OnGameEnd(string exe)
+        {
+            if (!_settings.GetExtraBool("Game.Active", false)) return;
+            _gameSwitching = true;
+            try
+            {
+                ShiftMode cur = ReadShiftNow();
+                bool cb = ReadCoolerBoostNow();
+                CpuTuneState before = CpuNow();
+                bool fanWasOn = _settings.GetCustomFanSettings().Enabled;
+
+                // Remember what the game ended with (changes made during the game stay in the game profile).
+                _settings.CaptureGameKeys(AppSettings.GameProfilePrefix);
+                if (cur != ShiftMode.Unknown && cur != ShiftMode.Sport) _settings.SetExtra(AppSettings.GameProfilePrefix + "Shift", cur.ToString());
+                _settings.SetExtra(AppSettings.GameProfilePrefix + "CoolerBoost", cb);
+
+                _settings.RestoreGameKeys(AppSettings.GameSavedPrefix);
+                _settings.SetExtra("Game.Active", false);
+                string e; _settings.Save(out e);
+
+                ShiftMode target = ParseShift(_settings.GetExtra(AppSettings.GameSavedPrefix + "Shift", ""));
+                bool tcb = _settings.GetExtraBool(AppSettings.GameSavedPrefix + "CoolerBoost", false);
+                SwitchProfile(before, cur, target, cb, tcb, fanWasOn, () => CheckPowerSource(true));
+                ShowOsd(true, "Game closed" + (target != ShiftMode.Unknown ? ": back to " + target : ""), AccentGreen);
+                if (_activeModal is FansPowerForm) { try { _activeModal.Close(); } catch { } }
+            }
+            catch { _gameSwitching = false; }
+        }
+
+        /// <summary>
+        /// Moves the hardware from the old settings to the (already loaded) new ones: performance mode, Cooler Boost,
+        /// undervolt / Curve Optimizer back to 0 when the new settings don't use them, then fan curve + CPU limits.
+        /// CPU limits reset with the performance mode; if the mode stays the same, it is bounced once to reset them.
+        /// </summary>
+        private void SwitchProfile(CpuTuneState before, ShiftMode curMode, ShiftMode target, bool curCb, bool targetCb, bool fanWasOn, Action after)
+        {
+            CpuTuneState now = CpuNow();
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    if (_acpi != null && _acpi.CanWrite)
+                    {
+                        if (target != ShiftMode.Unknown && target != curMode) _acpi.SetShiftMode(target);
+                        else if (target != ShiftMode.Unknown && before.Limits && !now.Limits)
+                        {
+                            _acpi.SetShiftMode(target == ShiftMode.Balanced ? ShiftMode.Extreme : ShiftMode.Balanced);
+                            Thread.Sleep(1500);
+                            _acpi.SetShiftMode(target);
+                        }
+                        if (targetCb != curCb) _acpi.SetCoolerBoost(targetCb);
+                    }
+
+                    UiCategorySettings cats = _settings.GetCategories();
+                    if (cats.ShowRyzenTuning && RyzenSmuController.IsPawnIoInstalled())
+                    {
+                        if (before.Uv && !now.Uv && _intel != null && _intel.IsCpuSupported)
+                            _settings.ApplyIntelWithCrashGuard(_intel, null, null, null, 0, 0);
+                        if (before.Co && !now.Co && _smu != null && _smu.IsCpuSupported)
+                            _settings.ApplyWithCrashGuard(_smu, 0, null, null);
+                    }
+                }
+                catch { }
+                ApplyModeProfileAsync(fanWasOn);   // fan curve + enabled CPU limits / UV / CO after the mode settles (~1.5 s)
+
+                Thread.Sleep(3500);
+                if (IsDisposed || !IsHandleCreated) { _gameSwitching = false; return; }
+                try
+                {
+                    BeginInvoke((Action)(() =>
+                    {
+                        _lastShift = ReadShiftNow();
+                        _gameSwitching = false;
+                        if (after != null) after();
+                        RefreshHardwareStateAsync(false);
+                    }));
+                }
+                catch { _gameSwitching = false; }
+            });
+        }
+
+        // Startup after a crash or kill during a game: AppSettings already put the everyday settings back.
+        private void RecoverAfterGameCrash()
+        {
+            _settings.SetExtra("Game.Recovered", null);
+            bool cpuCrash = _settings.GetExtraBool("Game.CpuCrash", false);
+            string e; _settings.Save(out e);
+            if (_acpi == null || !_acpi.CanWrite) return;
+            _gameSwitching = true;
+            CpuTuneState before = CpuOfPrefix(AppSettings.GameProfilePrefix);
+            bool fanWasOn = _settings.GetExtraBool(AppSettings.GameProfilePrefix + "CustomFanEnabled", false);
+            ShiftMode target = ParseShift(_settings.GetExtra(AppSettings.GameSavedPrefix + "Shift", ""));
+            bool tcb = _settings.GetExtraBool(AppSettings.GameSavedPrefix + "CoolerBoost", false);
+            SwitchProfile(before, ReadShiftNow(), target, ReadCoolerBoostNow(), tcb, fanWasOn, () => CheckPowerSource(true));
+            if (cpuCrash) SetStatus("PC crashed during a game: the game profile's CPU tuning was turned off.", true);
+        }
+
+        /// <summary>App closing during a game: put the everyday settings back right away.</summary>
+        private void EndGameOnExit()
+        {
+            if (_game == null) return;
+            try
+            {
+                if (_settings.GetExtraBool("Game.Active", false) && _acpi != null && _acpi.CanWrite)
+                {
+                    CpuTuneState before = CpuNow();
+                    bool fanWasOn = _settings.GetCustomFanSettings().Enabled;
+                    _settings.CaptureGameKeys(AppSettings.GameProfilePrefix);
+                    _settings.RestoreGameKeys(AppSettings.GameSavedPrefix);
+                    _settings.SetExtra("Game.Active", false);
+                    string e; _settings.Save(out e);
+                    CpuTuneState now = CpuNow();
+                    ShiftMode target = ParseShift(_settings.GetExtra(AppSettings.GameSavedPrefix + "Shift", ""));
+                    if (target != ShiftMode.Unknown) _acpi.SetShiftMode(target);
+                    if (ReadCoolerBoostNow() != _settings.GetExtraBool(AppSettings.GameSavedPrefix + "CoolerBoost", false))
+                        _acpi.SetCoolerBoost(!ReadCoolerBoostNow());
+                    CustomFanSettings fs = _settings.GetCustomFanSettings();
+                    if (fs.Enabled && fs.CpuSpeeds != null && fs.GpuSpeeds != null) _acpi.ApplyCustomFanSpeeds(fs.CpuSpeeds, fs.GpuSpeeds);
+                    else if (fanWasOn) _acpi.RestoreAutoFanMode(FanMode.Auto);
+                    if (before.Uv && !now.Uv && _intel != null && _intel.IsCpuSupported) _intel.ApplyTuning(null, null, null, 0, 0);
+                    if (before.Co && !now.Co && _smu != null && _smu.IsCpuSupported) _smu.ApplyTuning(0, null, null);
+                }
+            }
+            catch { }
+            try { _game.Dispose(); } catch { }
+            _game = null;
+        }
+
+        /// <summary>After sleep during a game: the firmware may have dropped the profile, apply it again.</summary>
+        private void OnResumeGame()
+        {
+            if (_game == null || !_game.GameActive) return;
+            ThreadPool.QueueUserWorkItem(delegate { Thread.Sleep(2000); ApplyModeProfileAsync(false); });
+        }
+    }
+}

@@ -46,8 +46,37 @@ namespace MHelper
         private delegate void EventRecordCallback(IntPtr rec);
         private static EventRecordCallback _cb;   // kept alive for the native side
 
+        /// <summary>One ETW session for the whole app (overlay + game mode). Use Acquire / Drain(id) / Release(id).</summary>
+        public static readonly OvlEtwFps Shared = new OvlEtwFps();
+
         private readonly object _lk = new object();
-        private Dictionary<uint, int> _counts = new Dictionary<uint, int>();
+        private readonly Dictionary<int, Dictionary<uint, int>> _consumers = new Dictionary<int, Dictionary<uint, int>>();
+        private int _nextId;
+        private readonly object _refLk = new object();
+
+        /// <summary>Registers a consumer (starts the session if needed). Returns its id, or 0 when ETW can't start.</summary>
+        public int Acquire()
+        {
+            lock (_refLk)
+            {
+                int id;
+                lock (_lk) { id = ++_nextId; _consumers[id] = new Dictionary<uint, int>(); }
+                if (!_running && !Start()) { lock (_lk) _consumers.Remove(id); return 0; }
+                return id;
+            }
+        }
+
+        /// <summary>Unregisters a consumer; the session stops when nobody uses it.</summary>
+        public void Release(int id)
+        {
+            if (id == 0) return;
+            lock (_refLk)
+            {
+                int left;
+                lock (_lk) { _consumers.Remove(id); left = _consumers.Count; }
+                if (left == 0) Stop();
+            }
+        }
         private ulong _session;
         private ulong _trace;
         private Thread _thread;
@@ -85,9 +114,12 @@ namespace MHelper
                 uint pid = (uint)Marshal.ReadInt32(r, 12);
                 lock (_lk)
                 {
-                    int c;
-                    _counts.TryGetValue(pid, out c);
-                    _counts[pid] = c + 1;
+                    foreach (Dictionary<uint, int> d in _consumers.Values)
+                    {
+                        int c;
+                        d.TryGetValue(pid, out c);
+                        d[pid] = c + 1;
+                    }
                 }
             }
             catch { }
@@ -148,7 +180,7 @@ namespace MHelper
 
                 _exitHandler = delegate { Stop(); };
                 AppDomain.CurrentDomain.ProcessExit += _exitHandler;
-                lock (_lk) { _counts = new Dictionary<uint, int>(); }
+                lock (_lk) { foreach (Dictionary<uint, int> d in _consumers.Values) d.Clear(); }
                 _running = true;
                 return true;
             }
@@ -160,12 +192,14 @@ namespace MHelper
             }
         }
 
-        public Dictionary<uint, int> Drain()
+        /// <summary>Presents per pid since this consumer's last Drain.</summary>
+        public Dictionary<uint, int> Drain(int id)
         {
             lock (_lk)
             {
-                Dictionary<uint, int> d = _counts;
-                _counts = new Dictionary<uint, int>();
+                Dictionary<uint, int> d;
+                if (!_consumers.TryGetValue(id, out d)) return new Dictionary<uint, int>();
+                _consumers[id] = new Dictionary<uint, int>();
                 return d;
             }
         }
@@ -451,7 +485,8 @@ namespace MHelper
 
         private sealed class Win { public double Dt; public Dictionary<uint, int> Counts; }
 
-        private readonly OvlEtwFps _etw = new OvlEtwFps();
+        private readonly OvlEtwFps _etw = OvlEtwFps.Shared;
+        private int _etwId;
         private readonly OvlGpuProbe _gpu = new OvlGpuProbe();
         private readonly OvlApiDetector _api = new OvlApiDetector();
         private readonly Queue<Win> _win = new Queue<Win>();
@@ -472,7 +507,7 @@ namespace MHelper
             _started = true;
             _cpu = new OvlCpuMeter();
             _win.Clear();
-            _etw.Start();
+            _etwId = _etw.Acquire();
             _sw = Stopwatch.StartNew();
             _last = 0;
         }
@@ -481,7 +516,8 @@ namespace MHelper
         {
             if (!_started) return;
             _started = false;
-            _etw.Stop();
+            _etw.Release(_etwId);
+            _etwId = 0;
             _gpu.Shutdown();
             if (_cpu != null) { _cpu.Close(); _cpu = null; }
             _win.Clear();
@@ -511,7 +547,7 @@ namespace MHelper
             double now = _sw.Elapsed.TotalSeconds;
             double dt = Math.Max(0.05, now - _last);
             _last = now;
-            _win.Enqueue(new Win { Dt = dt, Counts = _etw.Drain() });
+            _win.Enqueue(new Win { Dt = dt, Counts = _etw.Drain(_etwId) });
             double span = 0;
             foreach (Win w in _win) span += w.Dt;
             while (_win.Count > 1 && span - _win.Peek().Dt >= 0.95) span -= _win.Dequeue().Dt;

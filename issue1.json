@@ -1,0 +1,99 @@
+{
+  "url": "https://api.github.com/repos/Shadowjump/M-Helper/issues/1",
+  "repository_url": "https://api.github.com/repos/Shadowjump/M-Helper",
+  "labels_url": "https://api.github.com/repos/Shadowjump/M-Helper/issues/1/labels{/name}",
+  "comments_url": "https://api.github.com/repos/Shadowjump/M-Helper/issues/1/comments",
+  "events_url": "https://api.github.com/repos/Shadowjump/M-Helper/issues/1/events",
+  "html_url": "https://github.com/Shadowjump/M-Helper/issues/1",
+  "id": 6749430963,
+  "node_id": "I_kwDOWD66eM8AAAABkkwksw",
+  "number": 1,
+  "title": "[Hardware]",
+  "user": {
+    "login": "tomek98543",
+    "id": 364055995,
+    "node_id": "U_kgDOFbMNuw",
+    "avatar_url": "https://avatars.githubusercontent.com/u/364055995?v=4",
+    "gravatar_id": "",
+    "url": "https://api.github.com/users/tomek98543",
+    "html_url": "https://github.com/tomek98543",
+    "followers_url": "https://api.github.com/users/tomek98543/followers",
+    "following_url": "https://api.github.com/users/tomek98543/following{/other_user}",
+    "gists_url": "https://api.github.com/users/tomek98543/gists{/gist_id}",
+    "starred_url": "https://api.github.com/users/tomek98543/starred{/owner}{/repo}",
+    "subscriptions_url": "https://api.github.com/users/tomek98543/subscriptions",
+    "organizations_url": "https://api.github.com/users/tomek98543/orgs",
+    "repos_url": "https://api.github.com/users/tomek98543/repos",
+    "events_url": "https://api.github.com/users/tomek98543/events{/privacy}",
+    "received_events_url": "https://api.github.com/users/tomek98543/received_events",
+    "type": "User",
+    "user_view_type": "public",
+    "site_admin": false
+  },
+  "labels": [
+    {
+      "id": 13310917424,
+      "node_id": "LA_kwDOWD66eM8AAAADGWR7MA",
+      "url": "https://api.github.com/repos/Shadowjump/M-Helper/labels/enhancement",
+      "name": "enhancement",
+      "color": "a2eeef",
+      "default": true,
+      "description": "New feature or request",
+      "archived_at": null,
+      "archived_by": null
+    }
+  ],
+  "state": "open",
+  "locked": false,
+  "assignees": [
+
+  ],
+  "milestone": null,
+  "comments": 0,
+  "created_at": "2026-12-02T16:17:22Z",
+  "updated_at": "2026-12-02T16:17:22Z",
+  "closed_at": null,
+  "assignee": null,
+  "author_association": "NONE",
+  "issue_field_values": [
+
+  ],
+  "type": null,
+  "status": {
+    "id": 2,
+    "name": "Backlog",
+    "category": "backlog"
+  },
+  "active_lock_reason": null,
+  "sub_issues_summary": {
+    "total": 0,
+    "completed": 0,
+    "percent_completed": 0
+  },
+  "issue_dependencies_summary": {
+    "blocked_by": 0,
+    "total_blocked_by": 0,
+    "blocking": 0,
+    "total_blocking": 0
+  },
+  "body_html": "<p dir=\"auto\">Hey, I tested your program on my MSI Vector 16HX AI A2XWHG (with an Ultra 9 275HX processor). Practically all the features work, and it looks really great! However, I’ve run into an issue with saving a custom fan curve: after reboot the device, the custom fan curve simply reverts to the default settings instead of staying as the user-defined one. Otherwise, it’s a really cool program!</p>\n<p dir=\"auto\">WMI Version   : 2.8<br>\nEC Firmware   : 15M3EMS1.1131126202514:59:28<br>\nWrite Safety  : OK<br>\nCPU / GPU     : CPU 36C (2087 RPM) | GPU 28C (2087 RPM)<br>\nBattery       : 100% (AC) | Rate: 0,0W | Health: 93,4% | Limit: 100%<br>\nPerformance   : Extreme | Win Power: BestPerformance | CPU Boost: Aggressive<br>\nFan / Cooling : Advanced | Cooler Boost: OFF<br>\nExtra (EC)    : Webcam=ON | FnWinSwap=DEFAULT<br>\nMSI Services  : 0 running / 4 installed<br>\nRyzen SMU     : CPU=LOCKED (Non-AMD processor detected (Intel(R) Core(TM) Ultra 9 275HX); Ryzen SMU disabled.) | PawnIO=Not installed | RyzenSMU.bin=Verified (SHA-256 OK)<br>\nKeyboard RGB  : MysticLight MS-1603 (1462:1603)<br>\nGPU MUX Mode  : Active=Discrete, Requested=Discrete (MsiDCVarData[5]=0x35, Supported=True, FastStartup=OFF)</p>",
+  "body_text": "Hey, I tested your program on my MSI Vector 16HX AI A2XWHG (with an Ultra 9 275HX processor). Practically all the features work, and it looks really great! However, I’ve run into an issue with saving a custom fan curve: after reboot the device, the custom fan curve simply reverts to the default settings instead of staying as the user-defined one. Otherwise, it’s a really cool program!\nWMI Version   : 2.8\nEC Firmware   : 15M3EMS1.1131126202514:59:28\nWrite Safety  : OK\nCPU / GPU     : CPU 36C (2087 RPM) | GPU 28C (2087 RPM)\nBattery       : 100% (AC) | Rate: 0,0W | Health: 93,4% | Limit: 100%\nPerformance   : Extreme | Win Power: BestPerformance | CPU Boost: Aggressive\nFan / Cooling : Advanced | Cooler Boost: OFF\nExtra (EC)    : Webcam=ON | FnWinSwap=DEFAULT\nMSI Services  : 0 running / 4 installed\nRyzen SMU     : CPU=LOCKED (Non-AMD processor detected (Intel(R) Core(TM) Ultra 9 275HX); Ryzen SMU disabled.) | PawnIO=Not installed | RyzenSMU.bin=Verified (SHA-256 OK)\nKeyboard RGB  : MysticLight MS-1603 (1462:1603)\nGPU MUX Mode  : Active=Discrete, Requested=Discrete (MsiDCVarData[5]=0x35, Supported=True, FastStartup=OFF)",
+  "body": "Hey, I tested your program on my MSI Vector 16HX AI A2XWHG (with an Ultra 9 275HX processor). Practically all the features work, and it looks really great! However, I’ve run into an issue with saving a custom fan curve: after reboot the device, the custom fan curve simply reverts to the default settings instead of staying as the user-defined one. Otherwise, it’s a really cool program!\n\n\n\nWMI Version   : 2.8\n  EC Firmware   : 15M3EMS1.1131126202514:59:28\n  Write Safety  : OK\n  CPU / GPU     : CPU 36C (2087 RPM) | GPU 28C (2087 RPM)\n  Battery       : 100% (AC) | Rate: 0,0W | Health: 93,4% | Limit: 100%\n  Performance   : Extreme | Win Power: BestPerformance | CPU Boost: Aggressive\n  Fan / Cooling : Advanced | Cooler Boost: OFF\n  Extra (EC)    : Webcam=ON | FnWinSwap=DEFAULT\n  MSI Services  : 0 running / 4 installed\n  Ryzen SMU     : CPU=LOCKED (Non-AMD processor detected (Intel(R) Core(TM) Ultra 9 275HX); Ryzen SMU disabled.) | PawnIO=Not installed | RyzenSMU.bin=Verified (SHA-256 OK)\n  Keyboard RGB  : MysticLight MS-1603 (1462:1603)\n  GPU MUX Mode  : Active=Discrete, Requested=Discrete (MsiDCVarData[5]=0x35, Supported=True, FastStartup=OFF)",
+  "closed_by": null,
+  "reactions": {
+    "url": "https://api.github.com/repos/Shadowjump/M-Helper/issues/1/reactions",
+    "total_count": 0,
+    "+1": 0,
+    "-1": 0,
+    "laugh": 0,
+    "hooray": 0,
+    "confused": 0,
+    "heart": 0,
+    "rocket": 0,
+    "eyes": 0
+  },
+  "timeline_url": "https://api.github.com/repos/Shadowjump/M-Helper/issues/1/timeline",
+  "performed_via_github_app": null,
+  "state_reason": null,
+  "pinned_comment": null
+}
