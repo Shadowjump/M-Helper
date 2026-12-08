@@ -59,7 +59,7 @@ jobs:
         shell: powershell
         run: |
           New-Item -ItemType Directory -Path .\dist\M-Helper -Force | Out-Null
-          Copy-Item .\M-Helper.exe, .\RyzenSMU.bin, .\IntelMSR.bin, .\IntelMCHBAR.bin, .\README.md, .\USER_GUIDE.md, .\LICENSE, .\THIRD_PARTY_NOTICES.md -Destination .\dist\M-Helper\
+          Copy-Item .\M-Helper.exe, .\RyzenSMU.bin, .\IntelMSR.bin, .\IntelMCHBAR.bin, .\README.md, .\USER_GUIDE.md, .\LICENSE, .\THIRD_PARTY_NOTICES.md, .\fonts\OFL-orbitron.txt, .\fonts\OFL-tomorrow.txt -Destination .\dist\M-Helper\
           Compress-Archive -Path .\dist\M-Helper\* -DestinationPath .\dist\M-Helper-win-x64.zip -Force
 
       - name: Upload Build Artifact

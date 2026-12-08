@@ -1,6 +1,6 @@
 # M-Helper changelog (handoff notes; newest on top)
 
-## 2026-12-08 (Game mode, not released)
+## 2026-12-08 (v1.0.10 released: Game mode + overlay fonts)
 - Game mode (off by default, Settings → AUTOMATION): `GameMode.cs` (GameWatcher), `MainForm.Game.cs`, `GamesForm.cs`.
   Profile = PerModeKeys + UV/CO + `Game.Profile.Shift/.CoolerBoost`; everyday copy in `Game.Saved.*`; `Game.Active` persisted,
   crash recovery in `AppSettings.LoadFrom` (CPU apply pending at crash → profile CPU parts off, `Game.CpuCrash`).
@@ -20,7 +20,9 @@
   real app end to end on owner's A18: Extreme→Balanced + CO -25→-10 during game, back to Extreme / -25 after. Owner ini restored.
   NOT tested: Intel undervolt path, real games, unplug during game, sleep during game.
 - Owner is running the dev build (D:\...\M-Helper.exe), not the installed v1.0.9.
-- Next: owner tries it with a real game; release when asked.
+- Released v1.0.10 on request (tag push → Actions builds + publishes with .github/release-notes/v1.0.10.md). Zip now ships
+  fonts/OFL-*.txt; THIRD_PARTY_NOTICES section 3 credits the fonts.
+- Next: owner tries Game mode with a real game; watch issues for game detection misses.
 
 ## 2026-12-08 (v1.0.9 released)
 - Fans: separate vs linked detection (tomek #1: CPU fan 2000 rpm above GPU fan). New `FanLink.cs`. Check = CPU flat 20 /

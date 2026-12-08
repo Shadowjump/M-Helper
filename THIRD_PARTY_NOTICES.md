@@ -40,3 +40,11 @@ No source files were copied from the projects below, but M-Helper's design and h
    - Reference for user-mode PawnIO `DeviceIoControl` (`IoctlLoadBinary` / `IoctlExecuteFn`) calling conventions and `Global\Access_PCI` mutex synchronization.
 5. **[OpenRGB](https://gitlab.com/CalcProgrammer1/OpenRGB)** (`MSIKeyboard1565Controller`, `GPL-2.0-or-later`), **[LightShow](https://github.com/nixfred/lightshow)** by **[nixfred](https://github.com/nixfred)** (`GPL-3.0`), and **[mystickeys](https://github.com/blue0x1/mystickeys)** by **[blue0x1](https://github.com/blue0x1)**
    - Protocol documentation for MSI Mystic Light USB HID laptop keyboards (`0DB0:1605` / `MS-1565` / `MS-1603` / `MS-1801`), including 64-byte Feature Report `0x02` zone-select (`0x01`), effect keyframes (`0x02`), flash commit (`0xA0`), and flash reload (`0xB0`).
+
+## 3. Bundled Fonts — Orbitron & Tomorrow (overlay)
+
+Embedded in `M-Helper.exe` for the in-game overlay, unmodified, under the **SIL Open Font License 1.1**
+(full texts in [`fonts/OFL-orbitron.txt`](fonts/OFL-orbitron.txt) and [`fonts/OFL-tomorrow.txt`](fonts/OFL-tomorrow.txt)):
+
+- **Orbitron** (Black): Copyright 2018 The Orbitron Project Authors (https://github.com/theleagueof/orbitron), Reserved Font Name "Orbitron".
+- **Tomorrow** (Bold): Copyright 2019 The Tomorrow Project Authors (https://github.com/MonicaRizzolli/Tomorrow).
