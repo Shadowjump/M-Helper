@@ -1,5 +1,9 @@
 # M-Helper changelog (handoff notes; newest on top)
 
+## 2026-12-08 (issues)
+- #3 closed: mic key stopped after boot on Crosshair 17 HX AI = MSI Center taking it over; uninstall fixed it. Note added to USER_GUIDE §5.
+- #1: tester confirmed fans work (v1.0.9); reply drafted pointing to "Both fans follow the hotter chip" (not posted yet).
+
 ## 2026-12-08 (v1.0.10 released: Game mode + overlay fonts)
 - Game mode (off by default, Settings → AUTOMATION): `GameMode.cs` (GameWatcher), `MainForm.Game.cs`, `GamesForm.cs`.
   Profile = PerModeKeys + UV/CO + `Game.Profile.Shift/.CoolerBoost`; everyday copy in `Game.Saved.*`; `Game.Active` persisted,
