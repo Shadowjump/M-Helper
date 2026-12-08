@@ -146,6 +146,7 @@ Without MSI Center, some MSI `Fn` keys do nothing. Click **Hotkeys** on the main
 - **Add a key:** click **Add a key...**, press the key within 10 seconds, then pick its action. The bottom line always shows the last MSI key you pressed.
 - Keys that Windows already handles (volume, screen brightness, touchpad, …) keep working as before and can't be added.
 - **MSI Center running?** Then it handles these keys and M-Helper stays out of the way (the window tells you). Stop it in **Extra** to use M-Helper's hotkeys.
+- **Mic key works for a few seconds after boot, then stops?** Even when stopped, part of MSI Center can still take the mic key over. Uninstalling MSI Center (**Windows Settings → Apps**) fixed it for a user on a Crosshair 17 HX AI.
 - M-Helper only looks at keys Windows doesn't recognise, passes every key on unchanged, and never records anything you type.
 
 ---
