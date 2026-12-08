@@ -24,3 +24,6 @@ Desktop.ini
 .DS_Store
 reddit-post-*.md
 reddit/
+
+# Personal build (GPU curve undervolt + auto-tuner): never public
+Personal M-Helper/
