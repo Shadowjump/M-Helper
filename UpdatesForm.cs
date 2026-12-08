@@ -153,7 +153,7 @@ namespace MHelper
                 Font = UiFonts.Regular82,
                 ForeColor = TextMuted,
                 AutoSize = false,
-                Size = new Size(w - S(110) - S(10), S(30)),
+                Size = new Size(w - S(110) - S(10), S(30)), AutoEllipsis = true,
                 TextAlign = ContentAlignment.MiddleLeft,
                 UseMnemonic = false
             };

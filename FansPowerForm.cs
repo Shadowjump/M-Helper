@@ -547,7 +547,7 @@ namespace MHelper
                 cardRyzen.Controls.AddRange(new Control[] { _chkAutoApply, btnApplyRyzen });
 
                 cy += S(30);
-                _lblRyzenResult = new Label { Text = "", Font = UiFonts.Regular80, ForeColor = TextMuted, Location = new Point(cpad, cy), Size = new Size(w - cpad * 2, S(30)), UseMnemonic = false };
+                _lblRyzenResult = new Label { Text = "", Font = UiFonts.Regular80, ForeColor = TextMuted, Location = new Point(cpad, cy), Size = new Size(w - cpad * 2, S(30)), AutoEllipsis = true, UseMnemonic = false };
                 cardRyzen.Controls.Add(_lblRyzenResult);
 
                 body.Controls.Add(cardRyzen);

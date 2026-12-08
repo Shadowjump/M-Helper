@@ -208,7 +208,7 @@ namespace MHelper
         {
             // Windows reuses process ids: forget names after 30 s so a reused id is looked up again.
             int nowTick = Environment.TickCount;
-            if (unchecked(nowTick - _procInfoAt) > 30000) { _procInfo.Clear(); _procInfoAt = nowTick; }
+            if (_procInfo.Count == 0 || unchecked(nowTick - _procInfoAt) > 30000) { _procInfo.Clear(); _procInfoAt = nowTick; }
             KeyValuePair<string, string> kv;
             if (_procInfo.TryGetValue(pid, out kv)) { exe = kv.Key; path = kv.Value; return; }
             exe = ""; path = "";

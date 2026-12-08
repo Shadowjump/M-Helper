@@ -211,7 +211,7 @@ namespace MHelper
                 ForeColor = TextMuted,
                 Font = UiFonts.Regular82,
                 Location = new Point(pad, y),
-                Size = new Size(w, S(20)),
+                Size = new Size(w, S(20)), AutoEllipsis = true,
                 UseMnemonic = false
             };
             Controls.Add(_lblStatus);

@@ -200,7 +200,7 @@ namespace MHelper
                 Font = UiFonts.Regular82,
                 ForeColor = TextMuted,
                 AutoSize = false,
-                Size = new Size(w, S(20)),
+                Size = new Size(w, S(20)), AutoEllipsis = true,
                 UseMnemonic = false
             };
             Controls.AddRange(new Control[] { _btnAdd, _btnReset, _lblLast, _lblStatus });

@@ -121,4 +121,6 @@ Target reference machine: **MSI Vector A18 HX A9WHG** (`MS-182L` / SKU `182L.1`)
   - `FanFollowHotter`: stop waits for a running tick and the tick re-checks `_timer` / `FanLink.CheckRunning` right before the EC write (raised tables could be re-applied after the plain curves were restored).
   - `GameWatcher`: a refused `OpenProcess(SYNCHRONIZE)` falls back to a pid-alive check instead of ending the session (end/start loop on protected games); pid→exe cache expires after 30 s.
   - `Updater`: the redirected download must end on `https`; font licence texts added to the allow-list.
-  - Checked without findings: translated text is never compared, parsed or stored (logic uses English keys / `L.N`), no culture-sensitive parsing of ini values, hardware report forced English, all `Process.Start` targets are fixed paths or `https://` links, GDI objects in paint paths are disposed.
+  - Status labels use `AutoEllipsis`; the Updates hint sizes itself to its text (translated messages were cut off).
+  - Scans without findings (grep-level, hits opened): displayed text is not compared, parsed or stored except `AllHiddenStatusText` (compared with its own translated value); no culture-sensitive parsing of ini values; hardware report forced English; `Process.Start` targets are System32 tools, the app's own exe, or `https://` links.
+  - Scope: not a line-by-line pass. `MsiAcpi`, `RyzenSmu`, `SystemTuning`, `KeyboardRgb`, `FirmwareGpuSwitch` were only checked for what the i18n merge changed in them.

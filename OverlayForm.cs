@@ -256,7 +256,7 @@ namespace MHelper
                 ForeColor = TextMuted,
                 AutoSize = false,
                 Location = new Point(pad, y),
-                Size = new Size(w, S(20)),
+                Size = new Size(w, S(20)), AutoEllipsis = true,
                 UseMnemonic = false
             };
             Controls.Add(_lblStatus);

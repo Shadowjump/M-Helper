@@ -177,7 +177,7 @@ namespace MHelper
             _lblStatus = new Label
             {
                 Text = "", Font = UiFonts.Regular82, ForeColor = TextMuted,
-                Location = new Point(pad, y), Size = new Size(w, S(36)), UseMnemonic = false
+                Location = new Point(pad, y), Size = new Size(w, S(36)), AutoEllipsis = true, UseMnemonic = false
             };
             Controls.AddRange(new Control[] { _lblNow, _lblStatus });
             y += S(42);
