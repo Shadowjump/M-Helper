@@ -127,9 +127,29 @@ namespace MHelper
         /// <summary>Speed the EC uses at temp t: slot 0 below T0, slot i (1..6) from T(i-1) up.</summary>
         public static int StepDuty(int[] speeds, int[] temps, int t)
         {
+            return speeds[StepIndex(temps, t)];
+        }
+
+        public static int StepIndex(int[] temps, int t)
+        {
             int idx = 0;
             for (int i = 0; i < 6; i++) if (t >= temps[i]) idx = i + 1;
-            return speeds[idx];
+            return idx;
+        }
+
+        /// <summary>
+        /// Like StepIndex, but only steps down once t is HystC below the step's threshold. The EC holds a fan step until
+        /// the temp drops a few degrees under it; without this the other fan dropped while this one stayed up (tomek #1).
+        /// </summary>
+        public static int StepIndexSticky(int[] temps, int t, int prevIdx, int hystC)
+        {
+            int idx = StepIndex(temps, t);
+            if (prevIdx > idx && prevIdx >= 1 && prevIdx <= 6)
+            {
+                int down = StepIndex(temps, t + hystC);
+                idx = Math.Max(idx, Math.Min(prevIdx, down));
+            }
+            return idx;
         }
     }
 
@@ -149,7 +169,9 @@ namespace MHelper
         private int[] _cpuTemps, _gpuTemps;
         private int[] _lastCpu, _lastGpu;
         private int _n;
-
+        private int _cpuIdx = -1, _gpuIdx = -1;
+        private const int HystC = 6;          // °C a chip must cool below a step before its fan counts as stepped down
+        private const int LowerAfterTicks = 8; // ~16 s of a lower floor before slowing the other fan
         public FanFollowHotter(MsiAcpi acpi, AppSettings settings) { _acpi = acpi; _settings = settings; }
 
         public bool Running { get { return _timer != null; } }
@@ -171,7 +193,7 @@ namespace MHelper
             bool want = Wanted(out fs);
             if (want && _timer == null)
             {
-                _lastFloor = -1; _cpuTemps = null; _gpuTemps = null;
+                _lastFloor = -1; _cpuTemps = null; _gpuTemps = null; _cpuIdx = -1; _gpuIdx = -1;
                 _timer = new System.Threading.Timer(delegate { Tick(); }, null, 500, 2000);
             }
             else if (!want && _timer != null)
@@ -215,8 +237,11 @@ namespace MHelper
                 byte? ct = _acpi.ReadEc(MsiAcpi.RegCpuTemp), gt = _acpi.ReadEc(MsiAcpi.RegGpuTemp);
                 if (!ct.HasValue || !gt.HasValue || ct.Value == 0 || ct.Value > 120 || gt.Value > 120) return;
 
-                int floor = Math.Max(FanLink.StepDuty(fs.CpuSpeeds, _cpuTemps, ct.Value),
-                                     FanLink.StepDuty(fs.GpuSpeeds, _gpuTemps, gt.Value));
+                // What each fan really runs at: its own (sanitized) curve at its chip's step, with the EC's hysteresis.
+                _cpuIdx = FanLink.StepIndexSticky(_cpuTemps, ct.Value, _cpuIdx, HystC);
+                _gpuIdx = FanLink.StepIndexSticky(_gpuTemps, gt.Value, _gpuIdx, HystC);
+                int floor = Math.Max(MsiAcpi.SanitizeFanSpeeds(fs.CpuSpeeds)[_cpuIdx],
+                                     MsiAcpi.SanitizeFanSpeeds(fs.GpuSpeeds)[_gpuIdx]);
                 if (floor == _lastFloor)
                 {
                     _lowerTicks = 0;
@@ -224,7 +249,7 @@ namespace MHelper
                     if (++_n % 5 != 0 || TablesMatch()) return;
                     _lastFloor = -1;
                 }
-                if (_lastFloor >= 0 && floor < _lastFloor && ++_lowerTicks < 3) return;   // slow down only after ~6 s
+                if (_lastFloor >= 0 && floor < _lastFloor && ++_lowerTicks < LowerAfterTicks) return;
                 _lowerTicks = 0;
 
                 int[] cpu = new int[7], gpu = new int[7];
