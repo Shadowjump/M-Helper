@@ -238,6 +238,7 @@ namespace MHelper
             {
                 string cardTitle = _isIntelMode
                     ? "INTEL CPU TUNING (PL1 / PL2, TEMP & UNDERVOLT)"
+                    : IsStrix ? "RYZEN AI CPU TUNING (TEST BUILD, READ-ONLY)"
                     : "RYZEN CPU TUNING (CURVE OPTIMIZER + TDP LIMITER)";
                 string cardTip = _isIntelMode
                     ? "• PL1 / PL2 Watt Limits: Caps sustained (PL1) and short burst (PL2) CPU power in Watts via MSR 0x610.\n" +
@@ -273,7 +274,9 @@ namespace MHelper
                 }
                 else if (pawnVer != null)
                 {
-                    statusText = "PawnIO v" + pawnVer + " (WHQL-signed, HVCI safe) — Ready";
+                    statusText = IsStrix
+                        ? "PawnIO v" + pawnVer + " installed — ready for the Hardware Report"
+                        : "PawnIO v" + pawnVer + " (WHQL-signed, HVCI safe) — Ready";
                     statusColor = AccentGreen;
                     if (_isIntelMode)
                     {
@@ -302,6 +305,7 @@ namespace MHelper
                 {
                     statusText = _isIntelMode
                         ? "PawnIO driver not installed (needed for Intel Watt & Temp limits)"
+                        : IsStrix ? "PawnIO driver not installed (needed to read the CPU for the report)"
                         : "PawnIO driver not installed (needed for Ryzen SMU undervolt & TDP)";
                     statusColor = AccentAmber;
                 }
@@ -553,6 +557,20 @@ namespace MHelper
                 cy += S(30);
                 _lblRyzenResult = new Label { Text = "", Font = UiFonts.Regular80, ForeColor = TextMuted, Location = new Point(cpad, cy), Size = new Size(w - cpad * 2, S(30)), UseMnemonic = false };
                 cardRyzen.Controls.Add(_lblRyzenResult);
+
+                if (IsStrix)
+                {
+                    // Diagnostic build: nothing here writes to the CPU until a Hardware Report confirms the SMU layout.
+                    // Only the status row, Install PawnIO and the instruction stay; the card shrinks to fit.
+                    foreach (Control c in cardRyzen.Controls)
+                    {
+                        if (c == _lblPawnStatus || c == _btnInstallPawn || c == _lblRyzenResult) continue;
+                        if (c is Button || c is CheckBox || c is ModernSlider || (c is Label && c.Top > S(40))) { c.Enabled = false; c.Visible = false; }
+                    }
+                    _lblRyzenResult.Location = new Point(cpad, S(56));
+                    _lblRyzenResult.Size = new Size(w - cpad * 2, S(34));
+                    cardRyzen.Height = S(98);
+                }
 
                 body.Controls.Add(cardRyzen);
                 y += cardRyzen.Height + S(10);
@@ -991,6 +1009,18 @@ namespace MHelper
                         _lblRyzenResult.Text = "Auto-apply was turned off: the PC crashed or lost power right after your CPU tuning was applied. Tick it again if the tuning wasn't the cause.";
                         _lblRyzenResult.ForeColor = AccentAmber;
                     }
+
+                    if (IsStrix)
+                    {
+                        _loading = true;
+                        try { _chkCo.Checked = false; _chkTdp.Checked = false; _chkTemp.Checked = false; _chkAutoApply.Checked = false; }
+                        finally { _loading = false; }
+                        bool pawn = RyzenSmuController.IsPawnIoInstalled();
+                        _lblRyzenResult.Text = pawn
+                            ? "Ryzen AI 300 tuning is being tested. Please send a Hardware Report: tray icon → Save Hardware Report."
+                            : "Ryzen AI 300 tuning is being tested. Click Install PawnIO above, then send a Hardware Report (tray icon → Save Hardware Report).";
+                        _lblRyzenResult.ForeColor = AccentAmber;
+                    }
                 }
             }
 
@@ -999,6 +1029,8 @@ namespace MHelper
                 RefreshWinPower();
             }
         }
+
+        private bool IsStrix { get { return !_isIntelMode && _smu != null && _smu.CpuKind == RyzenCpuKind.StrixPoint; } }
 
         private void LoadPreset(bool coEn, int co, bool tdpEn, int tdp, bool tempEn, int temp, string customNote)
         {
@@ -1063,7 +1095,9 @@ namespace MHelper
                                 _lblPawnStatus.Text = "PawnIO v" + ver + " (WHQL-signed, HVCI safe) — Ready";
                                 _lblPawnStatus.ForeColor = AccentGreen;
                                 _btnInstallPawn.Visible = false;
-                                _lblRyzenResult.Text = _isIntelMode
+                                _lblRyzenResult.Text = IsStrix
+                                    ? "PawnIO installed. Now save a Hardware Report (tray icon → Save Hardware Report) and send us the file."
+                                    : _isIntelMode
                                     ? "PawnIO installed & verified! You can apply Intel Watt & Temp limits now."
                                     : "PawnIO installed & verified! You can apply Ryzen CO & TDP tuning now.";
                                 _lblRyzenResult.ForeColor = AccentGreen;

@@ -123,6 +123,16 @@ namespace MHelper
                 w.WriteLine();
             }
 
+            if (smu != null && smu.CpuKind != RyzenCpuKind.Unsupported)
+            {
+                w.WriteLine("[AMD CPU power table (read-only)]");
+                if (!RyzenSmuController.IsPawnIoInstalled())
+                    w.WriteLine("  Skipped: PawnIO driver not installed (Fans + Power → Install PawnIO, then save this report again).");
+                else
+                    Section(w, () => smu.WriteDiagnostics(w));
+                w.WriteLine();
+            }
+
             w.WriteLine("[Keyboard RGB device]");
             w.WriteLine("  Detected      : {0}", rgb.IsSupported
                 ? string.Format(CultureInfo.InvariantCulture, "VID_{0:X4} PID_{1:X4} ({2})", rgb.VendorId, rgb.ProductId, rgb.DeviceName)
@@ -131,6 +141,10 @@ namespace MHelper
 
             w.WriteLine("[MSI / SteelSeries USB + HID devices]");
             Section(w, () => WriteMsiDevices(w));
+            w.WriteLine();
+
+            w.WriteLine("[HID interfaces: MSI, SteelSeries, ITE (read-only, query only)]");
+            Section(w, () => KeyboardRgbController.WriteHidDetails(w));
             w.WriteLine();
 
             w.WriteLine("[EC RAM dump 0x00-0xFF] (read-only, '--' = unreadable)");

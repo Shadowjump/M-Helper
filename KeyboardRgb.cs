@@ -204,6 +204,79 @@ namespace MHelper.Hardware
             return false;
         }
 
+        /// <summary>
+        /// Read-only: lists every HID interface of MSI / SteelSeries devices with its usage and report sizes.
+        /// Opened with zero access rights (no reads or writes to the device), for keyboard support requests.
+        /// </summary>
+        public static void WriteHidDetails(System.IO.TextWriter w)
+        {
+            Guid hidGuid;
+            HidD_GetHidGuid(out hidGuid);
+            IntPtr infoSet = SetupDiGetClassDevs(ref hidGuid, IntPtr.Zero, IntPtr.Zero, DigcfPresent | DigcfDeviceInterface);
+            if (infoSet == IntPtr.Zero || infoSet == new IntPtr(-1)) { w.WriteLine("  (HID enumeration failed)"); return; }
+            int found = 0;
+            try
+            {
+                var iface = new SP_DEVICE_INTERFACE_DATA { cbSize = Marshal.SizeOf(typeof(SP_DEVICE_INTERFACE_DATA)) };
+                int cbOffset = IntPtr.Size == 8 ? 8 : 6;
+                for (uint i = 0; SetupDiEnumDeviceInterfaces(infoSet, IntPtr.Zero, ref hidGuid, i, ref iface); i++)
+                {
+                    uint reqSize = 0;
+                    SetupDiGetDeviceInterfaceDetail(infoSet, ref iface, IntPtr.Zero, 0, out reqSize, IntPtr.Zero);
+                    if (reqSize <= 4 || reqSize > 4096) continue;
+                    IntPtr detailBuf = Marshal.AllocHGlobal((int)reqSize);
+                    try
+                    {
+                        Marshal.WriteInt32(detailBuf, cbOffset);
+                        if (!SetupDiGetDeviceInterfaceDetail(infoSet, ref iface, detailBuf, reqSize, out reqSize, IntPtr.Zero)) continue;
+                        string path = Marshal.PtrToStringUni(IntPtr.Add(detailBuf, 4));
+                        if (string.IsNullOrEmpty(path)) continue;
+                        string lp = path.ToLowerInvariant();
+                        if (lp.IndexOf("vid_1038") < 0 && lp.IndexOf("vid_1462") < 0 && lp.IndexOf("vid_0db0") < 0 && lp.IndexOf("vid_048d") < 0) continue;
+
+                        // desiredAccess 0 = query only: attributes, capabilities and strings, never reports.
+                        using (SafeFileHandle h = CreateFile(path, 0, FileShareReadWrite, IntPtr.Zero, OpenExisting, 0, IntPtr.Zero))
+                        {
+                            string id = ShortHidId(path);
+                            if (h == null || h.IsInvalid) { w.WriteLine("  {0}: could not open (in use exclusively)", id); continue; }
+                            var attrs = new HIDD_ATTRIBUTES { Size = Marshal.SizeOf(typeof(HIDD_ATTRIBUTES)) };
+                            HidD_GetAttributes(h, ref attrs);
+                            var sbProd = new StringBuilder(256);
+                            string prod = HidD_GetProductString(h, sbProd, sbProd.Capacity * 2) ? sbProd.ToString().Trim() : "";
+                            IntPtr ppd;
+                            string capsText = "caps n/a";
+                            if (HidD_GetPreparsedData(h, out ppd) && ppd != IntPtr.Zero)
+                            {
+                                try
+                                {
+                                    HIDP_CAPS caps;
+                                    if (HidP_GetCaps(ppd, out caps) >= 0)
+                                        capsText = string.Format("UsagePage 0x{0:X4} Usage 0x{1:X4} | In {2} / Out {3} / Feature {4} bytes | {5} collections",
+                                            caps.UsagePage, caps.Usage, caps.InputReportByteLength, caps.OutputReportByteLength, caps.FeatureReportByteLength, caps.NumberLinkCollectionNodes);
+                                }
+                                finally { HidD_FreePreparsedData(ppd); }
+                            }
+                            w.WriteLine("  {0} v{1:X4} \"{2}\" | {3}", id, attrs.VersionNumber, prod, capsText);
+                            found++;
+                        }
+                    }
+                    finally { Marshal.FreeHGlobal(detailBuf); }
+                }
+            }
+            finally { SetupDiDestroyDeviceInfoList(infoSet); }
+            if (found == 0) w.WriteLine("  None found.");
+        }
+
+        private static string ShortHidId(string path)
+        {
+            // \\?\hid#vid_1038&pid_1122&mi_00&col01#... -> VID_1038&PID_1122&MI_00&COL01
+            string p = path.ToUpperInvariant();
+            int a = p.IndexOf("VID_");
+            if (a < 0) return path;
+            int b = p.IndexOf('#', a);
+            return b > a ? p.Substring(a, b - a) : p.Substring(a);
+        }
+
         private static bool FindSupportedDevice(out string devicePath, out ushort vid, out ushort pid, out string productName)
         {
             devicePath = null;

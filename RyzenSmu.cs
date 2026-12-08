@@ -26,7 +26,8 @@ namespace MHelper.Hardware
     {
         Unsupported = 0,
         MobileHxAm5 = 1, // Fire Range / Dragon Range (e.g. Ryzen 9 9955HX, 7945HX)
-        DesktopAm5 = 2   // Granite Ridge / Raphael
+        DesktopAm5 = 2,  // Granite Ridge / Raphael
+        StrixPoint = 3   // Ryzen AI 300 (e.g. Ryzen AI 9 HX 370), Family 26 Model 32 / 36. TEST: not yet confirmed on hardware.
     }
 
     /// <summary>
@@ -85,6 +86,32 @@ namespace MHelper.Hardware
         private const uint CmdRsmuPptLimit = 0x56;
         private const uint CmdRsmuChtcTemp = 0x59;
         private const uint CmdRsmuSetCoAll = 0x07;
+
+        // Strix Point (Ryzen AI 300): MP1 mailbox set 3 + opcodes from RyzenAdj (lib/nb_smu_ops.c, lib/api.c).
+        // Values in mW / degC like the AM5 path. STAPM falls back to PSMU 0x31 (set 1) as RyzenAdj does.
+        private const uint StrixMp1Msg = 0x3B10928;
+        private const uint StrixMp1Rsp = 0x3B10978;
+        private const uint StrixMp1Arg = 0x3B10998;
+        private const uint StrixPsmuMsg = 0x3B10A20;
+        private const uint StrixPsmuRsp = 0x3B10A80;
+        private const uint StrixPsmuArg = 0x3B10A88;
+        private const uint StrixCmdStapm = 0x14;
+        private const uint StrixCmdFast = 0x15;
+        private const uint StrixCmdSlow = 0x16;
+        private const uint StrixCmdTctl = 0x19;
+        private const uint StrixCmdCoAll = 0x4C;
+        private const uint StrixPsmuCmdStapm = 0x31;
+        private const uint SmuTestMsg = 0x1;
+        public const int StrixMaxTdpW = 54;     // Ryzen AI 9 HX 370 cTDP 15-54 W (AMD spec)
+        public const int StrixDefaultTdpW = 28; // its default TDP
+
+        /// <summary>Highest TDP the UI / CLI allow for this CPU.</summary>
+        public int MaxTdpForCpu { get { return _cpuKind == RyzenCpuKind.StrixPoint ? StrixMaxTdpW : MaxTdpW; } }
+
+        // Test hooks (null in normal use): replace SMU register access with a recorder so the command
+        // sequence can be checked without hardware.
+        internal static Func<uint, uint?> TestRead = null;
+        internal static Func<uint, uint, bool> TestWrite = null;
 
         private const ushort PollLimit = 8192;
         private const string PciMutexName = @"Global\Access_PCI";
@@ -171,6 +198,14 @@ namespace MHelper.Hardware
                             //   Family 25 (0x19) Model 96..111 (0x60..0x6F): Raphael / Dragon Range (e.g. Ryzen 9 7945HX)
                             bool isFireOrGranite = (fam == 26 && mod >= 64 && mod <= 79);
                             bool isDragonOrRaphael = (fam == 25 && mod >= 96 && mod <= 111);
+
+                            // Strix Point (Ryzen AI 300): Family 26 Model 32 / 36 (0x20 / 0x24), the exact models the
+                            // signed RyzenSMU.bin maps to CPU_StrixPoint. Krackan / Strix Halo stay locked.
+                            if (fam == 26 && (mod == 32 || mod == 36))
+                            {
+                                reason = null;
+                                return RyzenCpuKind.StrixPoint;
+                            }
 
                             if (isFireOrGranite || isDragonOrRaphael)
                             {
@@ -537,14 +572,17 @@ namespace MHelper.Hardware
 
                 if (coAllCore.HasValue && (coAllCore.Value < MinCo || coAllCore.Value > MaxCo))
                     return new RyzenApplyResult { Ok = false, Summary = string.Format("Curve Optimizer must be between {0} and {1}.", MinCo, MaxCo) };
-                if (tdpWatts.HasValue && (tdpWatts.Value < MinTdpW || tdpWatts.Value > MaxTdpW))
-                    return new RyzenApplyResult { Ok = false, Summary = string.Format("TDP limit must be between {0}W and {1}W.", MinTdpW, MaxTdpW) };
+                if (tdpWatts.HasValue && (tdpWatts.Value < MinTdpW || tdpWatts.Value > MaxTdpForCpu))
+                    return new RyzenApplyResult { Ok = false, Summary = string.Format("TDP limit must be between {0}W and {1}W.", MinTdpW, MaxTdpForCpu) };
                 if (tempLimitC.HasValue && (tempLimitC.Value < MinTempC || tempLimitC.Value > MaxTempC))
                     return new RyzenApplyResult { Ok = false, Summary = string.Format("Temperature limit must be between {0}C and {1}C.", MinTempC, MaxTempC) };
 
                 string err;
-                if (!EnsureLoaded(out err))
+                if (TestWrite == null && !EnsureLoaded(out err))
                     return new RyzenApplyResult { Ok = false, Summary = err };
+
+                if (_cpuKind == RyzenCpuKind.StrixPoint)
+                    return ApplyStrixLocked(coAllCore, tdpWatts, tempLimitC);
 
                 var notes = new StringBuilder();
                 bool anyOk = false;
@@ -622,6 +660,147 @@ namespace MHelper.Hardware
             }
         }
 
+        /// <summary>Off in the diagnostic build: Strix writes wait until a real Hardware Report confirms the table.</summary>
+        public static bool StrixTuningEnabled = false;
+
+        private RyzenApplyResult ApplyStrixLocked(int? coAllCore, int? tdpWatts, int? tempLimitC)
+        {
+            if (!StrixTuningEnabled)
+                return new RyzenApplyResult { Ok = false, Summary = "Ryzen AI 300 tuning isn't switched on yet. Please send a Hardware Report first (tray menu → Save Hardware Report)." };
+
+            // Safety: the MP1 mailbox must pass RyzenAdj's service test before any tuning command is sent.
+            if (!SmuSelfTestLocked(StrixMp1Msg, StrixMp1Rsp, StrixMp1Arg))
+                return new RyzenApplyResult { Ok = false, Summary = "The CPU's tuning mailbox didn't pass the safety test, so nothing was changed." };
+
+            var notes = new StringBuilder();
+            bool anyOk = false, anyFail = false;
+
+            if (coAllCore.HasValue)
+            {
+                int co = coAllCore.Value;
+                uint arg = co < 0 ? (uint)(0x100000 + co) : (uint)co;
+                byte st = SendCommandLocked(StrixMp1Msg, StrixMp1Rsp, StrixMp1Arg, StrixCmdCoAll, arg);
+                if (st == 1) { anyOk = true; notes.AppendFormat("CO={0} ", co); }
+                else { anyFail = true; notes.AppendFormat("CO=ERR(0x{0:X2}) ", st); }
+            }
+
+            if (tdpWatts.HasValue)
+            {
+                uint mw = (uint)(tdpWatts.Value * 1000);
+                byte stStapm = SendCommandLocked(StrixMp1Msg, StrixMp1Rsp, StrixMp1Arg, StrixCmdStapm, mw);
+                if (stStapm != 1)
+                    stStapm = SendCommandLocked(StrixPsmuMsg, StrixPsmuRsp, StrixPsmuArg, StrixPsmuCmdStapm, mw);
+                byte stFast = SendCommandLocked(StrixMp1Msg, StrixMp1Rsp, StrixMp1Arg, StrixCmdFast, mw);
+                byte stSlow = SendCommandLocked(StrixMp1Msg, StrixMp1Rsp, StrixMp1Arg, StrixCmdSlow, mw);
+                if (stStapm == 1 && stFast == 1 && stSlow == 1) { anyOk = true; notes.AppendFormat("TDP={0}W ", tdpWatts.Value); }
+                else { anyFail = true; notes.AppendFormat("TDP=ERR(STAPM:0x{0:X2},Fast:0x{1:X2},Slow:0x{2:X2}) ", stStapm, stFast, stSlow); }
+            }
+
+            if (tempLimitC.HasValue)
+            {
+                byte st = SendCommandLocked(StrixMp1Msg, StrixMp1Rsp, StrixMp1Arg, StrixCmdTctl, (uint)tempLimitC.Value);
+                if (st == 1) { anyOk = true; notes.AppendFormat("Temp={0}C ", tempLimitC.Value); }
+                else { anyFail = true; notes.AppendFormat("Temp=ERR(0x{0:X2}) ", st); }
+            }
+
+            return new RyzenApplyResult { Ok = anyOk && !anyFail, Summary = notes.ToString().Trim() };
+        }
+
+        private static readonly string[] ModuleCodeNames = {
+            "Colfax", "Renoir", "Picasso", "Matisse", "Threadripper", "CastlePeak", "RavenRidge", "RavenRidge2", "SummitRidge",
+            "PinnacleRidge", "Rembrandt", "Vermeer", "Vangogh", "Cezanne", "Milan", "Dali", "Raphael", "GraniteRidge", "Naples",
+            "FireFlight", "Rome", "Chagall", "Lucienne", "Phoenix", "Phoenix2", "Mendocino", "Genoa", "StormPeak", "DragonRange",
+            "Mero", "HawkPoint", "StrixPoint", "StrixHalo", "KrackanPoint", "KrackanPoint2", "Turin", "TurinD", "Bergamo",
+            "ShimadaPeak", "Carrizo", "BristolRidge", "StoneyRidge" };
+
+        /// <summary>
+        /// Read-only SMU diagnostics for the hardware report: module code name, SMU firmware version and the
+        /// full PM table (the same table monitoring tools read: current power limits, temps, clocks).
+        /// </summary>
+        public void WriteDiagnostics(TextWriter w)
+        {
+            lock (_sync)
+            {
+                string err;
+                if (!EnsureLoaded(out err)) { w.WriteLine("  Unavailable: " + err); return; }
+                if (_pciMutex == null) _pciMutex = OpenPciMutex();
+                bool locked = false;
+                try
+                {
+                    try { locked = _pciMutex != null && _pciMutex.WaitOne(1000); }
+                    catch (AbandonedMutexException) { locked = true; }
+                    if (!locked) { w.WriteLine("  Unavailable: another tool is using the CPU interface (Access_PCI busy)."); return; }
+
+                    long[] one = new long[1];
+                    if (Execute("ioctl_get_code_name", new long[0], one))
+                    {
+                        int idx = (int)one[0];
+                        w.WriteLine("  Module code name : {0} ({1})", idx >= 0 && idx < ModuleCodeNames.Length ? ModuleCodeNames[idx] : "Undefined", idx);
+                    }
+                    if (Execute("ioctl_get_smu_version", new long[0], one))
+                    {
+                        uint v = unchecked((uint)one[0]);
+                        w.WriteLine("  SMU firmware     : {0}.{1}.{2} (0x{3:X8})", (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF, v);
+                    }
+
+                    long[] two = new long[2];
+                    if (!Execute("ioctl_resolve_pm_table", new long[0], two))
+                    {
+                        w.WriteLine("  PM table         : could not be located");
+                        return;
+                    }
+                    w.WriteLine("  PM table version : 0x{0:X8} (base 0x{1:X})", unchecked((uint)two[0]), two[1]);
+                    if (!Execute("ioctl_update_pm_table", new long[0], new long[0]))
+                    {
+                        w.WriteLine("  PM table         : refresh failed");
+                        return;
+                    }
+                    Thread.Sleep(100);
+                    long[] table = new long[512]; // 4 KB, the module maps one page
+                    if (!Execute("ioctl_read_pm_table", new long[0], table))
+                    {
+                        w.WriteLine("  PM table         : read failed");
+                        return;
+                    }
+                    int last = table.Length - 1;
+                    while (last > 0 && table[last] == 0) last--;
+                    w.WriteLine("  PM table floats (offset: values; first {0} bytes, trailing zeros cut):", (last + 1) * 8);
+                    for (int q = 0; q <= last; q += 4)
+                    {
+                        var sb = new StringBuilder();
+                        sb.AppendFormat("    0x{0:X3}:", q * 8);
+                        for (int k = q; k < q + 4 && k <= last; k++)
+                        {
+                            long qw = table[k];
+                            float lo = BitConverter.ToSingle(BitConverter.GetBytes(unchecked((int)(qw & 0xFFFFFFFF))), 0);
+                            float hi = BitConverter.ToSingle(BitConverter.GetBytes(unchecked((int)((qw >> 32) & 0xFFFFFFFF))), 0);
+                            sb.Append(' ').Append(FormatPm(lo)).Append(' ').Append(FormatPm(hi));
+                        }
+                        w.WriteLine(sb.ToString());
+                    }
+                }
+                finally
+                {
+                    if (locked) { try { _pciMutex.ReleaseMutex(); } catch { } }
+                }
+            }
+        }
+
+        private static string FormatPm(float f)
+        {
+            if (float.IsNaN(f) || float.IsInfinity(f) || Math.Abs(f) > 1e7f) return "     n/a";
+            return f.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture).PadLeft(8);
+        }
+
+        /// <summary>RyzenAdj smu_service_test: arg0 must be writable/readable and test message 0x1 must answer OK (1).</summary>
+        private bool SmuSelfTestLocked(uint msgAddr, uint rspAddr, uint argAddr)
+        {
+            uint back;
+            if (!Write32(rspAddr, 0)) return false;
+            if (!Write32(argAddr, 0x47) || !Read32(argAddr, out back) || back != 0x47) return false;
+            return SendCommandLocked(msgAddr, rspAddr, argAddr, SmuTestMsg, 0x47) == 1;
+        }
+
         private byte SendCommandLocked(uint msgAddr, uint rspAddr, uint argAddr, uint cmd, uint arg0)
         {
             if (_pciMutex == null) _pciMutex = OpenPciMutex();
@@ -680,6 +859,7 @@ namespace MHelper.Hardware
         private bool Read32(uint reg, out uint value)
         {
             value = 0;
+            if (TestRead != null) { uint? v = TestRead(reg); value = v ?? 0; return v.HasValue; }
             long[] outBuf = new long[1];
             if (!Execute("ioctl_read_smu_register", new long[] { unchecked((long)reg) }, outBuf))
                 return false;
@@ -689,6 +869,7 @@ namespace MHelper.Hardware
 
         private bool Write32(uint reg, uint value)
         {
+            if (TestWrite != null) return TestWrite(reg, value);
             return Execute("ioctl_write_smu_register", new long[] { unchecked((long)reg), unchecked((long)value) }, new long[0]);
         }
 
