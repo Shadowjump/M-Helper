@@ -74,7 +74,7 @@ Click **Fans + Power** on the main popup to fine-tune fan behavior, Windows powe
 - **Manual Speed tab (`0% – 150%`):**
   - Drag the slider and **release** — the speed applies automatically as soon as you let go (no separate Apply button needed).
   - **Why does the slider go to `150%`?** MSI maps **`0–100%`** to the normal quiet-to-medium range (`~2,700 RPM` at `100%`) and **`101–150%`** to the boost range (`~4,000 RPM` at `150%`). For true **`~5,400 RPM`** max, use **Cooler Boost** (`Fn + ↑`).
-  - **One slider or two?** The first time you open Fans + Power, M-Helper checks (about 15 s, the GPU fan gets louder for a moment) whether your laptop can run the fans at different speeds:
+  - **One slider or two?** The first time you open Fans + Power, M-Helper asks whether to check (about 15 s, the GPU fan gets louder for a moment) if your laptop can run the fans at different speeds. Click **Check now** or **Not now**:
     - **Linked fans** (shared heatpipes, e.g. Vector A18 HX): the firmware makes both fans follow the higher setting, so you get **one slider** for both.
     - **Separate fans** (e.g. Vector 16 HX): you get **two sliders** (CPU fan, GPU fan) and **Lock both fans to the same speed** (e.g. 70% for both).
     - **Check again** re-runs the check at any time.

@@ -850,11 +850,11 @@ namespace MHelper
                 cardFan.Controls.AddRange(new Control[] { _btnFanTabManual, _btnFanTabCurve, _pnlFanManual, _pnlFanCurve, _btnApplyFans, _btnResetAuto, _lblFanResult });
                 SetFanTab(true);
                 ApplyFanLinkLayout();
-                // First time on this laptop: find out by itself whether the fans can be set separately.
-                if (_fanLink == FanLinkState.Unknown && canEditFans && !_liveCoolerBoost &&
+                // First time on this laptop: ask before checking whether the fans can be set separately.
+                if (_fanLink == FanLinkState.Unknown && canEditFans &&
                     _settings.GetExtra(FanLink.KeyLinkTried, "") != FanLink.FwId(_acpi))
                 {
-                    Shown += delegate { RunFanCheck(true); };
+                    ShowFanCheckPrompt();
                 }
 
                 if (_acpi != null)
@@ -1807,6 +1807,46 @@ namespace MHelper
             if (_chkCurveLock != null) { _chkCurveLock.Visible = sep; _chkFollowHot.Visible = sep; }
             ApplyCurveLock();
             UpdateManualFanLabels();
+        }
+
+        private Panel _pnlFanAsk;
+
+        // Inline question over the manual slider: nothing runs until the user clicks "Check now".
+        private void ShowFanCheckPrompt()
+        {
+            int x = _fanInnerX, iw = _fanInnerW;
+            _pnlFanAsk = new Panel { Location = Point.Empty, Size = _pnlFanManual.Size, BackColor = BgCard };
+            var lbl = new Label
+            {
+                Text = "Can your CPU and GPU fans run at different speeds? M-Helper can check (about " + FanLink.CheckSeconds +
+                       " s). The GPU fan gets loud for a moment, then everything goes back to how it was. " +
+                       "If they can, you get a slider for each fan.",
+                ForeColor = TextPrimary, Font = UiFonts.Regular80,
+                Location = new Point(x, S(4)), Size = new Size(iw, S(64)), UseMnemonic = false
+            };
+            var btnYes = CreateButton("Check now", x, S(76), S(150), S(30));
+            StyleButton(btnYes, true, AccentBlue);
+            var btnNo = CreateButton("Not now", x + S(160), S(76), S(120), S(30));
+            btnYes.Click += delegate { HideFanCheckPrompt(); RunFanCheck(false); };
+            btnNo.Click += delegate
+            {
+                _settings.SetExtra(FanLink.KeyLinkTried, FanLink.FwId(_acpi));
+                string e; _settings.Save(out e);
+                HideFanCheckPrompt();
+                _lblFanResult.Text = "OK. You can check later with the Check fans button.";
+                _lblFanResult.ForeColor = TextMuted;
+            };
+            _pnlFanAsk.Controls.AddRange(new Control[] { lbl, btnYes, btnNo });
+            _pnlFanManual.Controls.Add(_pnlFanAsk);
+            _pnlFanAsk.BringToFront();
+        }
+
+        private void HideFanCheckPrompt()
+        {
+            if (_pnlFanAsk == null) return;
+            _pnlFanManual.Controls.Remove(_pnlFanAsk);
+            _pnlFanAsk.Dispose();
+            _pnlFanAsk = null;
         }
 
         private void RunFanCheck(bool automatic)

@@ -4,7 +4,7 @@
 - Fans: separate vs linked detection (tomek #1: CPU fan 2000 rpm above GPU fan). New `FanLink.cs`. Check = CPU flat 20 /
   GPU flat 100 for 15 s, ratio dCpu/dGpu rpm: <0.25 Separate, else Linked; dGpu<400 Unknown; then restores tables/mode.
   Owner's A18 (linked) measured 0.57 (+800/+1413 in 12 s; both fans follow the HIGHER setting). Can't be read from an EC dump
-  (tomek's 15M3 has the same table layout). Runs once automatically on first Fans+Power open (per EC fw: `Fan.Link`,
+  (tomek's 15M3 has the same table layout). Asks first on first Fans+Power open (inline "Check now / Not now"; Not now sets LinkTried) (per EC fw: `Fan.Link`,
   `Fan.LinkFw`, `Fan.LinkTried`), "Check fans / Check again" button. Owner ini pre-set Linked (owner: don't test on his PC).
 - Separate fans UI: two sliders + "Lock both fans to the same speed" (`Fan.Lock`, default on); curve tab "Same curve for both
   fans" (`Fan.CurveLock`) + "Both fans follow the hotter chip" (`Fan.FollowHotter`): MainForm `FanFollowHotter` every 2 s
