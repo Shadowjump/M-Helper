@@ -24,6 +24,8 @@ namespace MHelper
         private readonly OverlayService _service;
         private readonly float _dpi;
         private bool _loading;
+        private bool _recording;
+        private Button _btnHotkey;
         private bool _dirty;
 
         private CheckBox _chkEnabled, _chkHotkey, _chkPerItem, _chkApi;
@@ -61,7 +63,7 @@ namespace MHelper
             Font = UiFonts.DialogBody;
             DoubleBuffered = true;
             KeyPreview = true;
-            KeyDown += (s, e) => { if (e.KeyCode == Keys.Escape) Close(); };
+            KeyDown += (s, e) => { if (e.KeyCode == Keys.Escape && !_recording) Close(); };
             ClientSize = new Size(S(480), S(400));
 
             BuildUi();
@@ -83,6 +85,7 @@ namespace MHelper
 
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
+            if (_recording) { _recording = false; if (_service != null) _service.ApplySettings(); }
             if (_dirty) { string err; _settings.Save(out err); _dirty = false; }
             base.OnFormClosed(e);
         }
@@ -133,10 +136,12 @@ namespace MHelper
             _chkEnabled = CreateCheck("Show the stats overlay", cpad, S(30));
             _chkEnabled.Checked = cfg.Enabled;
             _chkEnabled.CheckedChanged += delegate { if (!_loading) Change("Ovl.Enabled", _chkEnabled.Checked, _chkEnabled.Checked ? "Overlay on." : "Overlay off."); };
-            _chkHotkey = CreateCheck("Show / hide with Ctrl+Shift+Alt+O", cpad, S(56));
+            _chkHotkey = CreateCheck("Show / hide with a hotkey", cpad, S(56));
             _chkHotkey.Checked = cfg.Hotkey;
             _chkHotkey.CheckedChanged += delegate { if (!_loading) Change("Ovl.Hotkey", _chkHotkey.Checked, _chkHotkey.Checked ? "Hotkey on." : "Hotkey off."); };
-            c1.Controls.AddRange(new Control[] { _chkEnabled, _chkHotkey });
+            _btnHotkey = CreateButton(OvlConfig.HotkeyText(cfg.HotkeyMods, cfg.HotkeyVk), S(250), S(52), inner - S(250) + cpad, S(28));
+            _btnHotkey.Click += delegate { StartRecording(); };
+            c1.Controls.AddRange(new Control[] { _chkEnabled, _chkHotkey, _btnHotkey });
 
             c1.Controls.Add(MutedLabel("Position", cpad, S(92)));
             _btnLeft = CreateButton("Top left", S(110), S(86), S(100), S(28));
@@ -236,6 +241,54 @@ namespace MHelper
             RefreshColors();
             RefreshSegments();
             ClientSize = new Size(ClientSize.Width, y);
+        }
+
+        // ---- hotkey recorder: click the button, press the combo (Esc cancels) ----
+
+        private void StartRecording()
+        {
+            if (_recording) return;
+            _recording = true;
+            if (_service != null) _service.SuspendHotkey();   // so pressing the current combo reaches this window
+            _btnHotkey.Text = "Press keys...  (Esc = cancel)";
+            _btnHotkey.ForeColor = AccentAmber;
+            ShowStatus("Press the key combination you want, e.g. Ctrl+Alt+O or F10.", false);
+        }
+
+        private void StopRecording(string msg)
+        {
+            _recording = false;
+            OvlConfig c = OvlConfig.Read(_settings);
+            _btnHotkey.Text = OvlConfig.HotkeyText(c.HotkeyMods, c.HotkeyVk);
+            _btnHotkey.ForeColor = TextPrimary;
+            if (msg == null) { Apply(); ShowStatus("", false); }
+        }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (_recording)
+            {
+                Keys key = keyData & Keys.KeyCode;
+                Keys mods = keyData & Keys.Modifiers;
+                if (key == Keys.ShiftKey || key == Keys.ControlKey || key == Keys.Menu || key == Keys.LWin || key == Keys.RWin || key == Keys.None)
+                    return true;   // wait for the real key
+                if (key == Keys.Escape && mods == Keys.None) { StopRecording(null); return true; }
+                bool fKey = key >= Keys.F1 && key <= Keys.F24;
+                if (mods == Keys.None && !fKey)
+                {
+                    ShowStatus("Add Ctrl, Alt or Shift (only F-keys work alone).", true);
+                    return true;
+                }
+                int m = ((mods & Keys.Alt) != 0 ? 1 : 0) | ((mods & Keys.Control) != 0 ? 2 : 0) | ((mods & Keys.Shift) != 0 ? 4 : 0);
+                _settings.SetExtra("Ovl.HotkeyMods", m);
+                _settings.SetExtra("Ovl.HotkeyVk", (int)key);
+                if (!_chkHotkey.Checked) { _loading = true; _chkHotkey.Checked = true; _loading = false; _settings.SetExtra("Ovl.Hotkey", true); }
+                string text = OvlConfig.HotkeyText(m, (int)key);
+                StopRecording(text);
+                CommitSave("Hotkey set to " + text + ".");
+                return true;
+            }
+            return base.ProcessCmdKey(ref msg, keyData);
         }
 
         // ---- changes ----

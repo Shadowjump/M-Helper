@@ -24,6 +24,43 @@ namespace MHelper
         public const int ItemCount = 7;
 
         public bool Enabled, Hotkey, Right, PerItem, ShowApi;
+        public int HotkeyMods = DefaultHotkeyMods, HotkeyVk = DefaultHotkeyVk;   // Win32 MOD_* bits (Alt 1, Ctrl 2, Shift 4, Win 8) + virtual key
+        public const int DefaultHotkeyMods = 7, DefaultHotkeyVk = 0x4F;          // Ctrl+Shift+Alt+O
+
+        public static string HotkeyText(int mods, int vk)
+        {
+            StringBuilder sb = new StringBuilder();
+            if ((mods & 2) != 0) sb.Append("Ctrl+");
+            if ((mods & 4) != 0) sb.Append("Shift+");
+            if ((mods & 1) != 0) sb.Append("Alt+");
+            if ((mods & 8) != 0) sb.Append("Win+");
+            Keys k = (Keys)vk;
+            string n;
+            if (k >= Keys.D0 && k <= Keys.D9) n = ((char)('0' + (k - Keys.D0))).ToString();
+            else if (k >= Keys.NumPad0 && k <= Keys.NumPad9) n = "Num " + (k - Keys.NumPad0);
+            else
+            {
+                switch (k)
+                {
+                    case Keys.Oemtilde: n = "`"; break;
+                    case Keys.OemMinus: n = "-"; break;
+                    case Keys.Oemplus: n = "="; break;
+                    case Keys.OemOpenBrackets: n = "["; break;
+                    case Keys.Oem6: n = "]"; break;
+                    case Keys.Oem5: n = "\\"; break;
+                    case Keys.Oem1: n = ";"; break;
+                    case Keys.Oem7: n = "'"; break;
+                    case Keys.Oemcomma: n = ","; break;
+                    case Keys.OemPeriod: n = "."; break;
+                    case Keys.OemQuestion: n = "/"; break;
+                    case Keys.Next: n = "PageDown"; break;
+                    case Keys.Prior: n = "PageUp"; break;
+                    case Keys.Scroll: n = "ScrollLock"; break;
+                    default: n = k.ToString(); break;
+                }
+            }
+            return sb.Append(n).ToString();
+        }
         public int FontPt = 12, Opacity = 0, IntervalMs = 1000;
         public bool[] On = new bool[ItemCount];
         public Color[] RowColor = new Color[3];
@@ -62,6 +99,8 @@ namespace MHelper
             OvlConfig c = new OvlConfig();
             c.Enabled = st.GetExtraBool("Ovl.Enabled", false);
             c.Hotkey = st.GetExtraBool("Ovl.Hotkey", false);
+            int hm = st.GetExtraInt("Ovl.HotkeyMods", DefaultHotkeyMods), hv = st.GetExtraInt("Ovl.HotkeyVk", DefaultHotkeyVk);
+            if (hv > 0 && hv < 256 && (hm & ~15) == 0) { c.HotkeyMods = hm; c.HotkeyVk = hv; }
             c.Right = string.Equals(st.GetExtra("Ovl.Position", "TopLeft"), "TopRight", StringComparison.OrdinalIgnoreCase);
             c.PerItem = st.GetExtraBool("Ovl.PerItemColor", false);
             c.ShowApi = st.GetExtraBool("Ovl.ShowApi", true);
@@ -108,11 +147,14 @@ namespace MHelper
             CreateHandle(cp);
         }
 
-        // Ctrl+Shift+Alt+O
-        public bool Register()
+        private int _mods = -1, _vk = -1;
+
+        public bool Register(int mods, int vk)
         {
-            if (_registered) return true;
-            _registered = RegisterHotKey(Handle, Id, 0x2 | 0x4 | 0x1 | 0x4000, 0x4F);
+            if (_registered && mods == _mods && vk == _vk) return true;
+            if (_registered) { UnregisterHotKey(Handle, Id); _registered = false; }
+            _mods = mods; _vk = vk;
+            _registered = RegisterHotKey(Handle, Id, (uint)mods | 0x4000, (uint)vk);
             return _registered;
         }
 
@@ -417,6 +459,9 @@ namespace MHelper
             }
         }
 
+        /// <summary>Releases the hotkey while the user records a new one (ApplySettings registers it again).</summary>
+        public void SuspendHotkey() { if (!_disposed) UpdateHotkey(false); }
+
         /// <summary>Hotkey: show/hide the overlay without changing the saved setting. No effect while the feature is disabled.</summary>
         public void Toggle()
         {
@@ -454,7 +499,7 @@ namespace MHelper
                 return;
             }
             if (_hk == null) _hk = new OvlHotkeyWindow(Toggle);
-            _hkError = _hk.Register() ? "" : "Hotkey Ctrl+Shift+Alt+O is in use by another program.";
+            _hkError = _hk.Register(_cfg.HotkeyMods, _cfg.HotkeyVk) ? "" : "Hotkey " + OvlConfig.HotkeyText(_cfg.HotkeyMods, _cfg.HotkeyVk) + " is in use by another program.";
         }
 
         private void StartRun()

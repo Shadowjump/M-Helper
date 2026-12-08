@@ -1,5 +1,13 @@
 # M-Helper changelog (handoff notes; newest on top)
 
+## 2026-12-08 (unreleased, on main — owner said "don't release yet")
+- Overlay hotkey is now user-defined: Overlay window → button next to "Show / hide with a hotkey"; click, press combo
+  (Ctrl/Alt/Shift + key, or F-key alone; Esc cancels). Keys `Ovl.HotkeyMods` (MOD_ bits Alt1 Ctrl2 Shift4) +
+  `Ovl.HotkeyVk`; default Ctrl+Shift+Alt+O. Global hotkey is released while recording (OverlayService.SuspendHotkey).
+- Tested: recorder via ProcessCmdKey probe (Ctrl+Alt+K, F10, Ctrl+Shift+5 saved; plain key refused; Esc cancels);
+  installed app with Ctrl+Alt+K → RegisterHotKey from another process gets 1409 (taken), old combo free. Owner ini restored.
+- Next: owner decides when to release (would be v1.0.9; AssemblyInfo still 1.0.8.0).
+
 ## 2026-12-07 (v1.0.8 released)
 - Shipped: overlay, GPU tuning button, per-mode settings, battery/AC mode + Hz switching, BIOS/driver check. All opt-in.
 - Overlay redone RivaTuner-style after owner feedback: drawn INSIDE the foreground game's client area (top-left/right),
