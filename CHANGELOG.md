@@ -1,5 +1,30 @@
 # M-Helper changelog (handoff notes; newest on top)
 
+## 2026-12-08 (i18n: 14 UI languages — branch `feat/i18n`, LOCAL ONLY, not pushed, not in this folder)
+- Clone in Claude scratch; backup bundle `D:\AI Cloud Drive\Claude\Random\m-helper-i18n\feat-i18n.bundle` (main..feat/i18n:
+  17a2150, 1ec9d88, a46fc26, 8dab118, 996f048; needs main at 8eeb2c2). Test exe + per-language review logs + tools (validate.py, AllForms harness) in that folder.
+- `Lang.cs`: `L.T` (English text is the key), `L.F`/`L.FI`, `L.N` (mark only; logic compares English), `L.English()` scope
+  (hardware report always English); `lang/<code>.json` embedded by build.ps1. Settings → Language ("auto" = Windows UI
+  language), restart via `--relaunch`. CLI stays English. Overlay drawing stays English (Orbitron/Tomorrow lack glyphs).
+- Languages: es fr de it pt-BR pl tr ru el ja ko zh-CN zh-TW (761 keys each; translated + second-pass review; 0 validator errors).
+- CJK use their Windows UI font (`L.UiFont`); `UiFit` shrinks text ≤25% when it doesn't fit (re-fits on TextChanged);
+  `UiFit.HeaderSub` for window subtitles. English renders pixel-identical (harness) except Settings' new Language row.
+- Adding UI text from now on: wrap it in `L.T(...)`, then add the key to every lang/*.json (missing keys fall back to English).
+- Next: user tests the exe; merge into main (other agent must pause UI edits; `test/strix-point` will need a rebase); docs/Reddit
+  replies quote English labels.
+
+## 2026-12-08 (docs: antivirus note)
+- README Quick Start step 2 + USER_GUIDE FAQ: antivirus / SmartScreen false positive (unsigned, admin, EC, PawnIO, updater) → VirusTotal, exception, "More info → Run anyway". Same text in this folder and GitHub main (8eeb2c2).
+- Context: Reddit user's AV deletes M-Helper but not GhostDeck (github.com/wygodad/ghostdeck: Authenticode-signed via Azure Artifact Signing, WMI-only, no driver). Code signing is the real fix.
+
+## 2026-12-08 (test build 1.0.10.1 for Stealth A16 AI+ — branch `test/strix-point`, NOT on main)
+- Tester: Stealth A16 AI+ A3XWIG (MS-15FL, EC 15FLIMS1.103, Ryzen AI 9 HX 370 = Strix Point fam 26 mod 36, RTX 5080, SteelSeries 1038:1122 per-key).
+- Branch commits 30dfc2b + 55eda41 (on v1.0.10): Strix detection (PawnIO installable); Strix tuning code in `RyzenSmu.ApplyStrixLocked` (RyzenAdj table: MP1 0x3B10928/978/998, STAPM 0x14 → PSMU 0x31 fallback, fast 0x15, slow 0x16, Tctl 0x19, CO 0x4C; self-test msg 0x1 first; cap 54 W) but gated OFF (`StrixTuningEnabled=false`); Strix card shows only PawnIO + "send report".
+- Report adds `[AMD CPU power table]` (code name, SMU fw, read-only mailbox rsp/arg peek, PM table 4 KB as floats, ioctl errors printed) and `[HID interfaces: MSI, SteelSeries, ITE]` (zero-access open). EC: 0xD7=0x80 ("never set", per msi-ec) no longer locks EC; shows 100%. Worth merging into main regardless.
+- Fake-SMU test: Fire Range / desktop command sequences unchanged. Zip includes TEST-BUILD-README.txt (steps + optional USBPcap keyboard capture).
+- Published 2026-12-08 as GitHub pre-release `test-stealth-a16-1` (target 55eda41; "latest" still v1.0.10). Tester is on Reddit.
+- Next: tester sends report → check PM table version, confirm mailbox, flip gate, real presets (15/25/35/54 W). Keyboard: needs pcap of SteelSeries GG.
+
 ## 2026-12-08 (issues)
 - #3 closed: mic key stopped after boot on Crosshair 17 HX AI = MSI Center taking it over; uninstall fixed it. Note added to USER_GUIDE §5.
 - #1: tester confirmed fans work (v1.0.9); replied pointing to "Both fans follow the hotter chip" (issue left open).
