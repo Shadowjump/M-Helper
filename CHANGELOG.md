@@ -1,5 +1,21 @@
 # M-Helper changelog (handoff notes; newest on top)
 
+## 2026-12-08 (Game mode, not released)
+- Game mode (off by default, Settings → AUTOMATION): `GameMode.cs` (GameWatcher), `MainForm.Game.cs`, `GamesForm.cs`.
+  Profile = PerModeKeys + UV/CO + `Game.Profile.Shift/.CoolerBoost`; everyday copy in `Game.Saved.*`; `Game.Active` persisted,
+  crash recovery in `AppSettings.LoadFrom` (CPU apply pending at crash → profile CPU parts off, `Game.CpuCrash`).
+  Detection: foreground presenter ≥10 fps for 10 s, not Never/NotGames (Always beats NotGames), Always / library path /
+  fullscreen. Ends 3 s after exit, on unplug (`Game.OnlyAc`), when Never'd or disabled. Per-mode swap + battery/AC switching
+  paused while a game holds settings. Switches serialized (`_switchGate`, `_switchPending`); no learn while start switch runs.
+- ETW session shared (`OvlEtwFps.Shared` Acquire/Drain/Release) and now restarts itself if stopped from outside (a 2nd copy).
+- Overlay outline 2 px → 1 px (owner: digits crowded).
+- Tested here: settings capture/restore/crash recovery (19 checks, temp ini); detection with GlTest via test hook
+  `GameWatcher.ForegroundOverride` (windowed ignored, Always → start at 10 s, end 3 s after exit, Never blocks);
+  real app end to end on owner's A18: Extreme→Balanced + CO -25→-10 during game, back to Extreme / -25 after. Owner ini restored.
+  NOT tested: Intel undervolt path, real games, unplug during game, sleep during game.
+- Owner is running the dev build (D:\...\M-Helper.exe), not the installed v1.0.9.
+- Next: owner tries it with a real game; release when asked.
+
 ## 2026-12-08 (v1.0.9 released)
 - Fans: separate vs linked detection (tomek #1: CPU fan 2000 rpm above GPU fan). New `FanLink.cs`. Check = CPU flat 20 /
   GPU flat 100 for 15 s, ratio dCpu/dGpu rpm: <0.25 Separate, else Linked; dGpu<400 Unknown; then restores tables/mode.

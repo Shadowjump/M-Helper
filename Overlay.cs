@@ -285,7 +285,7 @@ namespace MHelper
             float big = _font.Size;
             float gap = big * 0.55f, thin = big * 0.12f, lineH = big * 1.22f;
             float aBig = Ascent(_font), aSmall = Ascent(_small);
-            int outlinePx = 2;
+            int outlinePx = 1;   // 1 px black stroke: thicker fills the small digits
             int pad = (cfg.Opacity > 0 ? (int)Math.Round(6 * _scale) : 0) + outlinePx + 1;
 
             // positions: label column, then value+unit groups
@@ -345,7 +345,7 @@ namespace MHelper
                     }
                     StringFormat sf = StringFormat.GenericTypographic;
                     g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-                    // 2 px black outline: the text stamped in black around each glyph, then the sharp coloured text on top.
+                    // 1 px black outline: the text stamped in black around each glyph, then the sharp coloured text on top.
                     using (SolidBrush black = new SolidBrush(Color.Black))
                     {
                         for (int pass = 0; pass < 2; pass++)

@@ -80,6 +80,7 @@ namespace MHelper
         public bool GameActive { get { return _activePid != 0; } }
         public string ActiveExe { get { return _activeExe; } }
         public string LastError = "";
+        internal Func<IntPtr> ForegroundOverride = null;   // tests only: pretend this window is in front
 
         /// <summary>Start / stop to match Game.Enabled (UI thread).</summary>
         public void Update()
@@ -124,12 +125,12 @@ namespace MHelper
                 {
                     bool gone = _activeHandle == IntPtr.Zero || WaitForSingleObject(_activeHandle, 0) == 0;
                     _goneSecs = gone ? _goneSecs + 1 : 0;
-                    if (_goneSecs >= 3 || (_settings.GetExtraBool(KeyOnlyAc, true) && !OnAc())) EndSession();
+                    if (_goneSecs >= 3 || (_settings.GetExtraBool(KeyOnlyAc, true) && !OnAc()) || ListContains(KeyNever, _activeExe)) EndSession();
                     return;
                 }
                 if (_settings.GetExtraBool(KeyOnlyAc, true) && !OnAc()) { _candidate = 0; return; }
 
-                IntPtr fw = GetForegroundWindow();
+                IntPtr fw = ForegroundOverride != null ? ForegroundOverride() : GetForegroundWindow();
                 uint fg = 0;
                 if (fw != IntPtr.Zero) GetWindowThreadProcessId(fw, out fg);
                 double fps = 0;
@@ -164,9 +165,9 @@ namespace MHelper
         {
             string path;
             ProcInfo(pid, out exe, out path);
-            if (string.IsNullOrEmpty(exe) || NotGames.Contains(exe)) return false;
-            if (ListContains(KeyNever, exe)) return false;
-            if (ListContains(KeyAlways, exe)) return true;
+            if (string.IsNullOrEmpty(exe) || ListContains(KeyNever, exe)) return false;
+            if (ListContains(KeyAlways, exe)) return true;   // the user's pick beats the built-in list
+            if (NotGames.Contains(exe)) return false;
             if (IsLibraryPath(path)) return true;
             return IsFullscreen(hwnd);
         }

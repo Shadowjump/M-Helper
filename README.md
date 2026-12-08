@@ -44,6 +44,7 @@ Inspired by **[G-Helper](https://github.com/seerge/g-helper)** (for ASUS laptops
   - FPS from Windows' own DXGI kernel events (ETW), with no injection into games. CPU watts from Windows' built-in RAPL energy meter. The NVIDIA GPU is only read while a game runs and the GPU is awake.
 - **GPU Tuning (NVIDIA):** core and memory clock offsets plus a max-clock limit, with its own button.
 - **Automation:** separate fan curve and CPU limits per performance mode, plus automatic mode and refresh-rate switching on battery / plugged in (both optional).
+- **Game mode:** switches to your game settings (mode, fans, CPU limits, undervolt) while a game runs and back when it closes. Detects fullscreen and library games, or add your own (optional).
 - **BIOS & Driver Update Check:** queries MSI's support site for your exact model.
 - **`⚙ Settings` — Modular Per-Category UI**
   - Toggle any of the **12 categories** on or off (`Enable All` / `Disable All` / `Save & Apply`).

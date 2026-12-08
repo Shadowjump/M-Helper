@@ -195,6 +195,16 @@ namespace MHelper
         /// <summary>Presents per pid since this consumer's last Drain.</summary>
         public Dictionary<uint, int> Drain(int id)
         {
+            // Someone stopped our session from outside (e.g. a second copy of the app): start it again.
+            Thread t = _thread;
+            if (_running && t != null && !t.IsAlive)
+            {
+                lock (_refLk)
+                {
+                    t = _thread;
+                    if (_running && t != null && !t.IsAlive) { Cleanup(false); Start(); }
+                }
+            }
             lock (_lk)
             {
                 Dictionary<uint, int> d;

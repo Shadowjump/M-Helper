@@ -14,10 +14,11 @@ namespace MHelper
     public sealed partial class MainForm
     {
         private GameWatcher _game;
-        private volatile bool _gameSwitching;
+        private int _switchPending;                          // profile switches queued or running
+        private readonly object _switchGate = new object();  // one switch at a time
 
         /// <summary>True while a game profile is active or being swapped: per-mode swaps and battery/AC mode changes wait.</summary>
-        private bool GameHoldsSettings { get { return _gameSwitching || (_game != null && _game.GameActive); } }
+        private bool GameHoldsSettings { get { return Volatile.Read(ref _switchPending) > 0 || (_game != null && _game.GameActive); } }
 
         private struct CpuTuneState { public bool Uv, Co, Limits; }
 
@@ -108,7 +109,6 @@ namespace MHelper
         private void OnGameStart(int pid, string exe)
         {
             if (_acpi == null || !_acpi.CanWrite) return;
-            _gameSwitching = true;
             try
             {
                 ShiftMode cur = ReadShiftNow();
@@ -137,13 +137,12 @@ namespace MHelper
                 ShowOsd(true, "Game mode: " + exe + (target != ShiftMode.Unknown ? " · " + target : ""), AccentRed);
                 if (_activeModal is FansPowerForm) { try { _activeModal.Close(); } catch { } }
             }
-            catch { _gameSwitching = false; }
+            catch { }
         }
 
         private void OnGameEnd(string exe)
         {
             if (!_settings.GetExtraBool("Game.Active", false)) return;
-            _gameSwitching = true;
             try
             {
                 ShiftMode cur = ReadShiftNow();
@@ -152,9 +151,13 @@ namespace MHelper
                 bool fanWasOn = _settings.GetCustomFanSettings().Enabled;
 
                 // Remember what the game ended with (changes made during the game stay in the game profile).
-                _settings.CaptureGameKeys(AppSettings.GameProfilePrefix);
-                if (cur != ShiftMode.Unknown && cur != ShiftMode.Sport) _settings.SetExtra(AppSettings.GameProfilePrefix + "Shift", cur.ToString());
-                _settings.SetExtra(AppSettings.GameProfilePrefix + "CoolerBoost", cb);
+                // Skipped while the start switch is still running: the hardware is half-way there.
+                if (Volatile.Read(ref _switchPending) == 0)
+                {
+                    _settings.CaptureGameKeys(AppSettings.GameProfilePrefix);
+                    if (cur != ShiftMode.Unknown && cur != ShiftMode.Sport) _settings.SetExtra(AppSettings.GameProfilePrefix + "Shift", cur.ToString());
+                    _settings.SetExtra(AppSettings.GameProfilePrefix + "CoolerBoost", cb);
+                }
 
                 _settings.RestoreGameKeys(AppSettings.GameSavedPrefix);
                 _settings.SetExtra("Game.Active", false);
@@ -166,7 +169,7 @@ namespace MHelper
                 ShowOsd(true, "Game closed" + (target != ShiftMode.Unknown ? ": back to " + target : ""), AccentGreen);
                 if (_activeModal is FansPowerForm) { try { _activeModal.Close(); } catch { } }
             }
-            catch { _gameSwitching = false; }
+            catch { }
         }
 
         /// <summary>
@@ -177,12 +180,17 @@ namespace MHelper
         private void SwitchProfile(CpuTuneState before, ShiftMode curMode, ShiftMode target, bool curCb, bool targetCb, bool fanWasOn, Action after)
         {
             CpuTuneState now = CpuNow();
+            Interlocked.Increment(ref _switchPending);
             ThreadPool.QueueUserWorkItem(delegate
             {
+              lock (_switchGate)
+              {
                 try
                 {
                     if (_acpi != null && _acpi.CanWrite)
                     {
+                        // Re-read: an earlier switch may have finished while this one waited.
+                        try { curMode = ReadShiftNow(); curCb = ReadCoolerBoostNow(); } catch { }
                         if (target != ShiftMode.Unknown && target != curMode) _acpi.SetShiftMode(target);
                         else if (target != ShiftMode.Unknown && before.Limits && !now.Limits)
                         {
@@ -206,18 +214,19 @@ namespace MHelper
                 ApplyModeProfileAsync(fanWasOn);   // fan curve + enabled CPU limits / UV / CO after the mode settles (~1.5 s)
 
                 Thread.Sleep(3500);
-                if (IsDisposed || !IsHandleCreated) { _gameSwitching = false; return; }
+              }
+                if (IsDisposed || !IsHandleCreated) { Interlocked.Decrement(ref _switchPending); return; }
                 try
                 {
                     BeginInvoke((Action)(() =>
                     {
                         _lastShift = ReadShiftNow();
-                        _gameSwitching = false;
+                        Interlocked.Decrement(ref _switchPending);
                         if (after != null) after();
                         RefreshHardwareStateAsync(false);
                     }));
                 }
-                catch { _gameSwitching = false; }
+                catch { Interlocked.Decrement(ref _switchPending); }
             });
         }
 
@@ -228,7 +237,6 @@ namespace MHelper
             bool cpuCrash = _settings.GetExtraBool("Game.CpuCrash", false);
             string e; _settings.Save(out e);
             if (_acpi == null || !_acpi.CanWrite) return;
-            _gameSwitching = true;
             CpuTuneState before = CpuOfPrefix(AppSettings.GameProfilePrefix);
             bool fanWasOn = _settings.GetExtraBool(AppSettings.GameProfilePrefix + "CustomFanEnabled", false);
             ShiftMode target = ParseShift(_settings.GetExtra(AppSettings.GameSavedPrefix + "Shift", ""));

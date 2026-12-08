@@ -186,6 +186,16 @@ Both are off by default:
 - **Separate settings per performance mode:** fan curve and CPU limits are saved per mode (Eco / Balanced / Extreme) and swap in when the mode changes.
 - **Switch automatically on battery / plugged in:** pick a performance mode and a screen refresh rate for each.
 
+### Game mode (⚙ Settings → AUTOMATION)
+Off by default. When it's on, M-Helper switches to your **game settings** while a game runs and puts your everyday settings back when you close it.
+- **What it switches:** performance mode, Cooler Boost, fan curve, CPU limits and undervolt / Curve Optimizer.
+- **Setting it up:** set things the way you like to play, then click **Use my current settings**. If you never do this, the first game uses your current settings with Extreme mode.
+- **Changes during a game are kept:** if you change something while playing, the game settings remember it for next time.
+- **What counts as a game:** a program in front that draws at least 10 frames a second for 10 seconds, and is either fullscreen, installed in a game library (Steam, Epic, GOG, Xbox, Riot, Ubisoft, EA) or added by you. Browsers, video players and chat apps are ignored.
+- **Games…** lists the games M-Helper has seen. Untick one that isn't a game, or **Add a game…** to pick a game's .exe yourself (useful for windowed games).
+- **Only plugged in** (on by default): game mode stays off on battery, and ends if you unplug.
+- If the PC crashes or M-Helper is closed during a game, your everyday settings come back on the next start. A crash right after CPU tuning was applied turns off the game settings' CPU tuning.
+
 ### BIOS & driver updates
 Right-click the tray icon → **BIOS & driver updates...** M-Helper asks MSI's support site about your exact laptop model and shows whether a newer BIOS or driver exists. It only links to MSI's page and never installs anything itself.
 
