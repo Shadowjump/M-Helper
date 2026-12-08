@@ -62,6 +62,7 @@ namespace MHelper
             return sb.Append(n).ToString();
         }
         public int FontPt = 12, Opacity = 0, IntervalMs = 1000;
+        public string FontKey = "Default";
         public bool[] On = new bool[ItemCount];
         public Color[] RowColor = new Color[3];
         public Color?[] ItemColorRaw = new Color?[ItemCount];
@@ -106,6 +107,7 @@ namespace MHelper
             c.ShowApi = st.GetExtraBool("Ovl.ShowApi", true);
             c.FontPt = Math.Max(9, Math.Min(24, st.GetExtraInt("Ovl.FontSize", 12)));
             c.Opacity = Math.Max(0, Math.Min(80, st.GetExtraInt("Ovl.Opacity", 0)));
+            c.FontKey = OvlFonts.Normalize(st.GetExtra("Ovl.Font", "Default"));
             c.IntervalMs = st.GetExtraInt("Ovl.Interval", 1000) <= 500 ? 500 : 1000;
             for (int i = 0; i < ItemCount; i++)
             {
@@ -195,8 +197,7 @@ namespace MHelper
         [DllImport("gdi32.dll")] private static extern bool DeleteDC(IntPtr dc);
         [StructLayout(LayoutKind.Sequential)] private struct BLEND { public byte Op, Flags, SrcAlpha, AlphaFormat; }
 
-        private Font _font, _small;
-        private int _fontPt = -1;
+        private readonly OvlPainter _painter = new OvlPainter();
         private float _scale = 1f;
         private int _maxW;
         private string _lastKey = "";
@@ -222,6 +223,7 @@ namespace MHelper
             Location = new Point(-32000, -32000);
             Size = new Size(1, 1);
             try { uint d = GetDpiForSystem(); if (d >= 96 && d <= 480) _scale = d / 96f; } catch { }
+            _painter.Scale = _scale;
         }
 
         // New settings: forget the grown width so the text block can shrink again.
@@ -233,18 +235,93 @@ namespace MHelper
             _lastKey = "";
         }
 
-        private void EnsureFont(int pt)
+        /// <summary>Draws the rows inside area (the game's client area): outlined text, no panel unless a background is set.</summary>
+        public void Render(List<List<OvlSeg>> rows, OvlConfig cfg, Rectangle area)
         {
-            if (_font != null && _fontPt == pt) return;
+            if (rows.Count == 0 || area.Width < 50 || area.Height < 50) { HideOverlay(); return; }
+            using (Bitmap bmp = _painter.Draw(rows, cfg, _maxW))
+            {
+                int w = bmp.Width, h = bmp.Height;
+                _maxW = w;
+                int margin = (int)Math.Round(10 * _scale);
+                int ox = cfg.Right ? area.Right - w - margin : area.Left + margin;
+                int oy = area.Top + margin;
+                StringBuilder key = new StringBuilder();
+                foreach (List<OvlSeg> row in rows)
+                {
+                    foreach (OvlSeg sg in row) key.Append(sg.Text).Append('|').Append(sg.Col.ToArgb()).Append(';');
+                    key.Append('\n');
+                }
+                key.Append(w).Append(',').Append(h).Append(',').Append(ox).Append(',').Append(oy).Append(',').Append(cfg.Opacity).Append(',').Append(cfg.FontKey);
+                string k = key.ToString();
+                if (k == _lastKey && Visible) return;
+                _lastKey = k;
+                if (!Visible) Show();
+
+                IntPtr scr = GetDC(IntPtr.Zero);
+                IntPtr mem = CreateCompatibleDC(scr);
+                IntPtr hb = bmp.GetHbitmap(Color.FromArgb(0));
+                IntPtr old = SelectObject(mem, hb);
+                Point dst = new Point(ox, oy), src = Point.Empty;
+                Size sz = new Size(w, h);
+                BLEND bl = new BLEND { Op = 0, Flags = 0, SrcAlpha = 255, AlphaFormat = 1 };
+                UpdateLayeredWindow(Handle, scr, ref dst, ref sz, mem, ref src, 0, ref bl, 2);
+                SelectObject(mem, old); DeleteObject(hb); DeleteDC(mem); ReleaseDC(IntPtr.Zero, scr);
+            }
+        }
+
+        internal static GraphicsPath RoundRect(Rectangle r, int rad)
+        {
+            GraphicsPath p = new GraphicsPath();
+            int d = rad * 2;
+            p.AddArc(r.X, r.Y, d, d, 180, 90);
+            p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+            p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+            p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+            p.CloseFigure();
+            return p;
+        }
+
+        public void KeepTop()
+        {
+            if (Visible && IsHandleCreated)
+                SetWindowPos(Handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) _painter.Dispose();
+            base.Dispose(disposing);
+        }
+    }
+
+    /// <summary>Draws the overlay text into a bitmap: smooth black outline + crisp letters. Used in game and for the preview.</summary>
+    internal sealed class OvlPainter : IDisposable
+    {
+        private Font _font, _small;
+        private int _fontPt = -1;
+        private string _fontKey = "";
+        public float Scale = 1f;
+
+        private void EnsureFont(int pt, string fontKey)
+        {
+            if (_font != null && _fontPt == pt && _fontKey == fontKey) return;
             if (_font != null) _font.Dispose();
             if (_small != null) _small.Dispose();
-            _fontPt = pt;
-            float px = pt * _scale * 96f / 72f;
+            _fontPt = pt; _fontKey = fontKey;
+            FontStyle st; float k;
+            FontFamily ff = OvlFonts.Family(fontKey, out st, out k);
+            float px = pt * Scale * 96f / 72f * k;
+            if (ff != null)
+            {
+                _font = new Font(ff, px, st, GraphicsUnit.Pixel);
+                _small = new Font(ff, px * 0.7f, st, GraphicsUnit.Pixel);
+                return;
+            }
             string fam = PickFamily();
-            FontStyle st = fam == "Segoe UI" ? FontStyle.Bold : FontStyle.Regular;
+            st = fam == "Segoe UI" ? FontStyle.Bold : FontStyle.Regular;
             _font = new Font(fam, px, st, GraphicsUnit.Pixel);
             _small = new Font(fam, px * 0.7f, st, GraphicsUnit.Pixel);
-            _maxW = 0; _lastKey = "";
         }
 
         // Bahnschrift (Windows 10+, clean DIN-style) or Segoe UI Semibold.
@@ -271,24 +348,15 @@ namespace MHelper
 
         private const float OutlineW = 1.0f;   // black outline outside the letters, in pixels
 
-        /// <summary>Draws the rows inside area (the game's client area): outlined text, no panel unless a background is set.</summary>
-        public void Render(List<List<OvlSeg>> rows, OvlConfig cfg, Rectangle area)
+        /// <summary>The text block as a premultiplied bitmap, at least minW wide (so it does not jitter as numbers change).</summary>
+        public Bitmap Draw(List<List<OvlSeg>> rows, OvlConfig cfg, int minW)
         {
-            if (rows.Count == 0 || area.Width < 50 || area.Height < 50) { HideOverlay(); return; }
-            EnsureFont(cfg.FontPt);
-
-            StringBuilder key = new StringBuilder();
-            foreach (List<OvlSeg> row in rows)
-            {
-                foreach (OvlSeg sg in row) key.Append(sg.Text).Append('|').Append(sg.Col.ToArgb()).Append(';');
-                key.Append('\n');
-            }
-
+            EnsureFont(cfg.FontPt, cfg.FontKey);
             float big = _font.Size;
             float gap = big * 0.55f, thin = big * 0.12f, lineH = big * 1.22f;
             float aBig = Ascent(_font), aSmall = Ascent(_small);
             int outlinePx = (int)Math.Ceiling(OutlineW);
-            int pad = (cfg.Opacity > 0 ? (int)Math.Round(6 * _scale) : 0) + outlinePx + 1;
+            int pad = (cfg.Opacity > 0 ? (int)Math.Round(6 * Scale) : 0) + outlinePx + 1;
 
             // positions: label column, then value+unit groups
             List<List<float>> xs = new List<List<float>>();
@@ -318,20 +386,9 @@ namespace MHelper
                 }
             }
             int w = (int)Math.Ceiling(maxRow) + pad * 2;
-            _maxW = Math.Max(_maxW, w);
-            w = _maxW;
+            w = Math.Max(minW, w);
             int h = (int)Math.Ceiling(rows.Count * lineH) + pad * 2;
-            int margin = (int)Math.Round(10 * _scale);
-            int ox = cfg.Right ? area.Right - w - margin : area.Left + margin;
-            int oy = area.Top + margin;
-            key.Append(w).Append(',').Append(h).Append(',').Append(ox).Append(',').Append(oy).Append(',').Append(cfg.Opacity);
-            string k = key.ToString();
-            if (k == _lastKey && Visible) return;
-            _lastKey = k;
-
-            if (!Visible) Show();
-
-            using (Bitmap bmp = new Bitmap(w, h, PixelFormat.Format32bppPArgb))
+            Bitmap bmp = new Bitmap(w, h, PixelFormat.Format32bppPArgb);
             {
                 using (Graphics g = Graphics.FromImage(bmp))
                 {
@@ -340,8 +397,8 @@ namespace MHelper
                     g.TextRenderingHint = TextRenderingHint.AntiAlias;
                     if (cfg.Opacity > 0)
                     {
-                        int r = (int)Math.Round(6 * _scale);
-                        using (GraphicsPath gp = RoundRect(new Rectangle(0, 0, w - 1, h - 1), r))
+                        int r = (int)Math.Round(6 * Scale);
+                        using (GraphicsPath gp = OvlWindow.RoundRect(new Rectangle(0, 0, w - 1, h - 1), r))
                         using (SolidBrush bg = new SolidBrush(Color.FromArgb((int)Math.Round(cfg.Opacity * 2.55), 0, 0, 0)))
                             g.FillPath(bg, gp);
                     }
@@ -396,40 +453,79 @@ namespace MHelper
                         }
                     }
                 }
-                IntPtr scr = GetDC(IntPtr.Zero);
-                IntPtr mem = CreateCompatibleDC(scr);
-                IntPtr hb = bmp.GetHbitmap(Color.FromArgb(0));
-                IntPtr old = SelectObject(mem, hb);
-                Point dst = new Point(ox, oy), src = Point.Empty;
-                Size sz = new Size(w, h);
-                BLEND bl = new BLEND { Op = 0, Flags = 0, SrcAlpha = 255, AlphaFormat = 1 };
-                UpdateLayeredWindow(Handle, scr, ref dst, ref sz, mem, ref src, 0, ref bl, 2);
-                SelectObject(mem, old); DeleteObject(hb); DeleteDC(mem); ReleaseDC(IntPtr.Zero, scr);
             }
+            return bmp;
         }
 
-        private static GraphicsPath RoundRect(Rectangle r, int rad)
+        public void Dispose()
         {
-            GraphicsPath p = new GraphicsPath();
-            int d = rad * 2;
-            p.AddArc(r.X, r.Y, d, d, 180, 90);
-            p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
-            p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
-            p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
-            p.CloseFigure();
-            return p;
+            if (_font != null) _font.Dispose();
+            if (_small != null) _small.Dispose();
+            _font = _small = null;
+        }
+    }
+
+    /// <summary>Fonts bundled in the exe (SIL Open Font License, see fonts\OFL-*.txt) plus the Windows default.</summary>
+    internal static class OvlFonts
+    {
+        public static readonly string[] Keys = { "Default", "Orbitron", "Tomorrow" };
+        public static readonly string[] Titles = { "Default", "Orbitron", "Tomorrow" };
+        private static readonly string[] Families = { null, "Orbitron Black", "Tomorrow" };
+        private static readonly string[] Files = { null, "Orbitron.ttf", "Tomorrow-Bold.ttf" };
+        private static readonly float[] SizeK = { 1f, 0.9f, 1f };   // similar visual size at the same pt
+        private static readonly object Lk = new object();
+        private static PrivateFontCollection _pfc;
+        private static readonly List<IntPtr> Mem = new List<IntPtr>();   // AddMemoryFont needs the bytes to stay put
+
+        public static string Normalize(string key)
+        {
+            foreach (string k in Keys) if (string.Equals(k, key, StringComparison.OrdinalIgnoreCase)) return k;
+            return "Default";
         }
 
-        public void KeepTop()
+        /// <summary>The bundled family for a key (null = use the Windows default font).</summary>
+        public static FontFamily Family(string key, out FontStyle style, out float sizeK)
         {
-            if (Visible && IsHandleCreated)
-                SetWindowPos(Handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+            style = FontStyle.Regular; sizeK = 1f;
+            int i = Array.IndexOf(Keys, Normalize(key));
+            if (i <= 0) return null;
+            sizeK = SizeK[i];
+            lock (Lk)
+            {
+                if (_pfc == null) Load();
+                foreach (FontFamily f in _pfc.Families)
+                    if (f.Name == Families[i])
+                    {
+                        style = f.IsStyleAvailable(FontStyle.Regular) ? FontStyle.Regular : FontStyle.Bold;
+                        return f;
+                    }
+            }
+            return null;
         }
 
-        protected override void Dispose(bool disposing)
+        private static void Load()
         {
-            if (disposing) { if (_font != null) { _font.Dispose(); _font = null; } if (_small != null) { _small.Dispose(); _small = null; } }
-            base.Dispose(disposing);
+            _pfc = new PrivateFontCollection();
+            var asm = typeof(OvlFonts).Assembly;
+            foreach (string file in Files)
+            {
+                if (file == null) continue;
+                try
+                {
+                    using (System.IO.Stream st = asm.GetManifestResourceStream("MHelper.Fonts." + file))
+                    {
+                        if (st == null) continue;
+                        byte[] b = new byte[st.Length];
+                        int n = 0, r;
+                        while (n < b.Length && (r = st.Read(b, n, b.Length - n)) > 0) n += r;
+                        IntPtr p = Marshal.AllocCoTaskMem(b.Length);
+                        Marshal.Copy(b, 0, p, b.Length);
+                        _pfc.AddMemoryFont(p, b.Length);
+                        Mem.Add(p);
+                    }
+                }
+                catch { }
+            }
         }
     }
 

@@ -9,6 +9,7 @@ if (-not (Test-Path $csc)) {
 
 $outExe = if ($Out) { $Out } else { Join-Path $dir "M-Helper.exe" }
 
+Push-Location $dir   # /resource paths are relative: csc rejects a quoted path with spaces there
 & $csc `
     /nologo `
     /target:winexe `
@@ -26,6 +27,8 @@ $outExe = if ($Out) { $Out } else { Join-Path $dir "M-Helper.exe" }
     /r:System.ServiceProcess.dll `
     /r:System.IO.Compression.dll `
     /r:System.Web.Extensions.dll `
+    /resource:fonts\Orbitron.ttf,MHelper.Fonts.Orbitron.ttf `
+    /resource:fonts\Tomorrow-Bold.ttf,MHelper.Fonts.Tomorrow-Bold.ttf `
     "$(Join-Path $dir 'AssemblyInfo.cs')" `
     "$(Join-Path $dir 'MsiAcpi.cs')" `
     "$(Join-Path $dir 'FirmwareGpuSwitch.cs')" `
@@ -58,8 +61,10 @@ $outExe = if ($Out) { $Out } else { Join-Path $dir "M-Helper.exe" }
     "$(Join-Path $dir 'Updater.cs')" `
     "$(Join-Path $dir 'Program.cs')"
 
-if ($LASTEXITCODE -ne 0) {
-    throw "Compilation failed with exit code $LASTEXITCODE"
+$cscExit = $LASTEXITCODE
+Pop-Location
+if ($cscExit -ne 0) {
+    throw "Compilation failed with exit code $cscExit"
 }
 
 $info = Get-Item $outExe

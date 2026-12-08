@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
 using MHelper.Hardware;
@@ -34,6 +35,9 @@ namespace MHelper
         private Button[] _swRow = new Button[3];
         private Button _btnLeft, _btnRight, _btnHalf, _btnOne;
         private ModernSlider _sliderFont, _sliderOpacity;
+        private readonly Button[] _btnFont = new Button[3];
+        private PictureBox _preview;
+        private OvlPainter _prevPainter;
         private Label _lblFont, _lblOpacity, _lblStatus;
 
         private int S(int px) { return (int)Math.Round(px * _dpi); }
@@ -87,6 +91,7 @@ namespace MHelper
         {
             if (_recording) { _recording = false; if (_service != null) _service.ApplySettings(); }
             if (_dirty) { string err; _settings.Save(out err); _dirty = false; }
+            if (_prevPainter != null) _prevPainter.Dispose();
             base.OnFormClosed(e);
         }
 
@@ -158,19 +163,27 @@ namespace MHelper
             y += c1.Height + S(10);
 
             // --- CARD 2: LOOK ---
-            var c2 = CreateCard(pad, y, w, S(102), "LOOK");
-            c2.Controls.Add(MutedLabel("Text size", cpad, S(38)));
-            _sliderFont = new ModernSlider(9, 24, cfg.FontPt, 1, AccentBlue) { Location = new Point(S(110), S(32)), Size = new Size(S(250), S(26)) };
-            _lblFont = new Label { Font = UiFonts.Semibold85, ForeColor = TextPrimary, Location = new Point(S(370), S(38)), AutoSize = true, UseMnemonic = false, Text = cfg.FontPt + " pt" };
+            var c2 = CreateCard(pad, y, w, S(236), "LOOK");
+            c2.Controls.Add(MutedLabel("Font", cpad, S(38)));
+            for (int i = 0; i < _btnFont.Length; i++)
+            {
+                int fi = i;
+                _btnFont[i] = CreateButton(OvlFonts.Titles[i], S(110) + i * S(106), S(32), S(100), S(28));
+                _btnFont[i].Click += delegate { SetFont(OvlFonts.Keys[fi]); };
+                c2.Controls.Add(_btnFont[i]);
+            }
+            c2.Controls.Add(MutedLabel("Text size", cpad, S(72)));
+            _sliderFont = new ModernSlider(9, 24, cfg.FontPt, 1, AccentBlue) { Location = new Point(S(110), S(66)), Size = new Size(S(250), S(26)) };
+            _lblFont = new Label { Font = UiFonts.Semibold85, ForeColor = TextPrimary, Location = new Point(S(370), S(72)), AutoSize = true, UseMnemonic = false, Text = cfg.FontPt + " pt" };
             _sliderFont.ValueChanged += delegate
             {
                 _lblFont.Text = _sliderFont.Value + " pt";
                 if (!_loading) Change("Ovl.FontSize", _sliderFont.Value, null);
             };
             _sliderFont.ValueCommitted += delegate { CommitSave("Text size " + _sliderFont.Value + " pt."); };
-            c2.Controls.Add(MutedLabel("Background", cpad, S(70)));
-            _sliderOpacity = new ModernSlider(0, 80, cfg.Opacity, 5, AccentBlue) { Location = new Point(S(110), S(64)), Size = new Size(S(250), S(26)) };
-            _lblOpacity = new Label { Font = UiFonts.Semibold85, ForeColor = TextPrimary, Location = new Point(S(370), S(70)), AutoSize = true, UseMnemonic = false, Text = cfg.Opacity + " %" };
+            c2.Controls.Add(MutedLabel("Background", cpad, S(104)));
+            _sliderOpacity = new ModernSlider(0, 80, cfg.Opacity, 5, AccentBlue) { Location = new Point(S(110), S(98)), Size = new Size(S(250), S(26)) };
+            _lblOpacity = new Label { Font = UiFonts.Semibold85, ForeColor = TextPrimary, Location = new Point(S(370), S(104)), AutoSize = true, UseMnemonic = false, Text = cfg.Opacity + " %" };
             _sliderOpacity.ValueChanged += delegate
             {
                 _lblOpacity.Text = _sliderOpacity.Value + " %";
@@ -178,6 +191,11 @@ namespace MHelper
             };
             _sliderOpacity.ValueCommitted += delegate { CommitSave("Background " + _sliderOpacity.Value + " %."); };
             c2.Controls.AddRange(new Control[] { _sliderFont, _lblFont, _sliderOpacity, _lblOpacity });
+            // Live preview, drawn by the same painter as the in-game overlay.
+            _prevPainter = new OvlPainter { Scale = _dpi };
+            _preview = new PictureBox { Location = new Point(cpad, S(136)), Size = new Size(inner, S(90)), BackColor = Color.FromArgb(70, 84, 104) };
+            _preview.Paint += PaintPreview;
+            c2.Controls.Add(_preview);
             Controls.Add(c2);
             y += c2.Height + S(10);
 
@@ -309,6 +327,7 @@ namespace MHelper
         private void Apply()
         {
             _dirty = true;
+            if (_preview != null) _preview.Invalidate();
             if (_service != null) _service.ApplySettings();
             else if (_onChanged != null) _onChanged();
         }
@@ -330,6 +349,32 @@ namespace MHelper
             _lblStatus.ForeColor = warn ? AccentAmber : AccentGreen;
         }
 
+        private void SetFont(string key)
+        {
+            _settings.SetExtra("Ovl.Font", key);
+            RefreshSegments();
+            CommitSave("Font: " + OvlFonts.Titles[Array.IndexOf(OvlFonts.Keys, key)] + ".");
+        }
+
+        // A game-like backdrop (sky, ground) so the outline can be judged on light and dark areas.
+        private void PaintPreview(object sender, PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            Rectangle r = _preview.ClientRectangle;
+            using (var sky = new System.Drawing.Drawing2D.LinearGradientBrush(r, Color.FromArgb(150, 190, 225), Color.FromArgb(60, 70, 60), 90f))
+                g.FillRectangle(sky, r);
+            using (var sun = new SolidBrush(Color.FromArgb(235, 240, 245))) g.FillEllipse(sun, r.Width * 2 / 3, -r.Height / 3, r.Height, r.Height);
+            OvlConfig c = OvlConfig.Read(_settings);
+            var snap = new OvlSnapshot { CpuPercent = 37, GpuTempC = 68, GpuPowerW = 112, VramGB = 6.4, CpuPowerW = 54, Fps = 144, Api = "DX12" };
+            List<List<OvlSeg>> rows = OverlayService.Compose(c, snap, 78, 54);
+            if (rows.Count == 0) return;
+            using (Bitmap b = _prevPainter.Draw(rows, c, 0))
+            {
+                int x = c.Right ? r.Width - b.Width - S(8) : S(8);
+                g.DrawImageUnscaled(b, x, S(6));
+            }
+        }
+
         private void SetPosition(bool right)
         {
             _settings.SetExtra("Ovl.Position", right ? "TopRight" : "TopLeft");
@@ -349,6 +394,8 @@ namespace MHelper
             OvlConfig c = OvlConfig.Read(_settings);
             Mark(_btnLeft, !c.Right); Mark(_btnRight, c.Right);
             Mark(_btnHalf, c.IntervalMs == 500); Mark(_btnOne, c.IntervalMs != 500);
+            for (int i = 0; i < _btnFont.Length; i++) Mark(_btnFont[i], OvlFonts.Keys[i] == c.FontKey);
+            if (_preview != null) _preview.Invalidate();
         }
 
         private static void Mark(Button b, bool on)
