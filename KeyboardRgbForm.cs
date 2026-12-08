@@ -166,6 +166,7 @@ namespace MHelper
             lblHdr.MouseDown += (s, e) => UiChrome.BeginDragWindow(this, e);
             lblHdrSub.MouseDown += (s, e) => UiChrome.BeginDragWindow(this, e);
             hdr.Controls.AddRange(new Control[] { lblHdr, lblHdrSub, btnClose });
+            UiFit.HeaderSub(lblHdr, lblHdrSub, btnClose);
             Controls.Add(hdr);
 
             int y = hdr.Bottom + S(4);
@@ -196,7 +197,7 @@ namespace MHelper
                 AutoSize = true,
                 UseMnemonic = false
             };
-            int spdX = cpad + S(60);
+            int spdX = Math.Max(cpad + S(60), cpad + lblSpd.PreferredWidth + S(8));
             int gap3 = S(6);
             int bw3 = (w - cpad - spdX - gap3 * 2) / 3;
             _btnSpdSlow = CreateButton(L.T("Slow"), spdX, S(70), bw3, S(26));

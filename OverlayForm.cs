@@ -220,6 +220,12 @@ namespace MHelper
                 int cx = cellX0 + col * cellW, cy = S(30) + row * S(32) + S(2);
                 int item = i;
                 _chkItem[i] = CreateCheck(OvlConfig.ItemTitles[i], cx, cy + S(2));
+                Size pref = _chkItem[i].PreferredSize;
+                if (pref.Width > cellW - S(32))
+                {
+                    _chkItem[i].AutoSize = false;
+                    _chkItem[i].Size = new Size(cellW - S(32), pref.Height);
+                }
                 _chkItem[i].Checked = cfg.On[i];
                 _chkItem[i].CheckedChanged += delegate { if (!_loading) Change("Ovl." + OvlConfig.ItemNames[item], _chkItem[item].Checked, null); };
                 _swItem[i] = CreateSwatch(cx + cellW - S(30), cy);

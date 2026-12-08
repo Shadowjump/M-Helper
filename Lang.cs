@@ -46,6 +46,41 @@ namespace MHelper
 
         public static string Current { get { return _current; } }
 
+        /// <summary>
+        /// UI font for the current language. Chinese, Japanese and Korean get the matching Windows UI font:
+        /// Segoe UI has no CJK glyphs and Windows fills them in from linked fonts in an order set by the
+        /// Windows language, so on a non-matching Windows one line can mix Japanese and Chinese glyph shapes
+        /// and weights. Every other language gets exactly the Segoe family it asks for.
+        /// </summary>
+        internal static System.Drawing.Font UiFont(string segoeFamily, float size, System.Drawing.FontStyle style)
+        {
+            return UiFont(segoeFamily, size, style, System.Drawing.GraphicsUnit.Point);
+        }
+
+        internal static System.Drawing.Font UiFont(string segoeFamily, float size, System.Drawing.FontStyle style, System.Drawing.GraphicsUnit unit)
+        {
+            bool semi = segoeFamily.IndexOf("Semibold", StringComparison.OrdinalIgnoreCase) >= 0;
+            string fam = null;
+            switch (_current)
+            {
+                case "ja": fam = semi ? "Yu Gothic UI Semibold" : "Yu Gothic UI"; break;
+                case "zh-CN": fam = "Microsoft YaHei UI"; break;   // no semibold weight: regular (bold stays bold)
+                case "zh-TW": fam = "Microsoft JhengHei UI"; break;
+                case "ko": fam = "Malgun Gothic"; break;
+            }
+            if (fam != null)
+            {
+                try
+                {
+                    var f = new System.Drawing.Font(fam, size, style, unit);
+                    if (string.Equals(f.Name, fam, StringComparison.OrdinalIgnoreCase)) return f;
+                    f.Dispose();   // font missing: GDI+ substituted another family
+                }
+                catch { }
+            }
+            return new System.Drawing.Font(segoeFamily, size, style, unit);
+        }
+
         /// <summary>setting = "auto", "" / null (= auto) or a code from Languages.</summary>
         public static void Init(string setting)
         {
@@ -238,40 +273,82 @@ namespace MHelper
             f.Shown += delegate { Apply(f); };
         }
 
+        /// <summary>
+        /// Window header: start the grey subtitle after the translated title (English titles fit the fixed spot)
+        /// and stop it before the close button, cutting it with "…" when it is still too long.
+        /// </summary>
+        public static void HeaderSub(Label title, Label sub, Control close)
+        {
+            if (L.Current == "en" || title == null || sub == null || close == null) return;
+            int gap = Math.Max(6, title.Font.Height / 2);
+            int x = Math.Max(sub.Left, title.Left + title.PreferredWidth + gap);
+            int h = sub.PreferredHeight;
+            sub.AutoSize = false;
+            sub.AutoEllipsis = true;
+            sub.Bounds = new Rectangle(x, sub.Top, Math.Max(0, close.Left - gap / 2 - x), h);
+        }
+
         public static void Apply(Control root)
         {
             if (L.Current == "en" || root == null) return;
             try { Walk(root); } catch { }
         }
 
+        // Controls already hooked for text changes, and for each shrunk control: [0] its own font, [1] the font we set.
+        private static readonly HashSet<Control> Hooked = new HashSet<Control>();
+        private static readonly Dictionary<Control, Font[]> Fitted = new Dictionary<Control, Font[]>();
+
         private static void Walk(Control c)
         {
             foreach (Control k in c.Controls) Walk(k);
-            if (c is Form || string.IsNullOrEmpty(c.Text)) return;
-            int avail = Available(c);
-            if (avail <= 0) return;
-            Font orig = c.Font;
-            if (Measure(c.Text, orig) <= avail) return;
-            float size = orig.Size;
-            Font f = orig;
-            while (size > orig.Size * MinScale)
+            if (c is Form || !(c is Label || c is ButtonBase)) return;
+            if (Hooked.Add(c))
             {
-                size -= orig.Size * 0.05f;
-                f = Get(orig, size);
-                if (Measure(c.Text, f) <= avail) break;
+                // Status labels get their text after the window opens: fit again on every change.
+                c.TextChanged += delegate { try { Fit(c); } catch { } };
+                c.Disposed += delegate { Hooked.Remove(c); Fitted.Remove(c); };
             }
-            c.Font = f;
+            Fit(c);
+        }
+
+        private static void Fit(Control c)
+        {
+            Font own = c.Font;
+            Font[] st;
+            if (Fitted.TryGetValue(c, out st))
+            {
+                if (st[1] == c.Font) own = st[0];   // still our shrunk font: start again from the control's own
+                else Fitted.Remove(c);              // someone set a new font (text size change): that is the new own
+            }
+            if (string.IsNullOrEmpty(c.Text)) return;
+            int avail = Available(c, own);
+            if (avail <= 0) return;
+            Font f = own;
+            if (Measure(c.Text, own) > avail)
+            {
+                float size = own.Size;
+                while (size > own.Size * MinScale)
+                {
+                    size -= own.Size * 0.05f;
+                    f = Get(own, size);
+                    if (Measure(c.Text, f) <= avail) break;
+                }
+            }
+            if (f == own) { Fitted.Remove(c); if (c.Font != own) c.Font = own; return; }
+            Fitted[c] = new Font[] { own, f };
+            if (c.Font != f) c.Font = f;
         }
 
         /// <summary>Width the text may use, or -1 when the control is not a one-line fixed-width text.</summary>
-        private static int Available(Control c)
+        private static int Available(Control c, Font font)
         {
             Control p = c.Parent;
             if (c is CheckBox || c is RadioButton)
             {
-                int glyph = (int)(c.Font.Height * 1.25f);
-                if (c.AutoSize) return p == null ? -1 : p.ClientSize.Width - c.Left - glyph - 4;
-                return c.Width - glyph;
+                // Box + gap, measured from the control itself rather than guessed.
+                int chrome = Math.Max(0, c.GetPreferredSize(Size.Empty).Width - Measure(c.Text, c.Font));
+                if (c.AutoSize) return p == null || p is Form ? -1 : p.ClientSize.Width - 2 - c.Left - chrome;
+                return c.Width - chrome;
             }
             if (c is ButtonBase) return c.Width - 8;
             if (c is Label)
@@ -281,7 +358,7 @@ namespace MHelper
                     if (p == null || p is Form || c.Text.IndexOf('\n') >= 0) return -1;
                     return p.ClientSize.Width - c.Left - 4;
                 }
-                if (c.Text.IndexOf('\n') >= 0 || c.Height >= c.Font.Height * 1.8f) return -1; // wrapping label
+                if (c.Text.IndexOf('\n') >= 0 || c.Height >= font.Height * 1.8f) return -1; // wrapping label
                 return c.Width;
             }
             return -1;

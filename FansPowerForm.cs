@@ -229,6 +229,7 @@ namespace MHelper
             lblHdr.MouseDown += (s, e) => UiChrome.BeginDragWindow(this, e);
             lblHdrSub.MouseDown += (s, e) => UiChrome.BeginDragWindow(this, e);
             hdr.Controls.AddRange(new Control[] { lblHdr, lblHdrSub, btnClose });
+            UiFit.HeaderSub(lblHdr, lblHdrSub, btnClose);
             Controls.Add(hdr);
 
             var body = new Panel { Location = new Point(1, hdr.Bottom), Width = ClientSize.Width - 2, BackColor = BgWindow };
@@ -416,7 +417,9 @@ namespace MHelper
                     _chkUv = new CheckBox { Text = L.T("CPU Undervolt (experimental)"), ForeColor = TextPrimary, Location = new Point(cpad, cy), AutoSize = true, UseMnemonic = false };
                     _chkUvLink = new CheckBox { Text = L.T("Cache same as core"), ForeColor = TextMuted, Font = UiFonts.Regular80, AutoSize = true, Checked = true, UseMnemonic = false };
                     _chkUvLink.Location = new Point(w - cpad - _chkUvLink.PreferredSize.Width, cy + S(2));
-                    int uvLblW = S(46);
+                    int uvLblW = Math.Max(S(46), S(8) + Math.Max(
+                        TextRenderer.MeasureText(L.T("Core"), UiFonts.Regular80).Width,
+                        TextRenderer.MeasureText(L.T("Cache"), UiFonts.Regular80).Width));
                     int uvSldX = cpad + uvLblW - S(4);
                     int uvSldW = w - S(88) - uvSldX;
                     var lblUvCore = new Label { Text = L.T("Core"), Font = UiFonts.Regular80, ForeColor = TextMuted, Location = new Point(cpad, cy + S(27)), AutoSize = true, UseMnemonic = false };

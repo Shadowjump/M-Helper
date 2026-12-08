@@ -55,6 +55,10 @@ Inspired by **[G-Helper](https://github.com/seerge/g-helper)** (for ASUS laptops
   - Toggle any of the **12 categories** on or off (`Enable All` / `Disable All` / `Save & Apply`).
   - Disabled categories collapse with **zero empty gaps** and disable their corresponding EC / WMI / UEFI reads.
   - Unchecking *CPU Tuning* automatically turns off background startup/wake CPU tuning auto-apply.
+- **14 UI Languages**
+  - English, Español, Français, Deutsch, Italiano, Português (Brasil), Polski, Türkçe, Русский, Ελληνικά, 日本語, 한국어, 简体中文, 繁體中文.
+  - Follows your Windows display language by default; change it in `⚙ Settings` → **Language** (the app restarts to switch).
+  - Hardware reports and the CLI stay in English, so they can be shared and compared.
 - **Main Tray Popup & Modern Dark Tray Menu**
   - **Live Header Telemetry:** CPU & GPU temperatures, Fan 1 / Fan 2 RPMs, Battery %, AC/DC status, live charge/discharge Wattage, and Battery Health %.
   - **Performance Modes (`EC 0xD2`):** `Eco` / `Balanced` / `Extreme`.

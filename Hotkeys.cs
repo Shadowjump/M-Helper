@@ -444,7 +444,7 @@ namespace MHelper
             _text = text ?? "";
             _accent = accent;
             int s = (int)Math.Round(16 * _dpi);
-            using (var f = new Font("Segoe UI Semibold", 11f * _dpi))
+            using (var f = L.UiFont("Segoe UI Semibold", 11f * _dpi, FontStyle.Regular))
             {
                 Size sz = TextRenderer.MeasureText(_text, f);
                 Size = new Size(sz.Width + s * 3, sz.Height + s * 2);
@@ -463,7 +463,7 @@ namespace MHelper
             int bar = Math.Max(3, (int)Math.Round(4 * _dpi));
             using (var b = new SolidBrush(_accent))
                 e.Graphics.FillRectangle(b, 0, 0, bar, Height);
-            using (var f = new Font("Segoe UI Semibold", 11f * _dpi))
+            using (var f = L.UiFont("Segoe UI Semibold", 11f * _dpi, FontStyle.Regular))
                 TextRenderer.DrawText(e.Graphics, _text, f, new Rectangle(bar, 0, Width - bar, Height), Color.FromArgb(242, 244, 248),
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
         }

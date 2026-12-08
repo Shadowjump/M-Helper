@@ -240,21 +240,21 @@ namespace MHelper
 
             public FontSet(float scale)
             {
-                Title = new Font("Segoe UI Semibold", 13.5f * scale, FontStyle.Bold);
-                SubWindowTitle = new Font("Segoe UI Semibold", 11.5f * scale, FontStyle.Bold);
-                MainBody = new Font("Segoe UI", 9.5f * scale, FontStyle.Regular);
-                DialogBody = new Font("Segoe UI", 9.0f * scale, FontStyle.Regular);
-                Semibold90 = new Font("Segoe UI Semibold", 9.0f * scale, FontStyle.Regular);
-                Semibold88 = new Font("Segoe UI Semibold", 8.8f * scale, FontStyle.Regular);
-                Semibold85 = new Font("Segoe UI Semibold", 8.5f * scale, FontStyle.Regular);
-                Semibold84 = new Font("Segoe UI Semibold", 8.4f * scale, FontStyle.Regular);
-                Semibold83 = new Font("Segoe UI Semibold", 8.3f * scale, FontStyle.Regular);
-                CardHeader = new Font("Segoe UI Semibold", 7.8f * scale, FontStyle.Bold);
-                Regular86 = new Font("Segoe UI", 8.6f * scale, FontStyle.Regular);
-                Regular85 = new Font("Segoe UI", 8.5f * scale, FontStyle.Regular);
-                Regular83 = new Font("Segoe UI", 8.3f * scale, FontStyle.Regular);
-                Regular82 = new Font("Segoe UI", 8.2f * scale, FontStyle.Regular);
-                Regular80 = new Font("Segoe UI", 8.0f * scale, FontStyle.Regular);
+                Title = L.UiFont("Segoe UI Semibold", 13.5f * scale, FontStyle.Bold);
+                SubWindowTitle = L.UiFont("Segoe UI Semibold", 11.5f * scale, FontStyle.Bold);
+                MainBody = L.UiFont("Segoe UI", 9.5f * scale, FontStyle.Regular);
+                DialogBody = L.UiFont("Segoe UI", 9.0f * scale, FontStyle.Regular);
+                Semibold90 = L.UiFont("Segoe UI Semibold", 9.0f * scale, FontStyle.Regular);
+                Semibold88 = L.UiFont("Segoe UI Semibold", 8.8f * scale, FontStyle.Regular);
+                Semibold85 = L.UiFont("Segoe UI Semibold", 8.5f * scale, FontStyle.Regular);
+                Semibold84 = L.UiFont("Segoe UI Semibold", 8.4f * scale, FontStyle.Regular);
+                Semibold83 = L.UiFont("Segoe UI Semibold", 8.3f * scale, FontStyle.Regular);
+                CardHeader = L.UiFont("Segoe UI Semibold", 7.8f * scale, FontStyle.Bold);
+                Regular86 = L.UiFont("Segoe UI", 8.6f * scale, FontStyle.Regular);
+                Regular85 = L.UiFont("Segoe UI", 8.5f * scale, FontStyle.Regular);
+                Regular83 = L.UiFont("Segoe UI", 8.3f * scale, FontStyle.Regular);
+                Regular82 = L.UiFont("Segoe UI", 8.2f * scale, FontStyle.Regular);
+                Regular80 = L.UiFont("Segoe UI", 8.0f * scale, FontStyle.Regular);
             }
         }
 
