@@ -224,6 +224,14 @@ The report only reads your hardware (it changes nothing) and leaves out serial n
 **Q: Can M-Helper unlock the full GPU power (TGP) in Balanced or Eco?**  
 No. On laptops NVIDIA only lets the laptop's firmware set the GPU power limit; apps (including `nvidia-smi`) are refused. MSI's firmware ties it to the performance mode; on a Vector A18 HX with an RTX 5070 Ti it measured **Extreme 140 W, Balanced 115 W, Eco 70 W**. Use **Extreme** for full GPU power.
 
+**Q: My antivirus deletes or flags M-Helper. Is it a virus?**  
+No, it's a false positive. Antivirus apps judge unknown programs by what they do, and M-Helper does several things that look "suspicious" on their own:
+- it isn't code-signed yet (signing costs money every year),
+- it runs as Administrator and reads / writes the laptop's controller (EC) for fans and power,
+- it can install the PawnIO driver for CPU tuning, and it downloads its own updates when you click Update.
+
+All the code is public on GitHub, and every normal release is built from that code by GitHub Actions (not on someone's PC). To check, upload the zip to **[VirusTotal](https://www.virustotal.com)**. Then restore the file and add an exception for the M-Helper folder in your antivirus. If Windows SmartScreen shows "Windows protected your PC", click **More info → Run anyway**.
+
 **Q: How do I completely uninstall M-Helper?**  
 1. Uncheck **Run on Startup (no UAC)** on the main popup (if enabled).
 2. Open **Extra** → click **Restore MSI** if you previously disabled MSI services and want them back.

@@ -123,6 +123,8 @@ Inspired by **[G-Helper](https://github.com/seerge/g-helper)** (for ASUS laptops
 
 1. Download the latest `M-Helper-win-x64.zip` from **[Releases](https://github.com/Shadowjump/M-Helper/releases/latest)** (or build from source below) and extract all files (`M-Helper.exe`, `RyzenSMU.bin`, `IntelMSR.bin`, `IntelMCHBAR.bin`) into the same folder.
 2. Run **`M-Helper.exe`** (accept the Administrator prompt).
+
+   > **Antivirus or SmartScreen warning?** It's a false positive. M-Helper isn't code-signed yet, it runs as Administrator and talks to the laptop's controller, and some antivirus apps flag that combination. All the code is in this repo, and every normal release is built from it by GitHub Actions. You can check the zip on [VirusTotal](https://www.virustotal.com), then allow M-Helper in your antivirus. For SmartScreen click **More info → Run anyway**.
 3. *(Optional)* Open **Extra (Switches / MSI)** → click **Stop & Disable MSI** to stop MSI Center's background services and `NVChecker.exe` (you can uninstall MSI Center completely once happy).
 4. *(Optional)* Open **Fans + Power** → click **Install PawnIO** if you want CPU tuning (Ryzen undervolt & TDP, or Intel PL1 / PL2, temp limits & undervolt).
 5. *(Optional)* Click **`⚙ Settings`** to hide any categories you don't use, or check **Run on Startup (no UAC)** to install to `C:\Program Files\M-Helper` and launch automatically in the tray at login.
