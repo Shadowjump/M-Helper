@@ -13,6 +13,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using Microsoft.Win32;
 using Microsoft.Win32.SafeHandles;
+using MHelper;
 
 namespace MHelper.Hardware
 {
@@ -91,7 +92,12 @@ namespace MHelper.Hardware
 
         private readonly object _sync = new object();
         private readonly RyzenCpuKind _cpuKind;
-        private readonly string _cpuGuardReason;
+        // Why the CPU is locked: kept as raw data and worded at read time (L.English() in the report keeps it English).
+        private enum GuardKind { None, NonAmd, ParseFailed, UnsupportedModel, DetectFailed, NoCpu }
+        private readonly GuardKind _guardKind;
+        private readonly string _guardText;
+        private readonly int _guardFam;
+        private readonly int _guardMod;
         private SafeFileHandle _device;
         private Mutex _pciMutex;
         private bool _disposed;
@@ -121,22 +127,36 @@ namespace MHelper.Hardware
 
         public RyzenSmuController()
         {
-            string reason;
-            _cpuKind = DetectSupportedCpu(out reason);
-            _cpuGuardReason = reason;
+            _cpuKind = DetectSupportedCpu(out _guardKind, out _guardText, out _guardFam, out _guardMod);
         }
 
         public bool IsCpuSupported { get { return _cpuKind != RyzenCpuKind.Unsupported; } }
         public RyzenCpuKind CpuKind { get { return _cpuKind; } }
-        public string CpuGuardReason { get { return _cpuGuardReason; } }
+        public string CpuGuardReason
+        {
+            get
+            {
+                switch (_guardKind)
+                {
+                    case GuardKind.NonAmd: return L.F("Non-AMD processor detected ({0}); Ryzen SMU disabled.", _guardText);
+                    case GuardKind.ParseFailed: return L.F("Could not parse CPU Family/Model from '{0}'; Ryzen SMU locked for safety.", _guardText);
+                    case GuardKind.UnsupportedModel: return L.F("Unsupported AMD CPU Family {0} Model {1} ({2}); SMU writes locked for safety.", _guardFam, _guardMod, _guardText);
+                    case GuardKind.DetectFailed: return L.F("CPU detection failed ({0}); SMU writes locked.", _guardText);
+                    case GuardKind.NoCpu: return L.T("No CPU detected; SMU writes locked.");
+                    default: return null;
+                }
+            }
+        }
 
         public static string ModulePath
         {
             get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "RyzenSMU.bin"); }
         }
 
-        private static RyzenCpuKind DetectSupportedCpu(out string reason)
+        private static RyzenCpuKind DetectSupportedCpu(out GuardKind reason, out string text, out int famOut, out int modOut)
         {
+            text = null;
+            famOut = modOut = 0;
             try
             {
                 using (var searcher = new ManagementObjectSearcher("SELECT Manufacturer, Caption, Name FROM Win32_Processor"))
@@ -152,14 +172,16 @@ namespace MHelper.Hardware
 
                             if (mfg.IndexOf("AMD", StringComparison.OrdinalIgnoreCase) < 0)
                             {
-                                reason = "Non-AMD processor detected (" + name + "); Ryzen SMU disabled.";
+                                reason = GuardKind.NonAmd;
+                                text = name;
                                 return RyzenCpuKind.Unsupported;
                             }
 
                             Match m = Regex.Match(cap, @"Family\s+(\d+)\s+Model\s+(\d+)", RegexOptions.IgnoreCase);
                             if (!m.Success)
                             {
-                                reason = "Could not parse CPU Family/Model from '" + cap + "'; Ryzen SMU locked for safety.";
+                                reason = GuardKind.ParseFailed;
+                                text = cap;
                                 return RyzenCpuKind.Unsupported;
                             }
 
@@ -174,12 +196,15 @@ namespace MHelper.Hardware
 
                             if (isFireOrGranite || isDragonOrRaphael)
                             {
-                                reason = null;
+                                reason = GuardKind.None;
                                 bool isMobileHx = Regex.IsMatch(name, @"\b\d{4}HX(3D)?\b", RegexOptions.IgnoreCase);
                                 return isMobileHx ? RyzenCpuKind.MobileHxAm5 : RyzenCpuKind.DesktopAm5;
                             }
 
-                            reason = string.Format("Unsupported AMD CPU Family {0} Model {1} ({2}); SMU writes locked for safety.", fam, mod, name);
+                            reason = GuardKind.UnsupportedModel;
+                            text = name;
+                            famOut = fam;
+                            modOut = mod;
                             return RyzenCpuKind.Unsupported;
                         }
                     }
@@ -187,11 +212,12 @@ namespace MHelper.Hardware
             }
             catch (Exception ex)
             {
-                reason = "CPU detection failed (" + ex.Message + "); SMU writes locked.";
+                reason = GuardKind.DetectFailed;
+                text = ex.Message;
                 return RyzenCpuKind.Unsupported;
             }
 
-            reason = "No CPU detected; SMU writes locked.";
+            reason = GuardKind.NoCpu;
             return RyzenCpuKind.Unsupported;
         }
 
@@ -227,12 +253,12 @@ namespace MHelper.Hardware
             string modPath = ModulePath;
             if (!File.Exists(modPath))
             {
-                status = "Missing";
+                status = L.T("Missing");
                 return null;
             }
             if (AppSettings.IsReparsePointOrSymlink(modPath))
             {
-                status = "REJECTED (Symlink / Reparse Point)";
+                status = L.T("REJECTED (Symlink / Reparse Point)");
                 return null;
             }
             try
@@ -241,7 +267,7 @@ namespace MHelper.Hardware
                 {
                     if (fs.Length != ExpectedModuleSizeBytes)
                     {
-                        status = "TAMPERED / SIZE MISMATCH";
+                        status = L.T("TAMPERED / SIZE MISMATCH");
                         return null;
                     }
                     byte[] bytes = new byte[ExpectedModuleSizeBytes];
@@ -254,22 +280,22 @@ namespace MHelper.Hardware
                     }
                     if (offset != ExpectedModuleSizeBytes || fs.ReadByte() != -1)
                     {
-                        status = "TAMPERED / SIZE MISMATCH";
+                        status = L.T("TAMPERED / SIZE MISMATCH");
                         return null;
                     }
                     string hex = ComputeSha256Hex(bytes);
                     if (!string.Equals(hex, ExpectedModuleSha256, StringComparison.OrdinalIgnoreCase))
                     {
-                        status = "TAMPERED / SHA-256 MISMATCH";
+                        status = L.T("TAMPERED / SHA-256 MISMATCH");
                         return null;
                     }
-                    status = "Verified (SHA-256 OK)";
+                    status = L.T("Verified (SHA-256 OK)");
                     return bytes;
                 }
             }
             catch (Exception ex)
             {
-                status = "Unreadable (" + ex.Message + ")";
+                status = L.F("Unreadable ({0})", ex.Message);
                 return null;
             }
         }
@@ -339,9 +365,9 @@ namespace MHelper.Hardware
             using (var resp = (HttpWebResponse)req.GetResponse())
             {
                 if (!string.Equals(resp.ResponseUri.Scheme, "https", StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidOperationException("Refusing non-HTTPS redirect during download.");
+                    throw new InvalidOperationException(L.T("Refusing non-HTTPS redirect during download."));
                 if (resp.ContentLength > maxBytes)
-                    throw new InvalidOperationException("Remote file exceeds maximum allowed size.");
+                    throw new InvalidOperationException(L.T("Remote file exceeds maximum allowed size."));
 
                 using (Stream s = resp.GetResponseStream())
                 using (var ms = new MemoryStream())
@@ -353,7 +379,7 @@ namespace MHelper.Hardware
                     {
                         total += read;
                         if (total > maxBytes)
-                            throw new InvalidOperationException("Downloaded stream exceeded maximum allowed size.");
+                            throw new InvalidOperationException(L.T("Downloaded stream exceeded maximum allowed size."));
                         ms.Write(buf, 0, read);
                     }
                     return ms.ToArray();
@@ -390,7 +416,7 @@ namespace MHelper.Hardware
                 DirectorySecurity stageAcl = BuildStrictAdminDirAcl();
                 Directory.CreateDirectory(stagingDir, stageAcl);
 
-                if (onProgress != null) onProgress("Downloading PawnIO v2.2.0 from GitHub...");
+                if (onProgress != null) onProgress(L.T("Downloading PawnIO v2.2.0 from GitHub..."));
                 byte[] downloaded = DownloadBoundedHttps(PinnedPawnIoUrl, MaxInstallerBytes);
 
                 // Write exclusively (FileShare.None) and flush to disk
@@ -404,11 +430,11 @@ namespace MHelper.Hardware
                 // certificate pinning, and Process.Start so zero writes/renames are possible (zero TOCTOU).
                 using (var readLock = new FileStream(stagedExe, FileMode.Open, FileAccess.Read, FileShare.Read))
                 {
-                    if (onProgress != null) onProgress("Verifying SHA-256 & Authenticode certificate...");
+                    if (onProgress != null) onProgress(L.T("Verifying SHA-256 & Authenticode certificate..."));
                     string actualSha = ComputeSha256Hex(readLock);
                     if (!string.Equals(actualSha, ExpectedPawnIoSetupSha256, StringComparison.OrdinalIgnoreCase))
                     {
-                        return "Refusing to run PawnIO_setup.exe: SHA-256 mismatch (" + actualSha + ").";
+                        return L.F("Refusing to run PawnIO_setup.exe: SHA-256 mismatch ({0}).", actualSha);
                     }
 
                     string trustErr = AuthenticodeVerifier.VerifySignedBinary(
@@ -418,10 +444,10 @@ namespace MHelper.Hardware
                         ExpectedPawnIoSubjectToken);
                     if (trustErr != null)
                     {
-                        return "Refusing to run PawnIO_setup.exe: " + trustErr;
+                        return L.F("Refusing to run PawnIO_setup.exe: {0}", trustErr);
                     }
 
-                    if (onProgress != null) onProgress("Installing WHQL-signed PawnIO v2.2.0 driver...");
+                    if (onProgress != null) onProgress(L.T("Installing WHQL-signed PawnIO v2.2.0 driver..."));
                     using (var p = Process.Start(new ProcessStartInfo(stagedExe, "-install -silent")
                     {
                         CreateNoWindow = true,
@@ -429,23 +455,23 @@ namespace MHelper.Hardware
                         WorkingDirectory = stagingDir
                     }))
                     {
-                        if (p == null) return "Failed to launch PawnIO_setup.exe.";
+                        if (p == null) return L.T("Failed to launch PawnIO_setup.exe.");
                         if (!p.WaitForExit(60000))
                         {
                             try { p.Kill(); p.WaitForExit(2000); } catch { }
-                            return "PawnIO installer timed out.";
+                            return L.T("PawnIO installer timed out.");
                         }
-                        if (p.ExitCode != 0) return "PawnIO installer exited with code " + p.ExitCode + ".";
+                        if (p.ExitCode != 0) return L.F("PawnIO installer exited with code {0}.", p.ExitCode);
                     }
                 }
 
                 return GetInstalledPawnIoVersion() != null
                     ? null
-                    : "Installer finished, but PawnIO was not detected yet. Try reopening Fans + Power.";
+                    : L.T("Installer finished, but PawnIO was not detected yet. Try reopening Fans + Power.");
             }
             catch (Exception ex)
             {
-                return "PawnIO install failed: " + ex.Message;
+                return L.F("PawnIO install failed: {0}", ex.Message);
             }
             finally
             {
@@ -464,13 +490,13 @@ namespace MHelper.Hardware
             {
                 if (_disposed)
                 {
-                    error = "SMU controller disposed.";
+                    error = L.T("SMU controller disposed.");
                     return false;
                 }
 
                 if (!IsCpuSupported)
                 {
-                    error = _cpuGuardReason;
+                    error = CpuGuardReason;
                     return false;
                 }
 
@@ -479,7 +505,7 @@ namespace MHelper.Hardware
                     if (_pciMutex == null) _pciMutex = OpenPciMutex();
                     if (_pciMutex == null)
                     {
-                        error = "Could not acquire Global\\Access_PCI synchronization mutex.";
+                        error = L.T("Could not acquire Global\\Access_PCI synchronization mutex.");
                         return false;
                     }
                     error = null;
@@ -490,14 +516,14 @@ namespace MHelper.Hardware
                 byte[] moduleBytes = ReadVerifiedModuleBytes(out modStatus);
                 if (moduleBytes == null)
                 {
-                    error = "RyzenSMU.bin verification failed (" + modStatus + "); refusing to load into kernel driver.";
+                    error = L.F("RyzenSMU.bin verification failed ({0}); refusing to load into kernel driver.", modStatus);
                     return false;
                 }
 
                 if (_pciMutex == null) _pciMutex = OpenPciMutex();
                 if (_pciMutex == null)
                 {
-                    error = "Could not acquire Global\\Access_PCI synchronization mutex; SMU access aborted.";
+                    error = L.T("Could not acquire Global\\Access_PCI synchronization mutex; SMU access aborted.");
                     return false;
                 }
 
@@ -507,7 +533,7 @@ namespace MHelper.Hardware
                     raw = CreateFile(DevicePathOld, GenericReadWrite, ShareReadWrite, IntPtr.Zero, OpenExisting, 0, IntPtr.Zero);
                     if (raw == IntPtr.Zero || raw.ToInt64() == -1)
                     {
-                        error = "PawnIO driver not installed/running. Click 'Install PawnIO' to enable Ryzen CO & TDP tuning.";
+                        error = L.T("PawnIO driver not installed/running. Click 'Install PawnIO' to enable Ryzen CO & TDP tuning.");
                         return false;
                     }
                 }
@@ -518,7 +544,7 @@ namespace MHelper.Hardware
                 {
                     int err = Marshal.GetLastWin32Error();
                     CloseHandle(raw);
-                    error = "PawnIO failed to load RyzenSMU.bin (Win32 error " + err + ").";
+                    error = L.F("PawnIO failed to load RyzenSMU.bin (Win32 error {0}).", err);
                     return false;
                 }
 
@@ -533,14 +559,14 @@ namespace MHelper.Hardware
             lock (_sync)
             {
                 if (!coAllCore.HasValue && !tdpWatts.HasValue && !tempLimitC.HasValue)
-                    return new RyzenApplyResult { Ok = false, Summary = "No Ryzen SMU parameter specified." };
+                    return new RyzenApplyResult { Ok = false, Summary = L.T("No Ryzen SMU parameter specified.") };
 
                 if (coAllCore.HasValue && (coAllCore.Value < MinCo || coAllCore.Value > MaxCo))
-                    return new RyzenApplyResult { Ok = false, Summary = string.Format("Curve Optimizer must be between {0} and {1}.", MinCo, MaxCo) };
+                    return new RyzenApplyResult { Ok = false, Summary = L.F("Curve Optimizer must be between {0} and {1}.", MinCo, MaxCo) };
                 if (tdpWatts.HasValue && (tdpWatts.Value < MinTdpW || tdpWatts.Value > MaxTdpW))
-                    return new RyzenApplyResult { Ok = false, Summary = string.Format("TDP limit must be between {0}W and {1}W.", MinTdpW, MaxTdpW) };
+                    return new RyzenApplyResult { Ok = false, Summary = L.F("TDP limit must be between {0}W and {1}W.", MinTdpW, MaxTdpW) };
                 if (tempLimitC.HasValue && (tempLimitC.Value < MinTempC || tempLimitC.Value > MaxTempC))
-                    return new RyzenApplyResult { Ok = false, Summary = string.Format("Temperature limit must be between {0}C and {1}C.", MinTempC, MaxTempC) };
+                    return new RyzenApplyResult { Ok = false, Summary = L.F("Temperature limit must be between {0}C and {1}C.", MinTempC, MaxTempC) };
 
                 string err;
                 if (!EnsureLoaded(out err))
@@ -802,7 +828,7 @@ namespace MHelper.Hardware
         public static string VerifySignedBinary(string filePath, IntPtr openFileHandle, string expectedThumbprint, string expectedSubjectToken)
         {
             if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath))
-                return "Installer binary is missing.";
+                return L.T("Installer binary is missing.");
 
             IntPtr pathPtr = Marshal.StringToCoTaskMemUni(filePath);
             IntPtr fileInfoPtr = IntPtr.Zero;
@@ -842,7 +868,7 @@ namespace MHelper.Hardware
                 }
 
                 if (hr != 0)
-                    return string.Format("Authenticode WinVerifyTrust failed (0x{0:X8}).", hr);
+                    return L.F("Authenticode WinVerifyTrust failed (0x{0:X8}).", hr);
 
                 X509Certificate rawCert = X509Certificate.CreateFromSignedFile(filePath);
                 try
@@ -853,9 +879,9 @@ namespace MHelper.Hardware
                         string thumb = (cert2.Thumbprint ?? "").Trim();
                         string subj = cert2.Subject ?? "";
                         if (!string.Equals(thumb, expectedThumbprint, StringComparison.OrdinalIgnoreCase))
-                            return "Unexpected signer certificate thumbprint (" + thumb + ").";
+                            return L.F("Unexpected signer certificate thumbprint ({0}).", thumb);
                         if (subj.IndexOf(expectedSubjectToken, StringComparison.OrdinalIgnoreCase) < 0)
-                            return "Unexpected signer subject (" + subj + ").";
+                            return L.F("Unexpected signer subject ({0}).", subj);
                     }
                     finally
                     {
@@ -871,7 +897,7 @@ namespace MHelper.Hardware
             }
             catch (Exception ex)
             {
-                return "Signature verification error: " + ex.Message;
+                return L.F("Signature verification error: {0}", ex.Message);
             }
             finally
             {

@@ -153,17 +153,17 @@ namespace MHelper
             result = null;
             if (hz == 0) return true;
             string dev = InternalDisplayName();
-            if (dev == null) { result = "built-in screen not active"; return false; }
+            if (dev == null) { result = L.T("built-in screen not active"); return false; }
             List<int> rates = AvailableHz(dev);
-            if (rates.Count == 0) { result = "no refresh rates found"; return false; }
+            if (rates.Count == 0) { result = L.T("no refresh rates found"); return false; }
             int target = hz == -1 ? rates[0] : hz == -2 ? rates[rates.Count - 1] : Nearest(rates, hz);
             if (CurrentHz(dev) == target) { result = target + " Hz"; return true; }
             DEVMODE cur = NewMode();
-            if (!EnumDisplaySettings(dev, ENUM_CURRENT_SETTINGS, ref cur)) { result = "could not read display mode"; return false; }
+            if (!EnumDisplaySettings(dev, ENUM_CURRENT_SETTINGS, ref cur)) { result = L.T("could not read display mode"); return false; }
             cur.dmDisplayFrequency = target;
             cur.dmFields = DM_DISPLAYFREQUENCY;
             int rc = ChangeDisplaySettingsEx(dev, ref cur, IntPtr.Zero, CDS_UPDATEREGISTRY, IntPtr.Zero);
-            result = rc == DISP_CHANGE_SUCCESSFUL ? target + " Hz" : "display refused " + target + " Hz (" + rc + ")";
+            result = rc == DISP_CHANGE_SUCCESSFUL ? target + " Hz" : L.F("display refused {0} Hz ({1})", target, rc);
             return rc == DISP_CHANGE_SUCCESSFUL;
         }
 

@@ -100,7 +100,7 @@ namespace MHelper
             r.Slug = Slug(r.Model);
             if (r.Slug.Length == 0)
             {
-                error = "Could not read the laptop model.";
+                error = L.T("Could not read the laptop model.");
                 return r;
             }
             r.SupportUrl = SupportUrl(r.Slug);
@@ -115,12 +115,12 @@ namespace MHelper
             }
             catch (Exception)
             {
-                error = "MSI sent an answer M-Helper could not read.";
+                error = L.T("MSI sent an answer M-Helper could not read.");
                 return r;
             }
             if (r.Bios == null)
             {
-                error = "MSI lists no BIOS for " + r.Model + ".";
+                error = L.F("MSI lists no BIOS for {0}.", r.Model);
                 return r;
             }
             r.BiosState = CompareBios(r.LocalBios, r.Bios.Version);
@@ -129,7 +129,7 @@ namespace MHelper
             if (Fetch(r.Slug, "driver", out djson, out derr))
             {
                 try { r.Drivers = ParseDownloads(djson, null); }
-                catch (Exception) { r.DriversError = "MSI sent a driver list M-Helper could not read."; }
+                catch (Exception) { r.DriversError = L.T("MSI sent a driver list M-Helper could not read."); }
             }
             else r.DriversError = derr;
             return r;
@@ -167,16 +167,16 @@ namespace MHelper
                 var h = ex.Response as HttpWebResponse;
                 if (h != null)
                     error = (int)h.StatusCode == 404
-                        ? "MSI has no support page for this model."
-                        : "MSI's website refused the request (HTTP " + (int)h.StatusCode + ").";
+                        ? L.T("MSI has no support page for this model.")
+                        : L.F("MSI's website refused the request (HTTP {0}).", (int)h.StatusCode);
                 else if (ex.Status == WebExceptionStatus.Timeout)
-                    error = "MSI's website did not answer in time.";
+                    error = L.T("MSI's website did not answer in time.");
                 else
-                    error = "Could not reach MSI's website. Check your internet connection.";
+                    error = L.T("Could not reach MSI's website. Check your internet connection.");
             }
             catch (Exception)
             {
-                error = "Could not reach MSI's website.";
+                error = L.T("Could not reach MSI's website.");
             }
             return false;
         }

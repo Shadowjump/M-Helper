@@ -10,6 +10,7 @@ using System.ServiceProcess;
 using System.Text;
 using System.Threading;
 using Microsoft.Win32;
+using MHelper;
 
 namespace MHelper.Hardware
 {
@@ -202,7 +203,7 @@ namespace MHelper.Hardware
         {
             if (string.IsNullOrEmpty(dirPath)) return;
             if (IsReparsePointOrSymlink(dirPath))
-                throw new InvalidOperationException("Refusing to use reparse point / junction at '" + dirPath + "'.");
+                throw new InvalidOperationException(L.F("Refusing to use reparse point / junction at '{0}'.", dirPath));
 
             var sec = new DirectorySecurity();
             sec.SetOwner(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null));
@@ -1015,7 +1016,7 @@ namespace MHelper.Hardware
                 AppendIniLines(sb);
 
                 if (IsReparsePointOrSymlink(target))
-                    throw new InvalidOperationException("Refusing to overwrite reparse point / symlink at '" + target + "'.");
+                    throw new InvalidOperationException(L.F("Refusing to overwrite reparse point / symlink at '{0}'.", target));
 
                 byte[] bytes = Encoding.UTF8.GetBytes(sb.ToString());
                 using (var fs = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
@@ -1058,7 +1059,7 @@ namespace MHelper.Hardware
         public RyzenApplyResult ApplyWithCrashGuard(RyzenSmuController smu, int? co, int? tdp, int? temp)
         {
             if (smu == null)
-                return new RyzenApplyResult { Ok = false, Summary = "SMU controller unavailable." };
+                return new RyzenApplyResult { Ok = false, Summary = L.T("SMU controller unavailable.") };
 
             string saveErr;
             lock (_gate)
@@ -1070,7 +1071,7 @@ namespace MHelper.Hardware
                     return new RyzenApplyResult
                     {
                         Ok = false,
-                        Summary = "Cannot persist crash-guard marker (" + saveErr + "); SMU apply aborted."
+                        Summary = L.F("Cannot persist crash-guard marker ({0}); SMU apply aborted.", saveErr)
                     };
                 }
             }
@@ -1110,7 +1111,7 @@ namespace MHelper.Hardware
         public IntelApplyResult ApplyIntelWithCrashGuard(IntelMsrController intel, int? pl1, int? pl2, int? temp, int? uvMv = null, int? uvCacheMv = null)
         {
             if (intel == null)
-                return new IntelApplyResult { Ok = false, Summary = "Intel MSR controller unavailable." };
+                return new IntelApplyResult { Ok = false, Summary = L.T("Intel MSR controller unavailable.") };
 
             string saveErr;
             lock (_gate)
@@ -1122,7 +1123,7 @@ namespace MHelper.Hardware
                     return new IntelApplyResult
                     {
                         Ok = false,
-                        Summary = "Cannot persist crash-guard marker (" + saveErr + "); Intel MSR apply aborted."
+                        Summary = L.F("Cannot persist crash-guard marker ({0}); Intel MSR apply aborted.", saveErr)
                     };
                 }
             }

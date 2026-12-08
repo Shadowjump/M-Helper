@@ -240,21 +240,21 @@ namespace MHelper
 
             public FontSet(float scale)
             {
-                Title = new Font("Segoe UI Semibold", 13.5f * scale, FontStyle.Bold);
-                SubWindowTitle = new Font("Segoe UI Semibold", 11.5f * scale, FontStyle.Bold);
-                MainBody = new Font("Segoe UI", 9.5f * scale, FontStyle.Regular);
-                DialogBody = new Font("Segoe UI", 9.0f * scale, FontStyle.Regular);
-                Semibold90 = new Font("Segoe UI Semibold", 9.0f * scale, FontStyle.Regular);
-                Semibold88 = new Font("Segoe UI Semibold", 8.8f * scale, FontStyle.Regular);
-                Semibold85 = new Font("Segoe UI Semibold", 8.5f * scale, FontStyle.Regular);
-                Semibold84 = new Font("Segoe UI Semibold", 8.4f * scale, FontStyle.Regular);
-                Semibold83 = new Font("Segoe UI Semibold", 8.3f * scale, FontStyle.Regular);
-                CardHeader = new Font("Segoe UI Semibold", 7.8f * scale, FontStyle.Bold);
-                Regular86 = new Font("Segoe UI", 8.6f * scale, FontStyle.Regular);
-                Regular85 = new Font("Segoe UI", 8.5f * scale, FontStyle.Regular);
-                Regular83 = new Font("Segoe UI", 8.3f * scale, FontStyle.Regular);
-                Regular82 = new Font("Segoe UI", 8.2f * scale, FontStyle.Regular);
-                Regular80 = new Font("Segoe UI", 8.0f * scale, FontStyle.Regular);
+                Title = L.UiFont("Segoe UI Semibold", 13.5f * scale, FontStyle.Bold);
+                SubWindowTitle = L.UiFont("Segoe UI Semibold", 11.5f * scale, FontStyle.Bold);
+                MainBody = L.UiFont("Segoe UI", 9.5f * scale, FontStyle.Regular);
+                DialogBody = L.UiFont("Segoe UI", 9.0f * scale, FontStyle.Regular);
+                Semibold90 = L.UiFont("Segoe UI Semibold", 9.0f * scale, FontStyle.Regular);
+                Semibold88 = L.UiFont("Segoe UI Semibold", 8.8f * scale, FontStyle.Regular);
+                Semibold85 = L.UiFont("Segoe UI Semibold", 8.5f * scale, FontStyle.Regular);
+                Semibold84 = L.UiFont("Segoe UI Semibold", 8.4f * scale, FontStyle.Regular);
+                Semibold83 = L.UiFont("Segoe UI Semibold", 8.3f * scale, FontStyle.Regular);
+                CardHeader = L.UiFont("Segoe UI Semibold", 7.8f * scale, FontStyle.Bold);
+                Regular86 = L.UiFont("Segoe UI", 8.6f * scale, FontStyle.Regular);
+                Regular85 = L.UiFont("Segoe UI", 8.5f * scale, FontStyle.Regular);
+                Regular83 = L.UiFont("Segoe UI", 8.3f * scale, FontStyle.Regular);
+                Regular82 = L.UiFont("Segoe UI", 8.2f * scale, FontStyle.Regular);
+                Regular80 = L.UiFont("Segoe UI", 8.0f * scale, FontStyle.Regular);
             }
         }
 
@@ -740,7 +740,7 @@ namespace MHelper
         private readonly ToolTip _toolTip = new ToolTip { AutoPopDelay = 25000, InitialDelay = 120, ReshowDelay = 50, ShowAlways = true };
         private float _dpi;
 
-        private const string AllHiddenStatusText = "All categories hidden — click '⚙ Settings' to enable modules.";
+        private static readonly string AllHiddenStatusText = L.T("All categories hidden — click '⚙ Settings' to enable modules.");
 
         private int _refreshInFlight;
         private int _pendingGpuMuxRead;
@@ -754,7 +754,7 @@ namespace MHelper
 
         // Cached UEFI GPU MUX state (read on popup open & after switch, NOT every 2s tick)
         private FirmwareGpuInfo _cachedGpuInfo;
-        private string _cachedGpuErr = "Reading firmware...";
+        private string _cachedGpuErr = L.T("Reading firmware...");
 
         // Header telemetry
         private Label _lblSubtitle;
@@ -810,7 +810,7 @@ namespace MHelper
         private Label _lnkUpdate;
         private string _updateTag;          // newer release found on GitHub, e.g. "v1.0.6"
         private bool _updateBusy;
-        private string _updateLinkText = "Check for updates";
+        private string _updateLinkText = L.N("Check for updates");
         private bool _updateLinkAccent;
         private bool _lastCustomFanActive;
 
@@ -829,6 +829,7 @@ namespace MHelper
 
         public MainForm(MsiAcpi acpi, RyzenSmuController smu, IntelMsrController intel, KeyboardRgbController rgb, AppSettings settings, EventWaitHandle activateEvent, string acpiError, bool startHidden)
         {
+            UiFit.Hook(this);
             _acpi = acpi;
             _smu = smu;
             _intel = intel;
@@ -908,27 +909,27 @@ namespace MHelper
             UiCategorySettings initCats = _settings.GetCategories();
             if (snap.CrashGuardTriggered || intelSnap.CrashGuardTriggered)
             {
-                SetStatus("Auto-apply off: PC crashed after CPU tuning.", true);
+                SetStatus(L.T("Auto-apply off: PC crashed after CPU tuning."), true);
             }
             else
             {
                 if (Updater.JustUpdated)
                 {
-                    SetStatus("Updated to v" + Updater.CurrentVersion + ".", false);
-                    SetUpdateLink("Up to date", false);
+                    SetStatus(L.F("Updated to v{0}.", Updater.CurrentVersion), false);
+                    SetUpdateLink(L.N("Up to date"), false);
                     // Running from a folder other than Program Files: refresh the protected startup copy too.
                     if (StartupTask.IsInstalledBinaryOutdated())
                     {
                         string ignoredExe;
                         string copyErr = StartupTask.InstallCopyToProgramFiles(out ignoredExe);
                         SetStatus(copyErr == null
-                            ? "Updated to v" + Updater.CurrentVersion + " (startup copy too)."
-                            : "Updated, but the startup copy could not be refreshed: " + copyErr, copyErr != null);
+                            ? L.F("Updated to v{0} (startup copy too).", Updater.CurrentVersion)
+                            : L.F("Updated, but the startup copy could not be refreshed: {0}", copyErr), copyErr != null);
                     }
                 }
                 else if (StartupTask.IsInstalledBinaryOutdated())
                 {
-                    SetStatus("Startup copy in Program Files is older — re-toggle Startup to update.", true);
+                    SetStatus(L.T("Startup copy in Program Files is older — re-toggle Startup to update."), true);
                 }
                 if (snap.AutoApplyOnStartup && initCats.ShowRyzenTuning && _smu != null && _smu.IsCpuSupported)
                 {
@@ -1204,7 +1205,7 @@ namespace MHelper
             btnClose.Click += delegate { HidePopup(); };
             Controls.Add(btnClose);
 
-            var btnSettings = CreateToggleButton("⚙ Settings", btnClose.Left - S(6) - S(88), y + S(1), S(88), S(24));
+            var btnSettings = CreateToggleButton(L.T("⚙ Settings"), btnClose.Left - S(6) - S(88), y + S(1), S(88), S(24));
             btnSettings.Font = UiFonts.Regular82;
             btnSettings.ForeColor = TextMuted;
             btnSettings.Click += delegate { OpenSettingsDialog(); };
@@ -1219,15 +1220,15 @@ namespace MHelper
             _toolTip.SetToolTip(
                 _btnTextScale,
                 UiFonts.LargeText
-                    ? "Text size: 150% (click for 100%)"
-                    : "Text size: 100% (click for 150%)");
+                    ? L.T("Text size: 150% (click for 100%)")
+                    : L.T("Text size: 100% (click for 150%)"));
             _btnTextScale.ToggleClicked += delegate { ToggleFontSize(); };
             Controls.Add(_btnTextScale);
 
             y += S(27);
             string ecTag = _acpi != null
                 ? string.Format("{0}  •  EC {1}  •  WMI {2}.{3}", _modelName, _acpi.EcVersion, _acpi.WmiMajor, _acpi.WmiMinor)
-                : _modelName + "  •  EC unavailable";
+                : L.F("{0}  •  EC unavailable", _modelName);
             _lblSubtitle = new Label
             {
                 Text = ecTag,
@@ -1242,7 +1243,7 @@ namespace MHelper
             y += S(20);
             _lblTempRpm = new Label
             {
-                Text = "CPU --°C (-- RPM)   •   GPU --°C (-- RPM)",
+                Text = L.T("CPU --°C (-- RPM)   •   GPU --°C (-- RPM)"),
                 Font = UiFonts.Semibold88,
                 ForeColor = AccentGreen,
                 Location = new Point(pad, y),
@@ -1254,7 +1255,7 @@ namespace MHelper
             y += S(20);
             _lblBatteryInfo = new Label
             {
-                Text = "Battery --%   •   -- W   •   Health --%",
+                Text = L.T("Battery --%   •   -- W   •   Health --%"),
                 Font = UiFonts.Regular83,
                 ForeColor = TextMuted,
                 Location = new Point(pad, y),
@@ -1271,14 +1272,14 @@ namespace MHelper
             int badgeY = S(8);
 
             // --- CARD 1: PERFORMANCE MODE ---
-            _cardPerf = CreateCard(pad, y, innerW, S(74), "PERFORMANCE MODE");
+            _cardPerf = CreateCard(pad, y, innerW, S(74), L.T("PERFORMANCE MODE"));
             var infoPerf = CreateInfoBadge(badgeX, badgeY,
-                "• Eco: Low power and quietest fans for battery life.\n" +
-                "• Balanced: Everyday mix of speed and acoustics (may cap max fan RPM).\n" +
-                "• Extreme: Full power limits and highest fan speeds for gaming or heavy work.");
-            _btnEco = CreateToggleButton("Eco", cardPad, S(32), bw3, S(30));
-            _btnBalanced = CreateToggleButton("Balanced", cardPad + bw3 + gap, S(32), bw3, S(30));
-            _btnExtreme = CreateToggleButton("Extreme", cardPad + (bw3 + gap) * 2, S(32), bw3, S(30));
+                L.T("• Eco: Low power and quietest fans for battery life.") + "\n" +
+                L.T("• Balanced: Everyday mix of speed and acoustics (may cap max fan RPM).") + "\n" +
+                L.T("• Extreme: Full power limits and highest fan speeds for gaming or heavy work."));
+            _btnEco = CreateToggleButton(L.T("Eco"), cardPad, S(32), bw3, S(30));
+            _btnBalanced = CreateToggleButton(L.T("Balanced"), cardPad + bw3 + gap, S(32), bw3, S(30));
+            _btnExtreme = CreateToggleButton(L.T("Extreme"), cardPad + (bw3 + gap) * 2, S(32), bw3, S(30));
             _btnEco.Click += delegate { ApplyShiftMode(ShiftMode.Eco); };
             _btnBalanced.Click += delegate { ApplyShiftMode(ShiftMode.Balanced); };
             _btnExtreme.Click += delegate { ApplyShiftMode(ShiftMode.Extreme); };
@@ -1287,15 +1288,15 @@ namespace MHelper
             y += _cardPerf.Height + S(10);
 
             // --- CARD 2: FAN & COOLING ---
-            _cardFan = CreateCard(pad, y, innerW, S(74), "FANS & COOLING");
+            _cardFan = CreateCard(pad, y, innerW, S(74), L.T("FANS & COOLING"));
             var infoFan = CreateInfoBadge(badgeX, badgeY,
-                "• Auto: Firmware controls fan speed automatically.\n" +
-                "• Silent: Quieter, lower-RPM automatic profile.\n" +
-                "• Cooler Boost: Instant full-blast max speed (~5,400 RPM) — also toggles via Fn + ↑.\n" +
-                "• Need a custom % (0–150%) or curve? Open 'Fans + Power' below.");
-            _btnFanAuto = CreateToggleButton("Auto", cardPad, S(32), bw3, S(30));
-            _btnFanSilent = CreateToggleButton("Silent", cardPad + bw3 + gap, S(32), bw3, S(30));
-            _btnCoolerBoost = CreateToggleButton("Cooler Boost", cardPad + (bw3 + gap) * 2, S(32), bw3, S(30));
+                L.T("• Auto: Firmware controls fan speed automatically.") + "\n" +
+                L.T("• Silent: Quieter, lower-RPM automatic profile.") + "\n" +
+                L.T("• Cooler Boost: Instant full-blast max speed (~5,400 RPM) — also toggles via Fn + ↑.") + "\n" +
+                L.T("• Need a custom % (0–150%) or curve? Open 'Fans + Power' below."));
+            _btnFanAuto = CreateToggleButton(L.T("Auto"), cardPad, S(32), bw3, S(30));
+            _btnFanSilent = CreateToggleButton(L.T("Silent"), cardPad + bw3 + gap, S(32), bw3, S(30));
+            _btnCoolerBoost = CreateToggleButton(L.T("Cooler Boost"), cardPad + (bw3 + gap) * 2, S(32), bw3, S(30));
             _btnFanAuto.Click += delegate { ApplyFanMode(FanMode.Auto); };
             _btnFanSilent.Click += delegate { ApplyFanMode(FanMode.Silent); };
             _btnCoolerBoost.Click += delegate { ToggleCoolerBoost(); };
@@ -1304,15 +1305,15 @@ namespace MHelper
             y += _cardFan.Height + S(10);
 
             // --- CARD 3: GPU MUX SWITCH ---
-            _cardGpu = CreateCard(pad, y, innerW, S(94), "GPU MODE (MUX SWITCH)");
+            _cardGpu = CreateCard(pad, y, innerW, S(94), L.T("GPU MODE (MUX SWITCH)"));
             var infoGpu = CreateInfoBadge(badgeX, badgeY,
-                "• MSHybrid: Uses integrated graphics for daily tasks and wakes the RTX GPU for games (best battery).\n" +
-                "• Discrete: Routes the screen straight to the RTX GPU for maximum gaming FPS.\n" +
-                "• Integrated: Disables the RTX GPU completely for longest battery life.\n" +
-                "• Switching GPU mode requires a full Shut Down & power on.");
+                L.T("• MSHybrid: Uses integrated graphics for daily tasks and wakes the RTX GPU for games (best battery).") + "\n" +
+                L.T("• Discrete: Routes the screen straight to the RTX GPU for maximum gaming FPS.") + "\n" +
+                L.T("• Integrated: Disables the RTX GPU completely for longest battery life.") + "\n" +
+                L.T("• Switching GPU mode requires a full Shut Down & power on."));
             _lblGpuStatus = new Label
             {
-                Text = "Reading firmware...",
+                Text = L.T("Reading firmware..."),
                 Font = UiFonts.Regular82,
                 ForeColor = TextMuted,
                 Location = new Point(cardPad, S(28)),
@@ -1320,8 +1321,8 @@ namespace MHelper
                 UseMnemonic = false
             };
             _btnGpuHybrid = CreateToggleButton("MSHybrid", cardPad, S(50), bw3, S(30));
-            _btnGpuDiscrete = CreateToggleButton("Discrete", cardPad + bw3 + gap, S(50), bw3, S(30));
-            _btnGpuIntegrated = CreateToggleButton("Integrated", cardPad + (bw3 + gap) * 2, S(50), bw3, S(30));
+            _btnGpuDiscrete = CreateToggleButton(L.T("Discrete"), cardPad + bw3 + gap, S(50), bw3, S(30));
+            _btnGpuIntegrated = CreateToggleButton(L.T("Integrated"), cardPad + (bw3 + gap) * 2, S(50), bw3, S(30));
             _btnGpuHybrid.Click += delegate { RequestGpuSwitch(FirmwareGpuMode.Hybrid); };
             _btnGpuDiscrete.Click += delegate { RequestGpuSwitch(FirmwareGpuMode.Discrete); };
             _btnGpuIntegrated.Click += delegate { RequestGpuSwitch(FirmwareGpuMode.Integrated); };
@@ -1330,15 +1331,15 @@ namespace MHelper
             y += _cardGpu.Height + S(10);
 
             // --- CARD 4: BATTERY CHARGE LIMIT ---
-            _cardBat = CreateCard(pad, y, innerW, S(106), "BATTERY CHARGE LIMIT");
+            _cardBat = CreateCard(pad, y, innerW, S(106), L.T("BATTERY CHARGE LIMIT"));
             var infoBat = CreateInfoBadge(badgeX, badgeY,
-                "Caps maximum battery charge to reduce wear while plugged in (stored in hardware across reboots).\n" +
-                "• 60%: Best if plugged in most of the time.\n" +
-                "• 80%: Balanced daily use.\n" +
-                "• 100%: Full charge before travel.");
+                L.T("Caps maximum battery charge to reduce wear while plugged in (stored in hardware across reboots).") + "\n" +
+                L.T("• 60%: Best if plugged in most of the time.") + "\n" +
+                L.T("• 80%: Balanced daily use.") + "\n" +
+                L.T("• 100%: Full charge before travel."));
             _lblBatLimit = new Label
             {
-                Text = "Limit: --%",
+                Text = L.T("Limit: --%"),
                 Font = UiFonts.Semibold90,
                 ForeColor = TextPrimary,
                 TextAlign = ContentAlignment.TopRight,
@@ -1361,7 +1362,7 @@ namespace MHelper
             };
             _sliderBat.ValueChanged += delegate
             {
-                _lblBatLimit.Text = "Limit: " + _sliderBat.Value + "%";
+                _lblBatLimit.Text = L.F("Limit: {0}%", _sliderBat.Value);
                 _sliderBat.SetAccentColor(_sliderBat.Value <= 65 ? AccentGreen : (_sliderBat.Value <= 85 ? AccentBlue : AccentAmber));
             };
             _sliderBat.ValueCommitted += delegate { ApplyBatteryLimit(_sliderBat.Value); };
@@ -1372,28 +1373,28 @@ namespace MHelper
 
             // --- ACTION ROW: FANS + POWER | KEYBOARD RGB | EXTRA ---
             int bw2 = (innerW - S(8)) / 2;
-            _btnFansPower = CreateToggleButton("Fans + Power", pad, y, bw2, S(32));
+            _btnFansPower = CreateToggleButton(L.T("Fans + Power"), pad, y, bw2, S(32));
             _btnFansPower.Click += delegate
             {
                 if (!_settings.GetCategories().AnyFansPower) return;
                 OpenSubWindow(() => new FansPowerForm(_acpi, _smu, _intel, _settings, () => { RefreshHardwareStateAsync(false); UpdateFanFollow(); }));
             };
 
-            _btnKeyboardRgb = CreateToggleButton("Keyboard RGB", pad, y, bw2, S(32));
+            _btnKeyboardRgb = CreateToggleButton(L.T("Keyboard RGB"), pad, y, bw2, S(32));
             _btnKeyboardRgb.Click += delegate
             {
                 if (!_settings.GetCategories().ShowKeyboardRgb) return;
                 OpenSubWindow(() => new KeyboardRgbForm(_rgb, _settings, null));
             };
 
-            _btnExtra = CreateToggleButton("Extra", pad + bw2 + S(8), y, bw2, S(32));
+            _btnExtra = CreateToggleButton(L.T("Extra"), pad + bw2 + S(8), y, bw2, S(32));
             _btnExtra.Click += delegate
             {
                 if (!_settings.GetCategories().AnyExtra) return;
                 OpenSubWindow(() => new ExtraForm(_acpi, _settings));
             };
 
-            _btnHotkeys = CreateToggleButton("Hotkeys", pad, y, bw2, S(32));
+            _btnHotkeys = CreateToggleButton(L.T("Hotkeys"), pad, y, bw2, S(32));
             _btnHotkeys.Click += delegate
             {
                 if (!_settings.GetCategories().ShowHotkeys) return;
@@ -1402,7 +1403,7 @@ namespace MHelper
 
             _btnGpu = CreateToggleButton("GPU", pad, y, bw2, S(32));
             _btnGpu.Click += delegate { OpenGpuWindow(); };
-            _btnOverlay = CreateToggleButton("Overlay", pad, y, bw2, S(32));
+            _btnOverlay = CreateToggleButton(L.T("Overlay"), pad, y, bw2, S(32));
             _btnOverlay.Click += delegate { OpenOverlayWindow(); };
 
             Controls.AddRange(new Control[] { _btnFansPower, _btnKeyboardRgb, _btnHotkeys, _btnGpu, _btnOverlay, _btnExtra });
@@ -1411,7 +1412,7 @@ namespace MHelper
             // --- STATUS LINE ---
             _lblStatusMsg = new Label
             {
-                Text = _acpiError ?? (_acpi != null && !_acpi.CanWrite ? _acpi.WriteDisabledReason : "Zero background GPU polling active."),
+                Text = MsiAcpi.DisplayError(_acpiError) ?? (_acpi != null && !_acpi.CanWrite ? _acpi.WriteDisabledReason : L.T("Zero background GPU polling active.")),
                 Font = UiFonts.Regular80,
                 ForeColor = (_acpiError != null || (_acpi != null && !_acpi.CanWrite)) ? AccentAmber : TextMuted,
                 Location = new Point(pad, y),
@@ -1424,7 +1425,7 @@ namespace MHelper
             // --- FOOTER ---
             _chkStartup = new CheckBox
             {
-                Text = "Run on Startup (no UAC)",
+                Text = L.T("Run on Startup (no UAC)"),
                 ForeColor = TextMuted,
                 BackColor = BgWindow,
                 Font = UiFonts.Regular86,
@@ -1436,7 +1437,7 @@ namespace MHelper
             _chkStartup.CheckedChanged += delegate { OnStartupCheckedChanged(); };
             Controls.Add(_chkStartup);
 
-            _btnExit = CreateToggleButton("Quit", ClientSize.Width - pad - S(68), y, S(68), S(26));
+            _btnExit = CreateToggleButton(L.T("Quit"), ClientSize.Width - pad - S(68), y, S(68), S(26));
             _btnExit.Click += delegate { ExitApp(); };
             Controls.Add(_btnExit);
 
@@ -1452,7 +1453,7 @@ namespace MHelper
             _lnkUpdate.Click += delegate { OnUpdateLinkClicked(); };
             _lnkUpdate.MouseEnter += delegate { _lnkUpdate.ForeColor = TextPrimary; };
             _lnkUpdate.MouseLeave += delegate { _lnkUpdate.ForeColor = _updateLinkAccent ? AccentBlue : TextMuted; };
-            _toolTip.SetToolTip(_lnkUpdate, "Check GitHub for a newer M-Helper. Updating downloads it, keeps your settings and restarts M-Helper.");
+            _toolTip.SetToolTip(_lnkUpdate, L.T("Check GitHub for a newer M-Helper. Updating downloads it, keeps your settings and restarts M-Helper."));
             Controls.Add(_lnkUpdate);
             LayoutUpdateLink(y);
 
@@ -1475,12 +1476,14 @@ namespace MHelper
             _updateLinkText = text;
             _updateLinkAccent = accent;
             if (_lnkUpdate == null || _lnkUpdate.IsDisposed) return;
+            // _updateLinkText stays English (state, compared below); translate only what is shown.
+            bool isUpdateTo = text.StartsWith("Update to ", StringComparison.Ordinal);
+            string shown = isUpdateTo ? L.F("Update to {0}", text.Substring(10)) : L.T(text);
             // Shorten when the footer is tight (large text).
-            string shown = text;
             if (TextRenderer.MeasureText(shown, _lnkUpdate.Font).Width > _lnkUpdate.Width)
             {
-                if (text == "Check for updates") shown = "Updates";
-                else if (text.StartsWith("Update to ", StringComparison.Ordinal)) shown = "Update " + text.Substring(10);
+                if (text == "Check for updates") shown = L.T("Updates");
+                else if (isUpdateTo) shown = L.F("Update {0}", text.Substring(10));
             }
             _lnkUpdate.Text = shown;
             _lnkUpdate.ForeColor = accent ? AccentBlue : TextMuted;
@@ -1502,7 +1505,7 @@ namespace MHelper
         private void CheckForUpdates()
         {
             _updateBusy = true;
-            SetUpdateLink("Checking…", false);
+            SetUpdateLink(L.N("Checking…"), false);
             ThreadPool.QueueUserWorkItem(delegate
             {
                 string tag, err;
@@ -1513,19 +1516,19 @@ namespace MHelper
                     _updateBusy = false;
                     if (!ok)
                     {
-                        SetUpdateLink("Check for updates", false);
+                        SetUpdateLink(L.N("Check for updates"), false);
                         SetStatus(err, true);
                     }
                     else if (latest > Updater.CurrentVersion)
                     {
                         _updateTag = tag;
                         SetUpdateLink("Update to " + tag, true);
-                        SetStatus("M-Helper " + tag + " is available. Click Update to install it.", false);
+                        SetStatus(L.F("M-Helper {0} is available. Click Update to install it.", tag), false);
                     }
                     else
                     {
-                        SetUpdateLink("Up to date", false);
-                        SetStatus("You have the latest version (v" + Updater.CurrentVersion + ").", false);
+                        SetUpdateLink(L.N("Up to date"), false);
+                        SetStatus(L.F("You have the latest version (v{0}).", Updater.CurrentVersion), false);
                     }
                 });
             });
@@ -1535,7 +1538,7 @@ namespace MHelper
         {
             if (_gpuSwitchInProgress || _modalOpen)
             {
-                SetStatus("Finish the GPU switch / open window first, then update.", true);
+                SetStatus(L.T("Finish the GPU switch / open window first, then update."), true);
                 return;
             }
 
@@ -1546,8 +1549,8 @@ namespace MHelper
             {
                 ans = MessageBox.Show(
                     this,
-                    "Download M-Helper " + tag + " from GitHub and restart M-Helper?\n\nYour settings are kept.",
-                    "Update M-Helper",
+                    L.F("Download M-Helper {0} from GitHub and restart M-Helper?\n\nYour settings are kept.", tag),
+                    L.T("Update M-Helper"),
                     MessageBoxButtons.YesNo,
                     MessageBoxIcon.Question);
             }
@@ -1558,8 +1561,8 @@ namespace MHelper
             if (ans != DialogResult.Yes) return;
 
             _updateBusy = true;
-            SetUpdateLink("Updating…", false);
-            SetStatus("Downloading M-Helper " + tag + "…", false);
+            SetUpdateLink(L.N("Updating…"), false);
+            SetStatus(L.F("Downloading M-Helper {0}…", tag), false);
             ThreadPool.QueueUserWorkItem(delegate
             {
                 string newExe;
@@ -1585,13 +1588,38 @@ namespace MHelper
                     }
                     catch (Exception ex)
                     {
-                        SetUpdateLink("Up to date", false);
-                        SetStatus("Updated to " + tag + ", but could not restart (" + ex.Message + "). Quit and start M-Helper again.", true);
+                        SetUpdateLink(L.N("Up to date"), false);
+                        SetStatus(L.F("Updated to {0}, but could not restart ({1}). Quit and start M-Helper again.", tag, ex.Message), true);
                         return;
                     }
                     ExitApp();
                 });
             });
+        }
+
+        /// <summary>The UI language is read once at startup: offer to restart M-Helper now. True = restarting.</summary>
+        private bool OfferLanguageRestart()
+        {
+            DialogResult r = MessageBox.Show(this,
+                L.T("The new language is used after M-Helper restarts. Restart now?"),
+                "M-Helper", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            if (r != DialogResult.Yes) return false;
+            try
+            {
+                // Same path as the self-updater: the new instance waits for this one to exit, then opens its window.
+                Process.Start(new ProcessStartInfo(Application.ExecutablePath, Program.RelaunchArg)
+                {
+                    UseShellExecute = false,
+                    WorkingDirectory = Path.GetDirectoryName(Application.ExecutablePath)
+                });
+            }
+            catch (Exception ex)
+            {
+                SetStatus(L.F("Could not restart ({0}). Quit and start M-Helper again.", ex.Message), true);
+                return false;
+            }
+            ExitApp();
+            return true;
         }
 
         internal void ToggleFontSize()
@@ -1650,6 +1678,7 @@ namespace MHelper
             {
                 ResumeLayout(true);
             }
+            UiFit.Apply(this);
 
             if (wasVisible)
             {
@@ -1663,17 +1692,17 @@ namespace MHelper
                 if (_settings.GetCategories().AnyEcPollingNeeded)
                     _refreshTimer.Start();
             }
-            SetStatus(isLarge ? "Text size set to 150%." : "Text size set to 100%.", false);
+            SetStatus(isLarge ? L.T("Text size set to 150%.") : L.T("Text size set to 100%."), false);
             RefreshHardwareStateAsync(false);
         }
 
         private string GetFansPowerButtonLabel(UiCategorySettings c, bool customFanActive, bool compact)
         {
             if (compact)
-                return (c.ShowCustomFanCurves && customFanActive) ? "Fans (Custom)" : "Fans + Power";
-            if (c.ShowCustomFanCurves && customFanActive) return "Fans + Power (Custom)";
-            if (c.ShowRyzenTuning) return (_intel != null && _intel.IsCpuSupported) ? "Fans + Power (Intel)" : "Fans + Power (Ryzen)";
-            return "Fans + Power";
+                return (c.ShowCustomFanCurves && customFanActive) ? L.T("Fans (Custom)") : L.T("Fans + Power");
+            if (c.ShowCustomFanCurves && customFanActive) return L.T("Fans + Power (Custom)");
+            if (c.ShowRyzenTuning) return (_intel != null && _intel.IsCpuSupported) ? L.T("Fans + Power (Intel)") : L.T("Fans + Power (Ryzen)");
+            return L.T("Fans + Power");
         }
 
         public void ApplyCategoryLayout()
@@ -1773,11 +1802,11 @@ namespace MHelper
                 {
                     _btnExtra.Font = compactRow ? UiFonts.Semibold83 : UiFonts.Semibold85;
                     if (compactRow)
-                        _btnExtra.Text = "Extra";
+                        _btnExtra.Text = L.T("Extra");
                     else
                         _btnExtra.Text = (c.ShowHardwareSwitches && c.ShowMsiServices)
-                            ? "Extra (Switches / MSI)"
-                            : (c.ShowHardwareSwitches ? "Extra (Switches)" : "Extra (MSI Services)");
+                            ? L.T("Extra (Switches / MSI)")
+                            : (c.ShowHardwareSwitches ? L.T("Extra (Switches)") : L.T("Extra (MSI Services)"));
                 }
 
                 if (activeBtns.Count > 0)
@@ -1806,7 +1835,7 @@ namespace MHelper
                 }
                 else if (!allHidden && _lblStatusMsg.Text == AllHiddenStatusText)
                 {
-                    _lblStatusMsg.Text = _acpiError ?? (_acpi != null && !_acpi.CanWrite ? _acpi.WriteDisabledReason : "Zero background GPU polling active.");
+                    _lblStatusMsg.Text = MsiAcpi.DisplayError(_acpiError) ?? (_acpi != null && !_acpi.CanWrite ? _acpi.WriteDisabledReason : L.T("Zero background GPU polling active."));
                     _lblStatusMsg.ForeColor = (_acpiError != null || (_acpi != null && !_acpi.CanWrite)) ? AccentAmber : TextMuted;
                 }
 
@@ -1857,6 +1886,7 @@ namespace MHelper
 
             bool hadGpuBefore = _settings.GetCategories().ShowGpuMux;
             bool saved = false;
+            bool languageChanged = false;
 
             _modalOpen = true;
             try
@@ -1867,6 +1897,7 @@ namespace MHelper
                     dlg.CaptureGameProfile = CaptureCurrentAsGameProfile;
                     dlg.ShowDialog(this);
                     saved = dlg.SavedChanges;
+                    languageChanged = dlg.LanguageChanged;
                 }
             }
             finally
@@ -1878,7 +1909,8 @@ namespace MHelper
             if (saved)
             {
                 UiCategorySettings now = _settings.GetCategories();
-                SetStatus("Saved category preferences.", false);
+                SetStatus(L.T("Saved category preferences."), false);
+                if (languageChanged && OfferLanguageRestart()) return;
                 ApplyCategoryLayout();
                 ApplyHotkeyState();
                 UpdatePowerFeatures();
@@ -1896,11 +1928,11 @@ namespace MHelper
                 string disableErr = StartupTask.SetEnabled(false, null);
                 if (disableErr != null)
                 {
-                    SetStatus("Startup task error: " + disableErr, true);
+                    SetStatus(L.F("Startup task error: {0}", disableErr), true);
                 }
                 else
                 {
-                    SetStatus("Disabled startup task.", false);
+                    SetStatus(L.T("Disabled startup task."), false);
                 }
                 SyncStartupCheckbox();
                 return;
@@ -1924,10 +1956,9 @@ namespace MHelper
                 {
                     ans = MessageBox.Show(
                         this,
-                        "M-Helper is currently running from a user-writable folder:\n" + currentDir + "\n\n" +
-                        "Registering an elevated (no-UAC) startup task on a user-writable path would allow unprivileged programs to replace M-Helper.exe.\n\n" +
-                        "Install a protected copy into '" + StartupTask.ProtectedInstallDir + "' (Admin-only write permissions) and register startup from there?",
-                        "Secure Elevated Startup",
+                        L.F("M-Helper is currently running from a user-writable folder:\n{0}\n\nRegistering an elevated (no-UAC) startup task on a user-writable path would allow unprivileged programs to replace M-Helper.exe.\n\nInstall a protected copy into '{1}' (Admin-only write permissions) and register startup from there?",
+                            currentDir, StartupTask.ProtectedInstallDir),
+                        L.T("Secure Elevated Startup"),
                         MessageBoxButtons.YesNo,
                         MessageBoxIcon.Question);
                 }
@@ -1938,7 +1969,7 @@ namespace MHelper
 
                 if (ans != DialogResult.Yes)
                 {
-                    SetStatus("Startup task cancelled (requires Admin-protected folder).", true);
+                    SetStatus(L.T("Startup task cancelled (requires Admin-protected folder)."), true);
                     SyncStartupCheckbox();
                     return;
                 }
@@ -1946,7 +1977,7 @@ namespace MHelper
                 string copyErr = StartupTask.InstallCopyToProgramFiles(out targetExe);
                 if (copyErr != null)
                 {
-                    SetStatus("Protected install failed: " + copyErr, true);
+                    SetStatus(L.F("Protected install failed: {0}", copyErr), true);
                     SyncStartupCheckbox();
                     return;
                 }
@@ -1959,7 +1990,7 @@ namespace MHelper
                 string repairErr = StartupTask.InstallCopyToProgramFiles(out targetExe);
                 if (repairErr != null)
                 {
-                    SetStatus("Could not secure " + StartupTask.ProtectedInstallDir + ": " + repairErr, true);
+                    SetStatus(L.F("Could not secure {0}: {1}", StartupTask.ProtectedInstallDir, repairErr), true);
                     SyncStartupCheckbox();
                     return;
                 }
@@ -1968,11 +1999,11 @@ namespace MHelper
             string err = StartupTask.SetEnabled(true, targetExe);
             if (err != null)
             {
-                SetStatus("Startup task error: " + err, true);
+                SetStatus(L.F("Startup task error: {0}", err), true);
             }
             else
             {
-                SetStatus("Enabled secure startup task (" + (Path.GetDirectoryName(targetExe) ?? targetExe) + ").", false);
+                SetStatus(L.F("Enabled secure startup task ({0}).", Path.GetDirectoryName(targetExe) ?? targetExe), false);
             }
             SyncStartupCheckbox();
         }
@@ -2117,28 +2148,28 @@ namespace MHelper
         private ContextMenuStrip BuildTrayMenu()
         {
             var menu = new ModernDarkMenuStrip();
-            menu.Items.Add(CreateTrayItem("Open M-Helper", delegate { ShowPopup(); }, UiFonts.Semibold88));
-            menu.Items.Add(CreateTrayItem("Settings...", delegate
+            menu.Items.Add(CreateTrayItem(L.T("Open M-Helper"), delegate { ShowPopup(); }, UiFonts.Semibold88));
+            menu.Items.Add(CreateTrayItem(L.T("Settings..."), delegate
             {
                 if (_modalOpen) { FocusActiveModal(); return; }
                 ShowPopup();
                 OpenSettingsDialog();
             }));
-            _miFansPower = CreateTrayItem("Fans + Power...", delegate
+            _miFansPower = CreateTrayItem(L.T("Fans + Power..."), delegate
             {
                 if (_modalOpen) { FocusActiveModal(); return; }
                 if (!_settings.GetCategories().AnyFansPower) return;
                 ShowPopup();
                 OpenSubWindow(() => new FansPowerForm(_acpi, _smu, _intel, _settings, () => { RefreshHardwareStateAsync(false); UpdateFanFollow(); }));
             });
-            _miExtra = CreateTrayItem("Extra Settings...", delegate
+            _miExtra = CreateTrayItem(L.T("Extra Settings..."), delegate
             {
                 if (_modalOpen) { FocusActiveModal(); return; }
                 if (!_settings.GetCategories().AnyExtra) return;
                 ShowPopup();
                 OpenSubWindow(() => new ExtraForm(_acpi, _settings));
             });
-            _miKeyboardRgb = CreateTrayItem("Keyboard RGB...", delegate
+            _miKeyboardRgb = CreateTrayItem(L.T("Keyboard RGB..."), delegate
             {
                 if (_modalOpen) { FocusActiveModal(); return; }
                 if (!_settings.GetCategories().ShowKeyboardRgb) return;
@@ -2146,20 +2177,20 @@ namespace MHelper
                 OpenSubWindow(() => new KeyboardRgbForm(_rgb, _settings, null));
             });
             menu.Items.Add(_miFansPower);
-            _miHotkeys = CreateTrayItem("Hotkeys...", delegate
+            _miHotkeys = CreateTrayItem(L.T("Hotkeys..."), delegate
             {
                 if (_modalOpen) { FocusActiveModal(); return; }
                 if (!_settings.GetCategories().ShowHotkeys) return;
                 ShowPopup();
                 OpenHotkeysWindow();
             });
-            _miGpu = CreateTrayItem("GPU Tuning...", delegate
+            _miGpu = CreateTrayItem(L.T("GPU Tuning..."), delegate
             {
                 if (_modalOpen) { FocusActiveModal(); return; }
                 ShowPopup();
                 OpenGpuWindow();
             });
-            _miOverlay = CreateTrayItem("Overlay...", delegate
+            _miOverlay = CreateTrayItem(L.T("Overlay..."), delegate
             {
                 if (_modalOpen) { FocusActiveModal(); return; }
                 ShowPopup();
@@ -2170,30 +2201,30 @@ namespace MHelper
             menu.Items.Add(_miGpu);
             menu.Items.Add(_miOverlay);
             menu.Items.Add(_miExtra);
-            menu.Items.Add(CreateTrayItem("BIOS && driver updates...", delegate
+            menu.Items.Add(CreateTrayItem(L.T("BIOS && driver updates..."), delegate
             {
                 if (_modalOpen) { FocusActiveModal(); return; }
                 ShowPopup();
                 OpenSubWindow(() => new UpdatesForm());
             }));
-            menu.Items.Add(CreateTrayItem("Save Hardware Report...", delegate { SaveHardwareReport(); }));
+            menu.Items.Add(CreateTrayItem(L.T("Save Hardware Report..."), delegate { SaveHardwareReport(); }));
 
             _miSepRgb = new ToolStripSeparator();
-            _miRgbOff = CreateTrayItem("Keyboard RGB: Off", delegate { TurnOffKeyboardRgb(); });
+            _miRgbOff = CreateTrayItem(L.T("Keyboard RGB: Off"), delegate { TurnOffKeyboardRgb(); });
             menu.Items.Add(_miSepRgb);
             menu.Items.Add(_miRgbOff);
 
             _miSepBattery = new ToolStripSeparator();
-            _miBat60 = CreateTrayItem("Battery Limit: 60%", delegate { ApplyBatteryLimit(60); });
-            _miBat80 = CreateTrayItem("Battery Limit: 80%", delegate { ApplyBatteryLimit(80); });
-            _miBat100 = CreateTrayItem("Battery Limit: 100%", delegate { ApplyBatteryLimit(100); });
+            _miBat60 = CreateTrayItem(L.F("Battery Limit: {0}%", 60), delegate { ApplyBatteryLimit(60); });
+            _miBat80 = CreateTrayItem(L.F("Battery Limit: {0}%", 80), delegate { ApplyBatteryLimit(80); });
+            _miBat100 = CreateTrayItem(L.F("Battery Limit: {0}%", 100), delegate { ApplyBatteryLimit(100); });
             menu.Items.Add(_miSepBattery);
             menu.Items.Add(_miBat60);
             menu.Items.Add(_miBat80);
             menu.Items.Add(_miBat100);
 
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add(CreateTrayItem("Quit", delegate { ExitApp(); }, null, "danger"));
+            menu.Items.Add(CreateTrayItem(L.T("Quit"), delegate { ExitApp(); }, null, "danger"));
 
             int maxTextW = 0;
             int maxTextH = 0;
@@ -2363,14 +2394,14 @@ namespace MHelper
                 NoteShiftMode(s.ShiftMode);
                 if (cats.ShowLiveTelemetry)
                 {
-                    _lblTempRpm.Text = string.Format("CPU {0}°C ({1} RPM)   •   GPU {2}°C ({3} RPM)",
+                    _lblTempRpm.Text = L.F("CPU {0}°C ({1} RPM)   •   GPU {2}°C ({3} RPM)",
                         s.CpuTempC, s.CpuFanRpm, s.GpuTempC, s.GpuFanRpm);
 
                     string wattStr = Math.Abs(s.BatteryWatts) < 0.1
-                        ? "Idle (0 W)"
+                        ? L.T("Idle (0 W)")
                         : (s.BatteryWatts > 0 ? string.Format("+{0:F1} W", s.BatteryWatts) : string.Format("{0:F1} W", s.BatteryWatts));
-                    string healthStr = s.BatteryHealthPct > 0 ? string.Format("Health {0:F1}%", s.BatteryHealthPct) : "Health --%";
-                    _lblBatteryInfo.Text = string.Format("Battery {0}% ({1})   •   {2}   •   {3}",
+                    string healthStr = s.BatteryHealthPct > 0 ? L.F("Health {0:F1}%", s.BatteryHealthPct) : L.T("Health --%");
+                    _lblBatteryInfo.Text = L.F("Battery {0}% ({1})   •   {2}   •   {3}",
                         s.BatteryPercent, s.AcOnline ? "AC" : "DC", wattStr, healthStr);
                 }
 
@@ -2407,7 +2438,7 @@ namespace MHelper
                 {
                     if (s.ChargeLimitPct >= 50 && s.ChargeLimitPct <= 100 && !_sliderBat.IsDragging)
                     {
-                        _lblBatLimit.Text = "Limit: " + s.ChargeLimitPct + "%";
+                        _lblBatLimit.Text = L.F("Limit: {0}%", s.ChargeLimitPct);
                         _sliderBat.SetValueSilently(s.ChargeLimitPct);
                         _sliderBat.SetAccentColor(s.ChargeLimitPct <= 65 ? AccentGreen : (s.ChargeLimitPct <= 85 ? AccentBlue : AccentAmber));
 
@@ -2427,12 +2458,12 @@ namespace MHelper
                     string reqName = FormatGpuModeName(_cachedGpuInfo.Requested);
                     if (_cachedGpuInfo.SwitchPending)
                     {
-                        _lblGpuStatus.Text = string.Format("Active: {0}  →  Pending: {1} (Shut down to apply)", curName, reqName);
+                        _lblGpuStatus.Text = L.F("Active: {0}  →  Pending: {1} (Shut down to apply)", curName, reqName);
                         _lblGpuStatus.ForeColor = AccentAmber;
                     }
                     else
                     {
-                        _lblGpuStatus.Text = "Active: " + curName;
+                        _lblGpuStatus.Text = L.F("Active: {0}", curName);
                         _lblGpuStatus.ForeColor = TextMuted;
                     }
 
@@ -2447,7 +2478,7 @@ namespace MHelper
                 }
                 else
                 {
-                    _lblGpuStatus.Text = _cachedGpuErr ?? "GPU MUX not available.";
+                    _lblGpuStatus.Text = _cachedGpuErr ?? L.T("GPU MUX not available.");
                     _lblGpuStatus.ForeColor = AccentAmber;
                     _btnGpuHybrid.Enabled = _btnGpuDiscrete.Enabled = _btnGpuIntegrated.Enabled = false;
                 }
@@ -2462,7 +2493,7 @@ namespace MHelper
             bool want = _settings.GetCategories().ShowHotkeys && _settings.GetHotkeySettings().Enabled;
             if (want)
             {
-                if (!_hotkeys.Install()) SetStatus("Could not start the hotkey listener.", true);
+                if (!_hotkeys.Install()) SetStatus(L.T("Could not start the hotkey listener."), true);
             }
             else
             {
@@ -2506,17 +2537,17 @@ namespace MHelper
                     try { muted = MicMute.Toggle(); } catch { }
                     if (muted.HasValue) SyncMicLed(muted.Value);
                     if (!muted.HasValue)
-                        ShowOsd(osd, "No microphone found", AccentAmber);
+                        ShowOsd(osd, L.T("No microphone found"), AccentAmber);
                     else
                     {
-                        SetStatus(muted.Value ? "Microphone muted." : "Microphone on.", false);
-                        ShowOsd(osd, muted.Value ? "Microphone muted" : "Microphone on", muted.Value ? AccentRed : AccentGreen);
+                        SetStatus(muted.Value ? L.T("Microphone muted.") : L.T("Microphone on."), false);
+                        ShowOsd(osd, muted.Value ? L.T("Microphone muted") : L.T("Microphone on"), muted.Value ? AccentRed : AccentGreen);
                     }
                     break;
                 }
                 case HotkeyAction.CyclePerformanceMode:
                 {
-                    if (_acpi == null || !_acpi.CanWrite) { ShowOsd(osd, "Performance modes not available", AccentAmber); break; }
+                    if (_acpi == null || !_acpi.CanWrite) { ShowOsd(osd, L.T("Performance modes not available"), AccentAmber); break; }
                     byte? cur = _acpi.ReadEc(MsiAcpi.RegShiftMode);
                     ShiftMode next;
                     if (cur.HasValue && cur.Value == (byte)ShiftMode.Eco) next = ShiftMode.Balanced;
@@ -2524,32 +2555,32 @@ namespace MHelper
                     else if (cur.HasValue && cur.Value == (byte)ShiftMode.Extreme) next = ShiftMode.Eco;
                     else next = ShiftMode.Balanced;
                     bool ok = _acpi.SetShiftMode(next);
-                    SetStatus(ok ? "Performance mode set to " + next + "." : "Failed to set performance mode.", !ok);
+                    SetStatus(ok ? L.F("Performance mode set to {0}.", ShiftModeName(next)) : L.T("Failed to set performance mode."), !ok);
                     if (ok)
-                        ShowOsd(osd, "Performance: " + next, next == ShiftMode.Eco ? AccentGreen : (next == ShiftMode.Extreme ? AccentRed : AccentBlue));
+                        ShowOsd(osd, L.F("Performance: {0}", ShiftModeName(next)), next == ShiftMode.Eco ? AccentGreen : (next == ShiftMode.Extreme ? AccentRed : AccentBlue));
                     else
-                        ShowOsd(osd, "Could not change performance mode", AccentAmber);
+                        ShowOsd(osd, L.T("Could not change performance mode"), AccentAmber);
                     RefreshHardwareStateAsync(false);
                     break;
                 }
                 case HotkeyAction.CoolerBoost:
                 {
-                    if (_acpi == null || !_acpi.CanWrite) { ShowOsd(osd, "Cooler Boost not available", AccentAmber); break; }
+                    if (_acpi == null || !_acpi.CanWrite) { ShowOsd(osd, L.T("Cooler Boost not available"), AccentAmber); break; }
                     byte? cb = _acpi.ReadEc(MsiAcpi.RegCoolerBoost);
                     bool target = !(cb.HasValue && (cb.Value & 0x80) != 0);
                     bool ok = _acpi.SetCoolerBoost(target);
-                    SetStatus(ok ? ("Cooler Boost " + (target ? "ON" : "OFF") + ".") : "Failed to toggle Cooler Boost.", !ok);
-                    ShowOsd(osd, ok ? ("Cooler Boost " + (target ? "on" : "off")) : "Could not change Cooler Boost", ok ? (target ? AccentRed : AccentBlue) : AccentAmber);
+                    SetStatus(ok ? (target ? L.T("Cooler Boost ON.") : L.T("Cooler Boost OFF.")) : L.T("Failed to toggle Cooler Boost."), !ok);
+                    ShowOsd(osd, ok ? (target ? L.T("Cooler Boost on") : L.T("Cooler Boost off")) : L.T("Could not change Cooler Boost"), ok ? (target ? AccentRed : AccentBlue) : AccentAmber);
                     RefreshHardwareStateAsync(false);
                     break;
                 }
                 case HotkeyAction.WebcamToggle:
                 {
-                    if (_acpi == null || !_acpi.CanWrite) { ShowOsd(osd, "Webcam switch not available", AccentAmber); break; }
+                    if (_acpi == null || !_acpi.CanWrite) { ShowOsd(osd, L.T("Webcam switch not available"), AccentAmber); break; }
                     byte? cam = _acpi.ReadEc(MsiAcpi.RegWebcam);
                     bool target = !(cam.HasValue && (cam.Value & 0x02) != 0);
                     bool ok = _acpi.SetWebcamEnabled(target);
-                    ShowOsd(osd, ok ? ("Webcam " + (target ? "on" : "off")) : "Could not change webcam", ok ? (target ? AccentGreen : AccentRed) : AccentAmber);
+                    ShowOsd(osd, ok ? (target ? L.T("Webcam on") : L.T("Webcam off")) : L.T("Could not change webcam"), ok ? (target ? AccentGreen : AccentRed) : AccentAmber);
                     break;
                 }
                 case HotkeyAction.ShowFanMode:
@@ -2565,10 +2596,10 @@ namespace MHelper
                         byte? fm = _acpi.ReadEc(MsiAcpi.RegFanMode);
                         string txt;
                         Color col = AccentBlue;
-                        if (cb.HasValue && (cb.Value & 0x80) != 0) { txt = "Cooler Boost on"; col = AccentRed; }
-                        else if (fm.HasValue && fm.Value == (byte)FanMode.Silent) { txt = "Fans: Silent"; col = AccentGreen; }
-                        else if (fm.HasValue && fm.Value == (byte)FanMode.Advanced) txt = "Fans: Custom";
-                        else txt = "Fans: Auto";
+                        if (cb.HasValue && (cb.Value & 0x80) != 0) { txt = L.T("Cooler Boost on"); col = AccentRed; }
+                        else if (fm.HasValue && fm.Value == (byte)FanMode.Silent) { txt = L.T("Fans: Silent"); col = AccentGreen; }
+                        else if (fm.HasValue && fm.Value == (byte)FanMode.Advanced) txt = L.T("Fans: Custom");
+                        else txt = L.T("Fans: Auto");
                         ShowOsd(osd, txt, col);
                         RefreshHardwareStateAsync(false);
                     };
@@ -2579,7 +2610,7 @@ namespace MHelper
                     if (Visible && !_modalOpen) HidePopup(); else ShowPopup();
                     break;
                 case HotkeyAction.BluetoothSettings:
-                    try { DisplayPower.OpenBluetoothSettings(); } catch { ShowOsd(osd, "Could not open Bluetooth settings", AccentAmber); }
+                    try { DisplayPower.OpenBluetoothSettings(); } catch { ShowOsd(osd, L.T("Could not open Bluetooth settings"), AccentAmber); }
                     break;
                 case HotkeyAction.DisplayOff:
                 {
@@ -2647,7 +2678,7 @@ namespace MHelper
         {
             if (_acpi == null || !_acpi.CanWrite) return;
             bool ok = _acpi.SetShiftMode(mode);
-            SetStatus(ok ? "Performance mode set to " + mode + "." : "Failed to set performance mode.", !ok);
+            SetStatus(ok ? L.F("Performance mode set to {0}.", ShiftModeName(mode)) : L.T("Failed to set performance mode."), !ok);
             RefreshHardwareStateAsync(false);
         }
 
@@ -2663,7 +2694,7 @@ namespace MHelper
                 string ignoreErr;
                 _settings.Save(out ignoreErr);
             }
-            SetStatus(ok ? "Fan mode set to " + mode + "." : "Failed to set fan mode.", !ok);
+            SetStatus(ok ? L.F("Fan mode set to {0}.", FanModeName(mode)) : L.T("Failed to set fan mode."), !ok);
             RefreshHardwareStateAsync(false);
         }
 
@@ -2674,7 +2705,7 @@ namespace MHelper
             bool currentlyOn = cb.HasValue && ((cb.Value & 0x80) != 0);
             bool target = !currentlyOn;
             bool ok = _acpi.SetCoolerBoost(target);
-            SetStatus(ok ? ("Cooler Boost " + (target ? "ON" : "OFF") + ".") : "Failed to toggle Cooler Boost.", !ok);
+            SetStatus(ok ? (target ? L.T("Cooler Boost ON.") : L.T("Cooler Boost OFF.")) : L.T("Failed to toggle Cooler Boost."), !ok);
             RefreshHardwareStateAsync(false);
         }
 
@@ -2682,7 +2713,7 @@ namespace MHelper
         {
             if (_acpi == null || !_acpi.CanWrite) return;
             bool ok = _acpi.SetChargeLimit(pct);
-            SetStatus(ok ? string.Format("Battery charge limit set to {0}% (saved in EC).", pct) : "Failed to set battery charge limit.", !ok);
+            SetStatus(ok ? L.F("Battery charge limit set to {0}% (saved in EC).", pct) : L.T("Failed to set battery charge limit."), !ok);
             RefreshHardwareStateAsync(false);
         }
 
@@ -2690,7 +2721,7 @@ namespace MHelper
         {
             if (_rgb == null || !_rgb.IsSupported)
             {
-                SetStatus("No MysticLight USB keyboard detected.", true);
+                SetStatus(L.T("No MysticLight USB keyboard detected."), true);
                 return;
             }
 
@@ -2700,19 +2731,51 @@ namespace MHelper
             bool ok = _rgb.Apply(KeyboardRgbMode.Off, col, cur.BrightnessPct, cur.Speed, true, out hwErr);
             if (!ok)
             {
-                SetStatus("Keyboard RGB error: " + hwErr, true);
+                SetStatus(L.F("Keyboard RGB error: {0}", hwErr), true);
                 return;
             }
 
             _settings.UpdateRgbPreferences(KeyboardRgbMode.Off, cur.ColorRgb, cur.BrightnessPct, cur.Speed);
             string saveErr;
             _settings.Save(out saveErr);
-            SetStatus("Keyboard RGB turned OFF (saved to keyboard flash).", false);
+            SetStatus(L.T("Keyboard RGB turned OFF (saved to keyboard flash)."), false);
         }
 
         private static string FormatGpuModeName(FirmwareGpuMode m)
         {
-            return m == FirmwareGpuMode.Hybrid ? "MSHybrid" : m.ToString();
+            switch (m)
+            {
+                case FirmwareGpuMode.Hybrid: return "MSHybrid";
+                case FirmwareGpuMode.Discrete: return L.T("Discrete");
+                case FirmwareGpuMode.Integrated: return L.T("Integrated");
+                default: return m.ToString();
+            }
+        }
+
+        // Display names for the enum values printed in status / OSD text (English = the enum name).
+        private static string ShiftModeName(ShiftMode m)
+        {
+            switch (m)
+            {
+                case ShiftMode.Eco: return L.T("Eco");
+                case ShiftMode.Balanced: return L.T("Balanced");
+                case ShiftMode.Sport: return L.T("Sport");
+                case ShiftMode.Extreme: return L.T("Extreme");
+                case ShiftMode.Unknown: return L.T("Unknown");
+                default: return m.ToString();
+            }
+        }
+
+        private static string FanModeName(FanMode m)
+        {
+            switch (m)
+            {
+                case FanMode.Auto: return L.T("Auto");
+                case FanMode.Silent: return L.T("Silent");
+                case FanMode.Advanced: return L.T("Advanced");
+                case FanMode.Unknown: return L.T("Unknown");
+                default: return m.ToString();
+            }
         }
 
         private void RequestGpuSwitch(FirmwareGpuMode targetMode)
@@ -2723,7 +2786,7 @@ namespace MHelper
             FirmwareGpuInfo info = FirmwareGpuSwitch.Read(out readErr);
             if (info == null)
             {
-                SetStatus(readErr ?? "Cannot read firmware GPU mode.", true);
+                SetStatus(readErr ?? L.T("Cannot read firmware GPU mode."), true);
                 return;
             }
 
@@ -2732,7 +2795,7 @@ namespace MHelper
 
             if (info.Current == targetMode && info.Requested == targetMode)
             {
-                SetStatus("Already in " + targetLabel + " mode.", false);
+                SetStatus(L.F("Already in {0} mode.", targetLabel), false);
                 return;
             }
 
@@ -2744,10 +2807,9 @@ namespace MHelper
                 {
                     shutNow = MessageBox.Show(
                         this,
-                        string.Format(
-                            "GPU MUX switch to {0} is already staged for your next cold shutdown.\n\nShut down now to apply it?",
+                        L.F("GPU MUX switch to {0} is already staged for your next cold shutdown.\n\nShut down now to apply it?",
                             targetLabel),
-                        "GPU MUX Switch Pending",
+                        L.T("GPU MUX Switch Pending"),
                         MessageBoxButtons.YesNo,
                         MessageBoxIcon.Question);
                 }
@@ -2764,7 +2826,7 @@ namespace MHelper
 
             bool fastStartupOn = FirmwareGpuSwitch.IsFastStartupEnabled();
             string fastNote = fastStartupOn
-                ? "\n\nNOTE: Windows Fast Startup is currently ENABLED. Clicking YES performs a true cold shutdown automatically; if you click NO, use 'Shift + Shut down' later so Windows does not hybrid-hibernate."
+                ? "\n\n" + L.T("NOTE: Windows Fast Startup is currently ENABLED. Clicking YES performs a true cold shutdown automatically; if you click NO, use 'Shift + Shut down' later so Windows does not hybrid-hibernate.")
                 : "";
 
             _modalOpen = true;
@@ -2773,13 +2835,9 @@ namespace MHelper
             {
                 confirm = MessageBox.Show(
                     this,
-                    string.Format(
-                        "Switch GPU MUX mode from {0} to {1}?\n\n" +
-                        "A full cold shutdown is required for the firmware to apply this switch.\n\n" +
-                        "Click YES to stage the switch and shut down now,\n" +
-                        "NO to stage it for your next cold shutdown, or CANCEL to abort.{2}",
+                    L.F("Switch GPU MUX mode from {0} to {1}?\n\nA full cold shutdown is required for the firmware to apply this switch.\n\nClick YES to stage the switch and shut down now,\nNO to stage it for your next cold shutdown, or CANCEL to abort.{2}",
                         curLabel, targetLabel, fastNote),
-                    "Confirm GPU MUX Switch",
+                    L.T("Confirm GPU MUX Switch"),
                     MessageBoxButtons.YesNoCancel,
                     MessageBoxIcon.Question);
             }
@@ -2792,7 +2850,7 @@ namespace MHelper
 
             _gpuSwitchInProgress = true;
             _btnGpuHybrid.Enabled = _btnGpuDiscrete.Enabled = _btnGpuIntegrated.Enabled = false;
-            SetStatus("Staging GPU MUX switch to " + targetLabel + "...", false);
+            SetStatus(L.F("Staging GPU MUX switch to {0}...", targetLabel), false);
 
             ThreadPool.QueueUserWorkItem(delegate
             {
@@ -2810,7 +2868,7 @@ namespace MHelper
                             if (err != null)
                             {
                                 _modalOpen = true;
-                                try { MessageBox.Show(this, err, "GPU MUX Switch Failed", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+                                try { MessageBox.Show(this, err, L.T("GPU MUX Switch Failed"), MessageBoxButtons.OK, MessageBoxIcon.Error); }
                                 finally { _modalOpen = false; }
                                 SetStatus(err, true);
                                 RefreshHardwareStateAsync(true);
@@ -2826,8 +2884,8 @@ namespace MHelper
                             {
                                 SetStatus(
                                     fastStartupOn
-                                        ? ("Staged " + targetLabel + " — Fast Startup is ON, use Shift+Shut down to apply.")
-                                        : ("Staged " + targetLabel + " — shut down completely to apply."),
+                                        ? L.F("Staged {0} — Fast Startup is ON, use Shift+Shut down to apply.", targetLabel)
+                                        : L.F("Staged {0} — shut down completely to apply.", targetLabel),
                                     fastStartupOn);
                             }
                         }));
@@ -2846,7 +2904,7 @@ namespace MHelper
         {
             if (_gpuSwitchInProgress)
             {
-                SetStatus("Wait for GPU MUX switch handshake to finish before quitting.", true);
+                SetStatus(L.T("Wait for GPU MUX switch handshake to finish before quitting."), true);
                 return;
             }
             if (_modalOpen)
@@ -2873,13 +2931,13 @@ namespace MHelper
                     {
                         using (obj)
                         {
-                            return (obj["Model"] as string ?? "MSI Laptop").Trim();
+                            return (obj["Model"] as string ?? L.T("MSI Laptop")).Trim();
                         }
                     }
                 }
             }
             catch { }
-            return "MSI Laptop";
+            return L.T("MSI Laptop");
         }
 
         private static Icon CreateTrayIcon()
@@ -3036,14 +3094,14 @@ namespace MHelper
             {
                 string targetDir = ProtectedInstallDir;
                 if (AppSettings.IsReparsePointOrSymlink(targetDir))
-                    return "Refusing to install into reparse point / junction '" + targetDir + "'.";
+                    return L.F("Refusing to install into reparse point / junction '{0}'.", targetDir);
 
                 AppSettings.EnsureProtectedConfigDirectory(targetDir);
 
                 string srcExe = typeof(StartupTask).Assembly.Location;
                 string dstExe = Path.Combine(targetDir, "M-Helper.exe");
                 if (AppSettings.IsReparsePointOrSymlink(srcExe) || AppSettings.IsReparsePointOrSymlink(dstExe))
-                    return "Refusing to copy across a reparse point / symlink.";
+                    return L.T("Refusing to copy across a reparse point / symlink.");
 
                 if (!string.Equals(Path.GetFullPath(srcExe), Path.GetFullPath(dstExe), StringComparison.OrdinalIgnoreCase))
                 {
@@ -3056,7 +3114,7 @@ namespace MHelper
 
                 string dstMod = Path.Combine(targetDir, "RyzenSMU.bin");
                 if (AppSettings.IsReparsePointOrSymlink(dstMod))
-                    return "Refusing to overwrite reparse point / symlink at '" + dstMod + "'.";
+                    return L.F("Refusing to overwrite reparse point / symlink at '{0}'.", dstMod);
 
                 string modStatus;
                 byte[] verifiedModBytes = RyzenSmuController.ReadVerifiedModuleBytes(out modStatus);
@@ -3068,7 +3126,7 @@ namespace MHelper
 
                 string dstIntelMod = Path.Combine(targetDir, "IntelMSR.bin");
                 if (AppSettings.IsReparsePointOrSymlink(dstIntelMod))
-                    return "Refusing to overwrite reparse point / symlink at '" + dstIntelMod + "'.";
+                    return L.F("Refusing to overwrite reparse point / symlink at '{0}'.", dstIntelMod);
 
                 string intelModStatus;
                 byte[] verifiedIntelBytes = IntelMsrController.ReadVerifiedModuleBytes(out intelModStatus);
@@ -3080,7 +3138,7 @@ namespace MHelper
 
                 string dstMchMod = Path.Combine(targetDir, "IntelMCHBAR.bin");
                 if (AppSettings.IsReparsePointOrSymlink(dstMchMod))
-                    return "Refusing to overwrite reparse point / symlink at '" + dstMchMod + "'.";
+                    return L.F("Refusing to overwrite reparse point / symlink at '{0}'.", dstMchMod);
                 string mchModStatus;
                 byte[] verifiedMchBytes = IntelMsrController.ReadVerifiedMchbarModuleBytes(out mchModStatus);
                 if (verifiedMchBytes != null && !string.Equals(Path.GetFullPath(IntelMsrController.MchbarModulePath), Path.GetFullPath(dstMchMod), StringComparison.OrdinalIgnoreCase))
@@ -3255,19 +3313,19 @@ namespace MHelper
 
             if (!IsDirectoryAdminOnlyWritable(workDir))
             {
-                return "Refusing to register the no-UAC startup task: the folder " + workDir + " (or a folder above it) can be changed without admin rights.";
+                return L.F("Refusing to register the no-UAC startup task: the folder {0} (or a folder above it) can be changed without admin rights.", workDir);
             }
 
             try
             {
                 if (!File.Exists(exe) || AppSettings.IsReparsePointOrSymlink(exe) || !HasOnlyAdminWriteAces(File.GetAccessControl(exe)))
                 {
-                    return "Refusing to register the no-UAC startup task: " + exe + " can be changed without admin rights (owner or permissions). Run M-Helper from the folder you unzipped it to and turn Run on Startup on again.";
+                    return L.F("Refusing to register the no-UAC startup task: {0} can be changed without admin rights (owner or permissions). Run M-Helper from the folder you unzipped it to and turn Run on Startup on again.", exe);
                 }
             }
             catch (Exception ex)
             {
-                return "Failed to verify executable ACLs: " + ex.Message;
+                return L.F("Failed to verify executable ACLs: {0}", ex.Message);
             }
 
             string userId = WindowsIdentity.GetCurrent().Name;
@@ -3320,7 +3378,7 @@ namespace MHelper
                     sw.Flush();
                 }
                 int code = RunSchtasks(string.Format("/Create /TN \"{0}\" /XML \"{1}\" /F", TaskName, xmlPath), out unused);
-                return code == 0 ? null : "schtasks exited with code " + code;
+                return code == 0 ? null : L.F("schtasks exited with code {0}", code);
             }
             catch (Exception ex)
             {

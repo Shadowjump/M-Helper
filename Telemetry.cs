@@ -140,7 +140,7 @@ namespace MHelper
                     if (rc == 183) { StopByName(); rc = StartTraceW(out _session, SessionName, props); }
                 }
                 finally { Marshal.FreeHGlobal(props); }
-                if (rc != 0) { Error = "ETW session failed (" + rc + ")" + (rc == 5 ? ": run as administrator" : ""); return false; }
+                if (rc != 0) { Error = rc == 5 ? L.F("ETW session failed ({0}): run as administrator", rc) : L.F("ETW session failed ({0})", rc); return false; }
 
                 // event-id filter: only id 184
                 _filterEv = Marshal.AllocHGlobal(6);
@@ -160,7 +160,7 @@ namespace MHelper
 
                 Guid g = DxgKrnl;
                 rc = EnableTraceEx2(_session, ref g, 1, 4, 0x8000000UL, 0, 0, _filterParams);
-                if (rc != 0) { Error = "ETW enable failed (" + rc + ")"; Cleanup(false); return false; }
+                if (rc != 0) { Error = L.F("ETW enable failed ({0})", rc); Cleanup(false); return false; }
 
                 _cb = new EventRecordCallback(OnEvent);
                 _logfile = Marshal.AllocHGlobal(448);   // EVENT_TRACE_LOGFILEW x64
@@ -170,7 +170,7 @@ namespace MHelper
                 Marshal.WriteInt32(_logfile, 28, 0x100 | 0x10000000);
                 Marshal.WriteIntPtr(_logfile, 424, Marshal.GetFunctionPointerForDelegate(_cb));
                 _trace = OpenTraceW(_logfile);
-                if (_trace == ulong.MaxValue) { Error = "ETW open failed"; Cleanup(false); return false; }
+                if (_trace == ulong.MaxValue) { Error = L.T("ETW open failed"); Cleanup(false); return false; }
 
                 ulong th = _trace;
                 _thread = new Thread(delegate () { try { ProcessTrace(new ulong[] { th }, 1, IntPtr.Zero, IntPtr.Zero); } catch { } });
@@ -186,7 +186,7 @@ namespace MHelper
             }
             catch (Exception ex)
             {
-                Error = "ETW: " + ex.Message;
+                Error = L.F("ETW: {0}", ex.Message);
                 try { Cleanup(false); } catch { }
                 return false;
             }

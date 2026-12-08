@@ -69,6 +69,7 @@ namespace MHelper
 
         public KeyboardRgbForm(KeyboardRgbController rgb, AppSettings settings, Action onChanged)
         {
+            UiFit.Hook(this);
             _rgb = rgb;
             _settings = settings;
             _onChanged = onChanged;
@@ -85,7 +86,7 @@ namespace MHelper
             AutoScaleMode = AutoScaleMode.None;
             _dpi = UiDpi.GetScale(this);
 
-            Text = "M-Helper — Keyboard RGB";
+            Text = L.T("M-Helper — Keyboard RGB");
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.CenterScreen;
@@ -127,7 +128,7 @@ namespace MHelper
             var hdr = new Panel { Location = new Point(1, 1), Size = new Size(ClientSize.Width - 2, S(42)), BackColor = BgWindow };
             var lblHdr = new Label
             {
-                Text = "Keyboard RGB",
+                Text = L.T("Keyboard RGB"),
                 Font = UiFonts.SubWindowTitle,
                 ForeColor = TextPrimary,
                 Location = new Point(pad - 1, S(10)),
@@ -149,7 +150,7 @@ namespace MHelper
             int subX = pad + S(118);
             var lblHdrSub = new Label
             {
-                Text = supported ? _rgb.DeviceName : "No MSI MysticLight USB keyboard detected",
+                Text = supported ? _rgb.DeviceName : L.T("No MSI MysticLight USB keyboard detected"),
                 Font = UiFonts.Regular80,
                 ForeColor = supported ? TextMuted : AccentAmber,
                 Location = new Point(subX, S(14)),
@@ -165,20 +166,21 @@ namespace MHelper
             lblHdr.MouseDown += (s, e) => UiChrome.BeginDragWindow(this, e);
             lblHdrSub.MouseDown += (s, e) => UiChrome.BeginDragWindow(this, e);
             hdr.Controls.AddRange(new Control[] { lblHdr, lblHdrSub, btnClose });
+            UiFit.HeaderSub(lblHdr, lblHdrSub, btnClose);
             Controls.Add(hdr);
 
             int y = hdr.Bottom + S(4);
 
             // --- CARD 1: EFFECT MODE & SPEED ---
-            var cardMode = CreateCard(pad, y, w, S(114), "EFFECT MODE & SPEED");
+            var cardMode = CreateCard(pad, y, w, S(114), L.T("EFFECT MODE & SPEED"));
             int gap5 = S(5);
             int bw5 = (w - cpad * 2 - gap5 * 4) / 5;
-            _btnOff = CreateButton("Off", cpad, S(31), bw5, S(28));
-            _btnStatic = CreateButton("Static", cpad + (bw5 + gap5), S(31), bw5, S(28));
-            _btnBreath = CreateButton("Breath", cpad + (bw5 + gap5) * 2, S(31), bw5, S(28));
-            _btnCycle = CreateButton("Cycle", cpad + (bw5 + gap5) * 3, S(31), bw5, S(28));
+            _btnOff = CreateButton(L.T("Off"), cpad, S(31), bw5, S(28));
+            _btnStatic = CreateButton(L.T("Static"), cpad + (bw5 + gap5), S(31), bw5, S(28));
+            _btnBreath = CreateButton(L.T("Breath"), cpad + (bw5 + gap5) * 2, S(31), bw5, S(28));
+            _btnCycle = CreateButton(L.T("Cycle"), cpad + (bw5 + gap5) * 3, S(31), bw5, S(28));
             int waveX = cpad + (bw5 + gap5) * 4;
-            _btnWave = CreateButton("Wave", waveX, S(31), w - cpad - waveX, S(28));
+            _btnWave = CreateButton(L.T("Wave"), waveX, S(31), w - cpad - waveX, S(28));
 
             _btnOff.Click += delegate { ApplyState(KeyboardRgbMode.Off, _color, _brightness, _speed); };
             _btnStatic.Click += delegate { ApplyState(KeyboardRgbMode.Static, _color, _brightness > 0 ? _brightness : 100, _speed); };
@@ -188,20 +190,20 @@ namespace MHelper
 
             var lblSpd = new Label
             {
-                Text = "Speed:",
+                Text = L.T("Speed:"),
                 ForeColor = TextMuted,
                 Font = UiFonts.Regular83,
                 Location = new Point(cpad, S(74)),
                 AutoSize = true,
                 UseMnemonic = false
             };
-            int spdX = cpad + S(60);
+            int spdX = Math.Max(cpad + S(60), cpad + lblSpd.PreferredWidth + S(8));
             int gap3 = S(6);
             int bw3 = (w - cpad - spdX - gap3 * 2) / 3;
-            _btnSpdSlow = CreateButton("Slow", spdX, S(70), bw3, S(26));
-            _btnSpdMed = CreateButton("Medium", spdX + bw3 + gap3, S(70), bw3, S(26));
+            _btnSpdSlow = CreateButton(L.T("Slow"), spdX, S(70), bw3, S(26));
+            _btnSpdMed = CreateButton(L.T("Medium"), spdX + bw3 + gap3, S(70), bw3, S(26));
             int fastX = spdX + (bw3 + gap3) * 2;
-            _btnSpdFast = CreateButton("Fast", fastX, S(70), w - cpad - fastX, S(26));
+            _btnSpdFast = CreateButton(L.T("Fast"), fastX, S(70), w - cpad - fastX, S(26));
 
             _btnSpdSlow.Click += delegate { ApplySpeed(KeyboardRgbSpeed.Slow); };
             _btnSpdMed.Click += delegate { ApplySpeed(KeyboardRgbSpeed.Medium); };
@@ -216,10 +218,10 @@ namespace MHelper
             y += cardMode.Height + S(10);
 
             // --- CARD 2: COLOR & BRIGHTNESS ---
-            var cardColor = CreateCard(pad, y, w, S(180), "COLOR & BRIGHTNESS");
+            var cardColor = CreateCard(pad, y, w, S(180), L.T("COLOR & BRIGHTNESS"));
             _lblState = new Label
             {
-                Text = "Static • 100%",
+                Text = string.Format("{0} • {1}%", ModeName(KeyboardRgbMode.Static), 100),
                 Font = UiFonts.Semibold88,
                 ForeColor = TextPrimary,
                 TextAlign = ContentAlignment.TopRight,
@@ -256,14 +258,14 @@ namespace MHelper
             }
 
             int pickX = cpad + PresetColors.Length * S(32) + S(6);
-            _btnCustomColor = CreateButton("Custom Color...", pickX, S(33), w - cpad - pickX, S(26));
+            _btnCustomColor = CreateButton(L.T("Custom Color..."), pickX, S(33), w - cpad - pickX, S(26));
             _btnCustomColor.Click += delegate { PickCustomColor(); };
             colorControls.Add(_btnCustomColor);
 
             // Wave / Cycle colours: rainbow, or up to 6 own colours.
             var lblFx = new Label
             {
-                Text = "Wave / Cycle",
+                Text = L.T("Wave / Cycle"),
                 ForeColor = TextMuted,
                 Font = UiFonts.Regular83,
                 Location = new Point(cpad, S(75)),
@@ -271,9 +273,9 @@ namespace MHelper
                 UseMnemonic = false
             };
             colorControls.Add(lblFx);
-            _btnRainbow = CreateButton("Rainbow", cpad + S(88), S(70), S(70), S(26));
+            _btnRainbow = CreateButton(L.T("Rainbow"), cpad + S(88), S(70), S(70), S(26));
             _btnRainbow.Click += delegate { _effectColors.Clear(); ApplyEffectColors(); };
-            _tips.SetToolTip(_btnRainbow, "Wave and Cycle use the full rainbow.");
+            _tips.SetToolTip(_btnRainbow, L.T("Wave and Cycle use the full rainbow."));
             colorControls.Add(_btnRainbow);
             int fxX = cpad + S(166);
             for (int i = 0; i < _effectBtns.Length; i++)
@@ -302,7 +304,7 @@ namespace MHelper
                         if (AskColor(_effectColors[idx], out c)) { _effectColors[idx] = c; ApplyEffectColors(); }
                     }
                 };
-                _tips.SetToolTip(b, "Click to change this colour, right-click to remove it.");
+                _tips.SetToolTip(b, L.T("Click to change this colour, right-click to remove it."));
                 _effectBtns[i] = b;
                 colorControls.Add(b);
             }
@@ -316,12 +318,12 @@ namespace MHelper
                     ApplyEffectColors();
                 }
             };
-            _tips.SetToolTip(_btnAddEffect, "Add a colour to the Wave / Cycle effect (up to 6).\nOne colour runs as a single-colour wave.");
+            _tips.SetToolTip(_btnAddEffect, L.T("Add a colour to the Wave / Cycle effect (up to 6).\nOne colour runs as a single-colour wave."));
             colorControls.Add(_btnAddEffect);
 
             var lblBright = new Label
             {
-                Text = "Brightness",
+                Text = L.T("Brightness"),
                 ForeColor = TextMuted,
                 Font = UiFonts.Regular85,
                 Location = new Point(cpad, S(116)),
@@ -351,8 +353,8 @@ namespace MHelper
                 int v = _sliderBright.Value;
                 _lblBrightVal.Text = v + "%";
                 _lblState.Text = v <= 0
-                    ? "Off (0%)"
-                    : string.Format("{0} • {1}%", _mode == KeyboardRgbMode.Off ? KeyboardRgbMode.Static : _mode, v);
+                    ? L.T("Off (0%)")
+                    : string.Format("{0} • {1}%", ModeName(_mode == KeyboardRgbMode.Off ? KeyboardRgbMode.Static : _mode), v);
             };
             _sliderBright.ValueCommitted += delegate
             {
@@ -374,8 +376,8 @@ namespace MHelper
             _lblStatus = new Label
             {
                 Text = supported
-                    ? "Saves to keyboard flash automatically (0% background CPU; Fn+F8 also works)."
-                    : "Connect an MSI Mystic Light USB keyboard to control lighting.",
+                    ? L.T("Saves to keyboard flash automatically (0% background CPU; Fn+F8 also works).")
+                    : L.T("Connect an MSI Mystic Light USB keyboard to control lighting."),
                 Font = UiFonts.Regular80,
                 ForeColor = supported ? TextMuted : AccentAmber,
                 Location = new Point(pad, y),
@@ -441,7 +443,7 @@ namespace MHelper
 
             if (_rgb == null || !_rgb.IsSupported)
             {
-                SetStatus("No MysticLight USB keyboard detected.", true);
+                SetStatus(L.T("No MysticLight USB keyboard detected."), true);
                 return;
             }
 
@@ -453,25 +455,28 @@ namespace MHelper
 
             if (!ok)
             {
-                SetStatus("RGB error: " + hwErr, true);
+                SetStatus(L.F("RGB error: {0}", hwErr), true);
                 return;
             }
 
             if (!saved)
             {
-                SetStatus("Applied to keyboard, but settings save failed: " + saveErr, true);
+                SetStatus(L.F("Applied to keyboard, but settings save failed: {0}", saveErr), true);
                 return;
             }
 
-            SetStatus(
-                _mode == KeyboardRgbMode.Off
-                    ? "Keyboard lighting turned OFF (saved to flash)."
-                    : string.Format("Applied {0}{1} at {2}% brightness (saved to flash).", _mode,
-                        (_mode == KeyboardRgbMode.Cycle || _mode == KeyboardRgbMode.Wave)
-                            ? (_effectColors.Count == 0 ? " (rainbow)" : " (" + _effectColors.Count + (_effectColors.Count == 1 ? " colour)" : " colours)"))
-                            : "",
-                        _brightness),
-                false);
+            string done;
+            if (_mode == KeyboardRgbMode.Off)
+                done = L.T("Keyboard lighting turned OFF (saved to flash).");
+            else if (_mode != KeyboardRgbMode.Cycle && _mode != KeyboardRgbMode.Wave)
+                done = L.F("Applied {0} at {1}% brightness (saved to flash).", ModeName(_mode), _brightness);
+            else if (_effectColors.Count == 0)
+                done = L.F("Applied {0} (rainbow) at {1}% brightness (saved to flash).", ModeName(_mode), _brightness);
+            else if (_effectColors.Count == 1)
+                done = L.F("Applied {0} ({1} colour) at {2}% brightness (saved to flash).", ModeName(_mode), _effectColors.Count, _brightness);
+            else
+                done = L.F("Applied {0} ({1} colours) at {2}% brightness (saved to flash).", ModeName(_mode), _effectColors.Count, _brightness);
+            SetStatus(done, false);
 
             if (_onChanged != null) _onChanged();
         }
@@ -506,7 +511,7 @@ namespace MHelper
 
                 if (!supported)
                 {
-                    _lblState.Text = "Not detected";
+                    _lblState.Text = L.T("Not detected");
                     _lblState.ForeColor = AccentAmber;
                     return;
                 }
@@ -544,11 +549,25 @@ namespace MHelper
                 _lblBrightVal.Text = (isOff ? 0 : _brightness) + "%";
 
                 _lblState.ForeColor = isOff ? TextMuted : TextPrimary;
-                _lblState.Text = isOff ? "Off" : string.Format("{0} • {1}%", _mode, _brightness);
+                _lblState.Text = isOff ? L.T("Off") : string.Format("{0} • {1}%", ModeName(_mode), _brightness);
             }
             finally
             {
                 _suppressUi = false;
+            }
+        }
+
+        /// <summary>Display name of a lighting mode (the English names are the enum names).</summary>
+        private static string ModeName(KeyboardRgbMode mode)
+        {
+            switch (mode)
+            {
+                case KeyboardRgbMode.Off: return L.T("Off");
+                case KeyboardRgbMode.Static: return L.T("Static");
+                case KeyboardRgbMode.Breathing: return L.T("Breathing");
+                case KeyboardRgbMode.Cycle: return L.T("Cycle");
+                case KeyboardRgbMode.Wave: return L.T("Wave");
+                default: return mode.ToString();
             }
         }
 

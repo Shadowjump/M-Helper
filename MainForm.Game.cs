@@ -66,6 +66,19 @@ namespace MHelper
             return ShiftMode.Unknown;
         }
 
+        /// <summary>Display name of a stored / parsed performance mode ("Eco", "Balanced", "Extreme"); other values unchanged.</summary>
+        private static string GameShiftLabel(string s)
+        {
+            switch (s)
+            {
+                case "Eco": return L.T("Eco");
+                case "Balanced": return L.T("Balanced");
+                case "Extreme": return L.T("Extreme");
+                case "Current mode": return L.T("Current mode");
+                default: return s;
+            }
+        }
+
         private void InitGameMode()
         {
             _game = new GameWatcher(_settings, OnGameStart, OnGameEnd);
@@ -93,16 +106,16 @@ namespace MHelper
         /// <summary>One line for the Settings window, e.g. "Extreme · custom fan curve · undervolt -50 mV".</summary>
         internal static string DescribeGameProfile(AppSettings s)
         {
-            if (!s.HasGameProfile) return "Not saved yet: your current settings with Extreme mode will be used.";
+            if (!s.HasGameProfile) return L.T("Not saved yet: your current settings with Extreme mode will be used.");
             string p = AppSettings.GameProfilePrefix;
             Func<string, bool> b = k => string.Equals(s.GetExtra(p + k, "False"), "True", StringComparison.OrdinalIgnoreCase);
-            var sb = new StringBuilder(s.GetExtra(p + "Shift", "Current mode"));
-            if (b("CoolerBoost")) sb.Append(" · Cooler Boost");
-            else sb.Append(b("CustomFanEnabled") ? " · custom fans" : " · auto fans");
-            if (b("IntelUvEnabled")) sb.Append(" · undervolt " + s.GetExtra(p + "IntelUvMv", "0") + " mV");
-            if (b("RyzenCoEnabled")) sb.Append(" · Curve Optimizer " + s.GetExtra(p + "RyzenCoAllCore", "0"));
+            var sb = new StringBuilder(GameShiftLabel(s.GetExtra(p + "Shift", "Current mode")));
+            if (b("CoolerBoost")) sb.Append(" · " + L.T("Cooler Boost"));
+            else sb.Append(" · " + (b("CustomFanEnabled") ? L.T("custom fans") : L.T("auto fans")));
+            if (b("IntelUvEnabled")) sb.Append(" · " + L.F("undervolt {0} mV", s.GetExtra(p + "IntelUvMv", "0")));
+            if (b("RyzenCoEnabled")) sb.Append(" · " + L.F("Curve Optimizer {0}", s.GetExtra(p + "RyzenCoAllCore", "0")));
             if (b("IntelPl1Enabled") || b("IntelPl2Enabled") || b("IntelTempEnabled") || b("RyzenTdpEnabled") || b("RyzenTempEnabled"))
-                sb.Append(" · CPU limits");
+                sb.Append(" · " + L.T("CPU limits"));
             return sb.ToString();
         }
 
@@ -134,7 +147,7 @@ namespace MHelper
                 ShiftMode target = ParseShift(_settings.GetExtra(AppSettings.GameProfilePrefix + "Shift", ""));
                 bool tcb = _settings.GetExtraBool(AppSettings.GameProfilePrefix + "CoolerBoost", false);
                 SwitchProfile(before, cur, target, cb, tcb, fanWasOn, null);
-                ShowOsd(true, "Game mode: " + exe + (target != ShiftMode.Unknown ? " · " + target : ""), AccentRed);
+                ShowOsd(true, target != ShiftMode.Unknown ? L.F("Game mode: {0} · {1}", exe, GameShiftLabel(target.ToString())) : L.F("Game mode: {0}", exe), AccentRed);
                 if (_activeModal is FansPowerForm) { try { _activeModal.Close(); } catch { } }
             }
             catch { }
@@ -166,7 +179,7 @@ namespace MHelper
                 ShiftMode target = ParseShift(_settings.GetExtra(AppSettings.GameSavedPrefix + "Shift", ""));
                 bool tcb = _settings.GetExtraBool(AppSettings.GameSavedPrefix + "CoolerBoost", false);
                 SwitchProfile(before, cur, target, cb, tcb, fanWasOn, () => CheckPowerSource(true));
-                ShowOsd(true, "Game closed" + (target != ShiftMode.Unknown ? ": back to " + target : ""), AccentGreen);
+                ShowOsd(true, target != ShiftMode.Unknown ? L.F("Game closed: back to {0}", GameShiftLabel(target.ToString())) : L.T("Game closed"), AccentGreen);
                 if (_activeModal is FansPowerForm) { try { _activeModal.Close(); } catch { } }
             }
             catch { }
@@ -242,7 +255,7 @@ namespace MHelper
             ShiftMode target = ParseShift(_settings.GetExtra(AppSettings.GameSavedPrefix + "Shift", ""));
             bool tcb = _settings.GetExtraBool(AppSettings.GameSavedPrefix + "CoolerBoost", false);
             SwitchProfile(before, ReadShiftNow(), target, ReadCoolerBoostNow(), tcb, fanWasOn, () => CheckPowerSource(true));
-            if (cpuCrash) SetStatus("PC crashed during a game: the game profile's CPU tuning was turned off.", true);
+            if (cpuCrash) SetStatus(L.T("PC crashed during a game: the game profile's CPU tuning was turned off."), true);
         }
 
         /// <summary>App closing during a game: put the everyday settings back right away.</summary>

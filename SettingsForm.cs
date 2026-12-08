@@ -41,6 +41,12 @@ namespace MHelper
 
         // Automation card (per-mode settings, battery / plugged-in switching)
         private Panel _cardAuto;
+        private Label _lblLang;
+        private ComboBox _cmbLang;
+        private string _langSetting;
+
+        /// <summary>True when Save changed the UI language (takes effect after a restart).</summary>
+        public bool LanguageChanged { get; private set; }
         private CheckBox _chkPerMode;
         private CheckBox _chkAuto;
         private Panel _pnlAuto;
@@ -54,7 +60,7 @@ namespace MHelper
         private readonly System.Collections.Generic.List<int> _hzValues = new System.Collections.Generic.List<int>();
         private Button _btnEnableAll, _btnDisableAll, _btnSave, _btnCancel;
         private int _padX, _cardW;
-        private static readonly string[] ModeChoices = { "Don't change", "Eco", "Balanced", "Extreme" };
+        private static readonly string[] ModeChoices = { L.N("Don't change"), L.N("Eco"), L.N("Balanced"), L.N("Extreme") };
 
         private int S(int px) { return (int)Math.Round(px * _dpi); }
 
@@ -62,12 +68,13 @@ namespace MHelper
 
         public SettingsForm(AppSettings settings)
         {
+            UiFit.Hook(this);
             _settings = settings;
 
             AutoScaleMode = AutoScaleMode.None;
             _dpi = UiDpi.GetScale(this);
 
-            Text = "M-Helper — Settings";
+            Text = L.T("M-Helper — Settings");
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.CenterScreen;
@@ -107,7 +114,7 @@ namespace MHelper
             var hdr = new Panel { Location = new Point(1, 1), Size = new Size(ClientSize.Width - 2, S(42)), BackColor = BgWindow };
             var lblHdr = new Label
             {
-                Text = "Settings",
+                Text = L.T("Settings"),
                 Font = UiFonts.SubWindowTitle,
                 ForeColor = TextPrimary,
                 Location = new Point(pad - 1, S(10)),
@@ -116,7 +123,7 @@ namespace MHelper
             };
             var lblHdrSub = new Label
             {
-                Text = "Enable or disable modules per category",
+                Text = L.T("Enable or disable modules per category"),
                 Font = UiFonts.Regular80,
                 ForeColor = TextMuted,
                 Location = new Point(pad + S(82), S(14)),
@@ -143,60 +150,61 @@ namespace MHelper
             lblHdr.MouseDown += (s, e) => UiChrome.BeginDragWindow(this, e);
             lblHdrSub.MouseDown += (s, e) => UiChrome.BeginDragWindow(this, e);
             hdr.Controls.AddRange(new Control[] { lblHdr, lblHdrSub, btnClose });
+            UiFit.HeaderSub(lblHdr, lblHdrSub, btnClose);
             Controls.Add(hdr);
 
             int y = hdr.Bottom + S(4);
 
             // --- CARD 1: MAIN POPUP CATEGORIES ---
-            var cardMain = CreateCard(pad, y, w, S(280), "MAIN TRAY POPUP");
-            _chkTelemetry = CreateCheck("Live Header Telemetry (Temps, Fan RPMs, Watts & Health)", cpad, S(30));
-            _chkPerf = CreateCheck("Performance Mode (Eco / Balanced / Extreme)", cpad, S(57));
-            _chkFans = CreateCheck("Fans & Cooling (Auto / Silent / Cooler Boost)", cpad, S(84));
-            _chkGpuMux = CreateCheck("GPU Mode — MUX Switch (MSHybrid / Discrete / Integrated)", cpad, S(111));
-            _chkBattery = CreateCheck("Battery Charge Limit (60% / 80% / 100% & Slider)", cpad, S(138));
-            _chkKeyboardRgb = CreateCheck("Keyboard RGB Button (USB Mystic Light — Off / Static / Effects)", cpad, S(165));
-            _chkHotkeys = CreateCheck("Hotkeys Button (MSI Fn keys — mic, mode key & more)", cpad, S(192));
-            _chkGpuBtn = CreateCheck("GPU Tuning Button (NVIDIA core / memory clock offsets)", cpad, S(219));
-            _chkOverlayBtn = CreateCheck("Overlay Button (in-game CPU / GPU / FPS stats)", cpad, S(246));
+            var cardMain = CreateCard(pad, y, w, S(280), L.T("MAIN TRAY POPUP"));
+            _chkTelemetry = CreateCheck(L.T("Live Header Telemetry (Temps, Fan RPMs, Watts & Health)"), cpad, S(30));
+            _chkPerf = CreateCheck(L.T("Performance Mode (Eco / Balanced / Extreme)"), cpad, S(57));
+            _chkFans = CreateCheck(L.T("Fans & Cooling (Auto / Silent / Cooler Boost)"), cpad, S(84));
+            _chkGpuMux = CreateCheck(L.T("GPU Mode — MUX Switch (MSHybrid / Discrete / Integrated)"), cpad, S(111));
+            _chkBattery = CreateCheck(L.T("Battery Charge Limit (60% / 80% / 100% & Slider)"), cpad, S(138));
+            _chkKeyboardRgb = CreateCheck(L.T("Keyboard RGB Button (USB Mystic Light — Off / Static / Effects)"), cpad, S(165));
+            _chkHotkeys = CreateCheck(L.T("Hotkeys Button (MSI Fn keys — mic, mode key & more)"), cpad, S(192));
+            _chkGpuBtn = CreateCheck(L.T("GPU Tuning Button (NVIDIA core / memory clock offsets)"), cpad, S(219));
+            _chkOverlayBtn = CreateCheck(L.T("Overlay Button (in-game CPU / GPU / FPS stats)"), cpad, S(246));
             cardMain.Controls.AddRange(new Control[] { _chkTelemetry, _chkPerf, _chkFans, _chkGpuMux, _chkBattery, _chkKeyboardRgb, _chkHotkeys, _chkGpuBtn, _chkOverlayBtn });
             Controls.Add(cardMain);
             y += cardMain.Height + S(10);
 
             // --- CARD 2: FANS + POWER SUB-WINDOW ---
-            var cardFp = CreateCard(pad, y, w, S(138), "FANS + POWER SUB-WINDOW");
-            _chkRyzen = CreateCheck("CPU Tuning (Ryzen SMU / Intel PL1-PL2 & Temp)", cpad, S(30));
+            var cardFp = CreateCard(pad, y, w, S(138), L.T("FANS + POWER SUB-WINDOW"));
+            _chkRyzen = CreateCheck(L.T("CPU Tuning (Ryzen SMU / Intel PL1-PL2 & Temp)"), cpad, S(30));
             var lblRyzenNote = new Label
             {
-                Text = "Unchecking also turns off CPU tuning auto-apply at startup/wake.",
+                Text = L.T("Unchecking also turns off CPU tuning auto-apply at startup/wake."),
                 Font = UiFonts.Regular80,
                 ForeColor = TextMuted,
                 Location = new Point(cpad + S(22), S(51)),
                 Size = new Size(w - cpad * 2 - S(22), S(17)),
                 UseMnemonic = false
             };
-            _chkWinPower = CreateCheck("Windows Power Mode & CPU Turbo Boost", cpad, S(75));
-            _chkCustomCurves = CreateCheck("Manual Fan Slider (0–150%) & Custom 7-Point Fan Curves", cpad, S(102));
+            _chkWinPower = CreateCheck(L.T("Windows Power Mode & CPU Turbo Boost"), cpad, S(75));
+            _chkCustomCurves = CreateCheck(L.T("Manual Fan Slider (0–150%) & Custom 7-Point Fan Curves"), cpad, S(102));
             cardFp.Controls.AddRange(new Control[] { _chkRyzen, lblRyzenNote, _chkWinPower, _chkCustomCurves });
             Controls.Add(cardFp);
             y += cardFp.Height + S(10);
 
             // --- CARD 3: EXTRA SETTINGS SUB-WINDOW ---
-            var cardEx = CreateCard(pad, y, w, S(94), "EXTRA SETTINGS SUB-WINDOW");
-            _chkHwSwitches = CreateCheck("EC Hardware Switches (Webcam Power & Fn ↔ Win Swap)", cpad, S(30));
-            _chkMsiServices = CreateCheck("MSI Center Background Services (Stop & Disable / Restore)", cpad, S(57));
+            var cardEx = CreateCard(pad, y, w, S(94), L.T("EXTRA SETTINGS SUB-WINDOW"));
+            _chkHwSwitches = CreateCheck(L.T("EC Hardware Switches (Webcam Power & Fn ↔ Win Swap)"), cpad, S(30));
+            _chkMsiServices = CreateCheck(L.T("MSI Center Background Services (Stop & Disable / Restore)"), cpad, S(57));
             cardEx.Controls.AddRange(new Control[] { _chkHwSwitches, _chkMsiServices });
             Controls.Add(cardEx);
             y += cardEx.Height + S(10);
 
             // --- CARD 4: AUTOMATION ---
             _padX = pad; _cardW = w;
-            _cardAuto = CreateCard(pad, y, w, S(94), "AUTOMATION");
-            _chkPerMode = CreateCheck("Separate fan curve & CPU limits for each performance mode", cpad, S(30));
-            _chkAuto = CreateCheck("Switch automatically on battery / plugged in", cpad, S(57));
+            _cardAuto = CreateCard(pad, y, w, S(94), L.T("AUTOMATION"));
+            _chkPerMode = CreateCheck(L.T("Separate fan curve & CPU limits for each performance mode"), cpad, S(30));
+            _chkAuto = CreateCheck(L.T("Switch automatically on battery / plugged in"), cpad, S(57));
             _chkAuto.CheckedChanged += delegate { Relayout(); };
             _pnlAuto = new Panel { Location = new Point(cpad + S(22), S(84)), Size = new Size(w - cpad * 2 - S(22), S(66)), BackColor = BgCard };
             BuildAutoRows();
-            _chkGame = CreateCheck("Game mode: use my game settings while a game runs", cpad, S(84));
+            _chkGame = CreateCheck(L.T("Game mode: use my game settings while a game runs"), cpad, S(84));
             _chkGame.CheckedChanged += delegate { Relayout(); };
             _pnlGame = new Panel { Location = new Point(cpad + S(22), S(111)), Size = new Size(w - cpad * 2 - S(22), S(62)), BackColor = BgCard };
             BuildGameRows();
@@ -204,9 +212,26 @@ namespace MHelper
             Controls.Add(_cardAuto);
             y += _cardAuto.Height + S(10);
 
+            // --- LANGUAGE ---
+            _lblLang = new Label
+            {
+                Text = L.T("Language"),
+                ForeColor = TextMuted,
+                Font = UiFonts.Regular83,
+                Location = new Point(pad, y + S(5)),
+                AutoSize = true,
+                UseMnemonic = false
+            };
+            var langNames = new System.Collections.Generic.List<string> { L.T("Automatic (Windows language)") };
+            foreach (string[] l in L.Languages) langNames.Add(l[1]);
+            _cmbLang = CreateCombo(langNames.ToArray(), pad + S(110), y, S(230));
+            Controls.Add(_lblLang);
+            Controls.Add(_cmbLang);
+            y += S(34);
+
             _lblStatus = new Label
             {
-                Text = "Disabled categories are hidden and stop polling.",
+                Text = L.T("Disabled categories are hidden and stop polling."),
                 Font = UiFonts.Regular80,
                 ForeColor = TextMuted,
                 Location = new Point(pad, y),
@@ -217,16 +242,16 @@ namespace MHelper
             y += S(24);
 
             // --- FOOTER ACTIONS ---
-            var btnEnableAll = CreateButton("Enable All", pad, y, S(94), S(30));
+            var btnEnableAll = CreateButton(L.T("Enable All"), pad, y, S(94), S(30));
             btnEnableAll.Click += delegate { SetAllChecks(true); };
 
-            var btnDisableAll = CreateButton("Disable All", btnEnableAll.Right + S(6), y, S(94), S(30));
+            var btnDisableAll = CreateButton(L.T("Disable All"), btnEnableAll.Right + S(6), y, S(94), S(30));
             btnDisableAll.Click += delegate { SetAllChecks(false); };
 
-            var btnCancel = CreateButton("Cancel", ClientSize.Width - pad - S(86), y, S(86), S(30));
+            var btnCancel = CreateButton(L.T("Cancel"), ClientSize.Width - pad - S(86), y, S(86), S(30));
             btnCancel.Click += delegate { Close(); };
 
-            var btnSave = CreateButton("Save & Apply", btnCancel.Left - S(8) - S(124), y, S(124), S(30));
+            var btnSave = CreateButton(L.T("Save & Apply"), btnCancel.Left - S(8) - S(124), y, S(124), S(30));
             btnSave.BackColor = AccentBlue;
             btnSave.FlatAppearance.BorderColor = AccentBlue;
             btnSave.Click += delegate { SaveAndClose(); };
@@ -242,13 +267,13 @@ namespace MHelper
         {
             _hzValues.Clear();
             _hzValues.Add(0); _hzValues.Add(-1); _hzValues.Add(-2);
-            var hzNames = new System.Collections.Generic.List<string> { "Screen: don't change", "Screen: lowest Hz", "Screen: highest Hz" };
+            var hzNames = new System.Collections.Generic.List<string> { L.T("Screen: don't change"), L.T("Screen: lowest Hz"), L.T("Screen: highest Hz") };
             try
             {
                 foreach (int hz in DisplayRefresh.AvailableHz(DisplayRefresh.InternalDisplayName()))
                 {
                     _hzValues.Add(hz);
-                    hzNames.Add("Screen: " + hz + " Hz");
+                    hzNames.Add(L.F("Screen: {0} Hz", hz));
                 }
             }
             catch { }
@@ -260,14 +285,14 @@ namespace MHelper
                 int ry = row * S(32);
                 _pnlAuto.Controls.Add(new Label
                 {
-                    Text = row == 0 ? "On battery" : "Plugged in",
+                    Text = row == 0 ? L.T("On battery") : L.T("Plugged in"),
                     ForeColor = TextMuted,
                     Font = UiFonts.Regular83,
                     Location = new Point(0, ry + S(5)),
                     AutoSize = true,
                     UseMnemonic = false
                 });
-                ComboBox mode = CreateCombo(ModeChoices, lblW, ry, cw);
+                ComboBox mode = CreateCombo(Array.ConvertAll(ModeChoices, new Converter<string, string>(L.T)), lblW, ry, cw);
                 ComboBox hzBox = CreateCombo(hzNames.ToArray(), lblW + cw + gap, ry, cw);
                 _pnlAuto.Controls.Add(mode);
                 _pnlAuto.Controls.Add(hzBox);
@@ -286,20 +311,20 @@ namespace MHelper
                 AutoEllipsis = true,
                 UseMnemonic = false
             };
-            var btnUse = CreateButton("Use my current settings", 0, S(24), S(170), S(28));
+            var btnUse = CreateButton(L.T("Use my current settings"), 0, S(24), S(170), S(28));
             btnUse.Click += delegate
             {
                 if (CaptureGameProfile != null) CaptureGameProfile();
-                _lblGameProfile.Text = "Saved: " + MainForm.DescribeGameProfile(_settings);
+                _lblGameProfile.Text = L.F("Saved: {0}", MainForm.DescribeGameProfile(_settings));
                 _lblGameProfile.ForeColor = TextPrimary;
             };
-            var btnGames = CreateButton("Games…", btnUse.Right + S(6), S(24), S(76), S(28));
+            var btnGames = CreateButton(L.T("Games…"), btnUse.Right + S(6), S(24), S(76), S(28));
             btnGames.Click += delegate { using (var f = new GamesForm(_settings)) f.ShowDialog(this); };
-            _chkGameAc = CreateCheck("Only plugged in", btnGames.Right + S(10), S(29));
+            _chkGameAc = CreateCheck(L.T("Only plugged in"), btnGames.Right + S(10), S(29));
             _pnlGame.Controls.AddRange(new Control[] { _lblGameProfile, btnUse, btnGames, _chkGameAc });
             var tip = new ToolTip();
-            tip.SetToolTip(btnUse, "Set things up the way you like to play (mode, fans, undervolt, CPU limits), then click this.");
-            tip.SetToolTip(btnGames, "See which programs were detected as games, or add one yourself.");
+            tip.SetToolTip(btnUse, L.T("Set things up the way you like to play (mode, fans, undervolt, CPU limits), then click this."));
+            tip.SetToolTip(btnGames, L.T("See which programs were detected as games, or add one yourself."));
         }
 
         private ComboBox CreateCombo(string[] items, int x, int y, int w)
@@ -339,6 +364,9 @@ namespace MHelper
             _pnlGame.Visible = _chkGame.Checked;
             _cardAuto.Height = gy + S(37) + (_chkGame.Checked ? _pnlGame.Height + S(4) : 0);
             int y = _cardAuto.Bottom + S(10);
+            _lblLang.Top = y + S(5);
+            _cmbLang.Top = y;
+            y += S(34);
             _lblStatus.Top = y;
             y += S(24);
             _btnEnableAll.Top = _btnDisableAll.Top = _btnSave.Top = _btnCancel.Top = y;
@@ -374,6 +402,10 @@ namespace MHelper
             _chkGame.Checked = _settings.GetExtraBool(GameWatcher.KeyEnabled, false);
             _chkGameAc.Checked = _settings.GetExtraBool(GameWatcher.KeyOnlyAc, true);
             _lblGameProfile.Text = MainForm.DescribeGameProfile(_settings);
+            _langSetting = _settings.GetExtra(L.SettingKey, L.Auto);
+            _cmbLang.SelectedIndex = 0;
+            for (int i = 0; i < L.Languages.Length; i++)
+                if (string.Equals(L.Languages[i][0], _langSetting, StringComparison.OrdinalIgnoreCase)) _cmbLang.SelectedIndex = i + 1;
             Relayout();
         }
 
@@ -446,10 +478,16 @@ namespace MHelper
             _settings.SetExtra(MainForm.KeyAutoAcHz, HzValue(_cmbAcHz));
             _settings.SetExtra(GameWatcher.KeyEnabled, _chkGame.Checked);
             _settings.SetExtra(GameWatcher.KeyOnlyAc, _chkGameAc.Checked);
+            string lang = _cmbLang.SelectedIndex > 0 ? L.Languages[_cmbLang.SelectedIndex - 1][0] : L.Auto;
+            if (!string.Equals(lang, _langSetting ?? L.Auto, StringComparison.OrdinalIgnoreCase))
+            {
+                _settings.SetExtra(L.SettingKey, lang);
+                LanguageChanged = L.Resolve(lang) != L.Current;
+            }
             string err;
             if (!_settings.Save(out err))
             {
-                _lblStatus.Text = "Failed to save settings: " + err;
+                _lblStatus.Text = L.F("Failed to save settings: {0}", err);
                 _lblStatus.ForeColor = AccentAmber;
                 return;
             }

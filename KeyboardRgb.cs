@@ -6,6 +6,7 @@ using System.Security.Principal;
 using System.Text;
 using System.Threading;
 using Microsoft.Win32.SafeHandles;
+using MHelper;
 
 namespace MHelper.Hardware
 {
@@ -61,7 +62,8 @@ namespace MHelper.Hardware
         private bool _disposed;
 
         public bool IsSupported { get; private set; }
-        public string DeviceName { get; private set; }
+        private string _deviceName; // null = no supported keyboard (worded at read time, so the report stays English)
+        public string DeviceName { get { return _deviceName ?? L.T("Not detected"); } }
         public ushort VendorId { get; private set; }
         public ushort ProductId { get; private set; }
 
@@ -183,14 +185,14 @@ namespace MHelper.Hardware
                 _devicePath = path;
                 VendorId = vid;
                 ProductId = pid;
-                DeviceName = string.IsNullOrEmpty(prodName)
+                _deviceName = string.IsNullOrEmpty(prodName)
                     ? string.Format("MSI Mystic Light ({0:X4}:{1:X4})", vid, pid)
                     : string.Format("{0} ({1:X4}:{2:X4})", prodName, vid, pid);
                 IsSupported = true;
             }
             else
             {
-                DeviceName = "Not detected";
+                _deviceName = null;
                 IsSupported = false;
             }
         }
@@ -300,7 +302,7 @@ namespace MHelper.Hardware
         {
             if (!IsSupported || string.IsNullOrEmpty(_devicePath))
             {
-                error = "No supported MSI Mystic Light HID keyboard detected.";
+                error = L.T("No supported MSI Mystic Light HID keyboard detected.");
                 return false;
             }
 
@@ -308,7 +310,7 @@ namespace MHelper.Hardware
             {
                 if (_disposed)
                 {
-                    error = "Keyboard RGB controller is disposed.";
+                    error = L.T("Keyboard RGB controller is disposed.");
                     return false;
                 }
 
@@ -319,7 +321,7 @@ namespace MHelper.Hardware
                     catch (AbandonedMutexException) { owned = true; }
                     if (!owned)
                     {
-                        error = "Timed out waiting for keyboard RGB HID lock.";
+                        error = L.T("Timed out waiting for keyboard RGB HID lock.");
                         return false;
                     }
 
@@ -327,13 +329,13 @@ namespace MHelper.Hardware
                     {
                         if (h == null || h.IsInvalid)
                         {
-                            error = "Could not open keyboard HID device (Win32 error " + Marshal.GetLastWin32Error() + ").";
+                            error = L.F("Could not open keyboard HID device (Win32 error {0}).", Marshal.GetLastWin32Error());
                             return false;
                         }
 
                         if (!action(h))
                         {
-                            error = "HID Feature Report write failed (Win32 error " + Marshal.GetLastWin32Error() + ").";
+                            error = L.F("HID Feature Report write failed (Win32 error {0}).", Marshal.GetLastWin32Error());
                             return false;
                         }
 

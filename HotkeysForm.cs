@@ -50,6 +50,7 @@ namespace MHelper
 
         internal HotkeysForm(AppSettings settings, HotkeyService service, Action onChanged, bool micLedDefault)
         {
+            UiFit.Hook(this);
             _micLedDefault = micLedDefault;
             _settings = settings;
             _service = service;
@@ -58,7 +59,7 @@ namespace MHelper
             AutoScaleMode = AutoScaleMode.None;
             _dpi = UiDpi.GetScale(this);
 
-            Text = "M-Helper — Hotkeys";
+            Text = L.T("M-Helper — Hotkeys");
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.CenterScreen;
@@ -113,7 +114,7 @@ namespace MHelper
             _hdr = new Panel { Location = new Point(1, 1), Size = new Size(ClientSize.Width - 2, S(40)), BackColor = BgWindow };
             var lblHdr = new Label
             {
-                Text = "Hotkeys",
+                Text = L.T("Hotkeys"),
                 Font = UiFonts.SubWindowTitle,
                 ForeColor = TextPrimary,
                 Location = new Point(pad - 1, S(10)),
@@ -143,22 +144,22 @@ namespace MHelper
             int y = _hdr.Bottom + S(4);
 
             // --- CARD 1: ON / OFF ---
-            var cardMain = CreateCard(pad, y, w, S(138), "MSI FN KEYS");
+            var cardMain = CreateCard(pad, y, w, S(138), L.T("MSI FN KEYS"));
             _loading = true;
-            _chkEnabled = CreateCheck("Let M-Helper handle the MSI Fn keys", cpad, S(30));
+            _chkEnabled = CreateCheck(L.T("Let M-Helper handle the MSI Fn keys"), cpad, S(30));
             _chkEnabled.Checked = hs.Enabled;
-            _chkEnabled.CheckedChanged += delegate { if (!_loading) SaveAll("Hotkeys " + (_chkEnabled.Checked ? "on." : "off.")); };
-            _chkOsd = CreateCheck("Show a small popup when a key is used", cpad, S(56));
+            _chkEnabled.CheckedChanged += delegate { if (!_loading) SaveAll(_chkEnabled.Checked ? L.T("Hotkeys on.") : L.T("Hotkeys off.")); };
+            _chkOsd = CreateCheck(L.T("Show a small popup when a key is used"), cpad, S(56));
             _chkOsd.Checked = hs.ShowOsd;
-            _chkOsd.CheckedChanged += delegate { if (!_loading) SaveAll(_chkOsd.Checked ? "Popup on." : "Popup off."); };
-            _chkMicLed = CreateCheck("Light the mic key LED while muted", cpad, S(82));
+            _chkOsd.CheckedChanged += delegate { if (!_loading) SaveAll(_chkOsd.Checked ? L.T("Popup on.") : L.T("Popup off.")); };
+            _chkMicLed = CreateCheck(L.T("Light the mic key LED while muted"), cpad, S(82));
             _chkMicLed.Checked = hs.MicLed.HasValue ? hs.MicLed.Value : _micLedDefault;
             _micLedTouched = hs.MicLed.HasValue;
-            _chkMicLed.CheckedChanged += delegate { if (_loading) return; _micLedTouched = true; SaveAll(_chkMicLed.Checked ? "Mic LED on." : "Mic LED off."); };
+            _chkMicLed.CheckedChanged += delegate { if (_loading) return; _micLedTouched = true; SaveAll(_chkMicLed.Checked ? L.T("Mic LED on.") : L.T("Mic LED off.")); };
             _loading = false;
             _lblMsi = new Label
             {
-                Text = "Checking MSI Center...",
+                Text = L.T("Checking MSI Center..."),
                 Font = UiFonts.Regular80,
                 ForeColor = TextMuted,
                 Location = new Point(cpad, S(110)),
@@ -170,23 +171,23 @@ namespace MHelper
             y += cardMain.Height + S(10);
 
             // --- CARD 2: KEYS (rows built in RebuildRows) ---
-            _cardKeys = CreateCard(pad, y, w, S(100), "KEYS");
+            _cardKeys = CreateCard(pad, y, w, S(100), L.T("KEYS"));
             Controls.Add(_cardKeys);
 
-            _btnAdd = CreateButton("Add a key...", pad, 0, S(120), S(30));
+            _btnAdd = CreateButton(L.T("Add a key..."), pad, 0, S(120), S(30));
             _btnAdd.Click += delegate { StartLearning(); };
-            _btnReset = CreateButton("Reset to defaults", pad + S(128), 0, S(140), S(30));
+            _btnReset = CreateButton(L.T("Reset to defaults"), pad + S(128), 0, S(140), S(30));
             _btnReset.Click += delegate
             {
                 _map = HotkeyCatalog.Defaults();
                 _order.Clear();
                 foreach (string id in _map.Keys) _order.Add(id);
                 RebuildRows();
-                SaveAll("Keys reset to defaults.");
+                SaveAll(L.T("Keys reset to defaults."));
             };
             _lblLast = new Label
             {
-                Text = "Press an MSI Fn key to see it here.",
+                Text = L.T("Press an MSI Fn key to see it here."),
                 Font = UiFonts.Regular80,
                 ForeColor = TextMuted,
                 AutoSize = false,
@@ -227,7 +228,7 @@ namespace MHelper
             {
                 _cardKeys.Controls.Add(new Label
                 {
-                    Text = "No keys. Use \"Add a key\" and press the key.",
+                    Text = L.T("No keys. Use \"Add a key\" and press the key."),
                     Font = UiFonts.Regular83,
                     ForeColor = TextMuted,
                     Location = new Point(cpad, y + S(6)),
@@ -266,7 +267,7 @@ namespace MHelper
                     _map.Remove(keyId);
                     _order.Remove(keyId);
                     BeginInvoke((Action)RebuildRows);
-                    SaveAll(HotkeyCatalog.KeyLabel(keyId) + " removed.");
+                    SaveAll(L.F("{0} removed.", HotkeyCatalog.KeyLabel(keyId)));
                 };
                 _cardKeys.Controls.AddRange(new Control[] { lbl, btnAct, btnDel });
                 y += rowH;
@@ -300,7 +301,7 @@ namespace MHelper
                 {
                     _map[keyId] = pick;
                     BeginInvoke((Action)RebuildRows);
-                    SaveAll(HotkeyCatalog.KeyLabel(keyId) + ": " + HotkeyCatalog.ActionLabel(pick) + ".");
+                    SaveAll(L.F("{0}: {1}.", HotkeyCatalog.KeyLabel(keyId), HotkeyCatalog.ActionLabel(pick)));
                 };
                 menu.Items.Add(item);
             }
@@ -312,17 +313,17 @@ namespace MHelper
         {
             if (_service == null || !_service.IsInstalled)
             {
-                SetStatus("Turn on \"Let M-Helper handle the MSI Fn keys\" first.", true);
+                SetStatus(L.T("Turn on \"Let M-Helper handle the MSI Fn keys\" first."), true);
                 return;
             }
             _learning = true;
-            _btnAdd.Text = "Press the key...";
+            _btnAdd.Text = L.T("Press the key...");
             _btnAdd.BackColor = AccentBlue;
-            SetStatus("Press the Fn key you want to add (10 seconds).", false);
+            SetStatus(L.T("Press the Fn key you want to add (10 seconds)."), false);
             if (_learnTimer == null)
             {
                 _learnTimer = new System.Windows.Forms.Timer { Interval = 10000 };
-                _learnTimer.Tick += delegate { StopLearning(); SetStatus("No MSI key pressed. Keys Windows already handles can't be added.", true); };
+                _learnTimer.Tick += delegate { StopLearning(); SetStatus(L.T("No MSI key pressed. Keys Windows already handles can't be added."), true); };
             }
             _learnTimer.Stop();
             _learnTimer.Start();
@@ -332,7 +333,7 @@ namespace MHelper
         {
             _learning = false;
             if (_learnTimer != null) _learnTimer.Stop();
-            _btnAdd.Text = "Add a key...";
+            _btnAdd.Text = L.T("Add a key...");
             _btnAdd.BackColor = BgButton;
         }
 
@@ -341,8 +342,9 @@ namespace MHelper
             if (IsDisposed) return;
             HotkeyAction act;
             bool known = _map.TryGetValue(id, out act);
-            _lblLast.Text = "Last key: " + HotkeyCatalog.KeyLabel(id) + " (" + id + ")" +
-                (known ? " → " + HotkeyCatalog.ActionLabel(act) : " → not set");
+            _lblLast.Text = known
+                ? L.F("Last key: {0} ({1}) → {2}", HotkeyCatalog.KeyLabel(id), id, HotkeyCatalog.ActionLabel(act))
+                : L.F("Last key: {0} ({1}) → not set", HotkeyCatalog.KeyLabel(id), id);
             _lblLast.ForeColor = TextPrimary;
 
             if (!_learning) return;
@@ -350,14 +352,14 @@ namespace MHelper
             _flashId = id;
             if (!known)
             {
-                if (_order.Count >= HotkeyCatalog.MaxKeys) { SetStatus("Key list is full.", true); return; }
+                if (_order.Count >= HotkeyCatalog.MaxKeys) { SetStatus(L.T("Key list is full."), true); return; }
                 _map[id] = HotkeyAction.None;
                 _order.Add(id);
-                SaveAll(HotkeyCatalog.KeyLabel(id) + " added. Pick what it does.");
+                SaveAll(L.F("{0} added. Pick what it does.", HotkeyCatalog.KeyLabel(id)));
             }
             else
             {
-                SetStatus(HotkeyCatalog.KeyLabel(id) + " is already in the list.", false);
+                SetStatus(L.F("{0} is already in the list.", HotkeyCatalog.KeyLabel(id)), false);
             }
             RebuildRows();
         }
@@ -367,7 +369,7 @@ namespace MHelper
             _settings.UpdateHotkeySettings(_chkEnabled.Checked, _chkOsd.Checked, _micLedTouched ? (bool?)_chkMicLed.Checked : null, _map);
             string err;
             bool ok = _settings.Save(out err);
-            SetStatus(ok ? okMsg : "Could not save: " + err, !ok);
+            SetStatus(ok ? okMsg : L.F("Could not save: {0}", err), !ok);
             if (_onChanged != null) _onChanged();
         }
 
@@ -384,12 +386,12 @@ namespace MHelper
                         if (IsDisposed) return;
                         if (running > 0)
                         {
-                            _lblMsi.Text = "MSI Center is running, so it handles these keys. Stop it in Extra to use these.";
+                            _lblMsi.Text = L.T("MSI Center is running, so it handles these keys. Stop it in Extra to use these.");
                             _lblMsi.ForeColor = AccentAmber;
                         }
                         else
                         {
-                            _lblMsi.Text = "MSI Center is off, so M-Helper handles these keys.";
+                            _lblMsi.Text = L.T("MSI Center is off, so M-Helper handles these keys.");
                             _lblMsi.ForeColor = AccentGreen;
                         }
                     });

@@ -167,6 +167,13 @@ Click **`⚙ Settings`** (top-right of the main popup) to toggle any of the **12
 - Turning off sections you don't use also turns off their background polling.
 - Click **Enable All** or **Disable All** anytime, then **Save & Apply**.
 
+### Language
+
+M-Helper follows your Windows display language. To pick another one, open **`⚙ Settings`**, choose it under **Language** at the bottom, then **Save & Apply**; the app offers to restart so the change takes effect.
+- Available: English, Español, Français, Deutsch, Italiano, Português (Brasil), Polski, Türkçe, Русский, Ελληνικά, 日本語, 한국어, 简体中文, 繁體中文.
+- **Save Hardware Report** always writes the report in English, so anyone can read it when you share it for support.
+- Button names in this guide are the English ones.
+
 ---
 
 ## 8. Overlay, GPU Tuning, Automation & Updates (v1.0.8)

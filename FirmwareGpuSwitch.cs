@@ -4,6 +4,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 using Microsoft.Win32;
+using MHelper;
 
 namespace MHelper.Hardware
 {
@@ -106,7 +107,7 @@ namespace MHelper.Hardware
             lock (Gate)
             {
                 if (acpi == null || !acpi.CanWrite)
-                    return "EC writes are disabled on this system.";
+                    return L.T("EC writes are disabled on this system.");
 
                 uint attrs;
                 string err;
@@ -114,7 +115,7 @@ namespace MHelper.Hardware
                 if (data == null) return err;
 
                 if (data.Length != ExpectedLength || attrs != ExpectedAttributes)
-                    return string.Format("Unexpected MsiDCVarData shape (len={0}, attrs=0x{1:X}); refusing write for safety.", data.Length, attrs);
+                    return L.F("Unexpected MsiDCVarData shape (len={0}, attrs=0x{1:X}); refusing write for safety.", data.Length, attrs);
 
                 byte b = data[ModeByte];
                 var current = (FirmwareGpuMode)((b >> 2) & 0x03);
@@ -124,17 +125,17 @@ namespace MHelper.Hardware
                     return null;
 
                 if ((b & 0x10) == 0)
-                    return "Firmware reports GPU MUX switch is not supported.";
+                    return L.T("Firmware reports GPU MUX switch is not supported.");
                 if (mode == FirmwareGpuMode.Integrated && (b & 0x20) == 0)
-                    return "Integrated-only mode is not supported by this firmware.";
+                    return L.T("Integrated-only mode is not supported by this firmware.");
                 if (mode == FirmwareGpuMode.Discrete && (b & 0x40) != 0)
-                    return "Discrete-only mode is not supported by this firmware.";
+                    return L.T("Discrete-only mode is not supported by this firmware.");
 
                 byte[] updated = (byte[])data.Clone();
                 updated[ModeByte] = (byte)((b & 0xFC) | (int)mode);
 
                 if (!SetFirmwareEnvironmentVariableExW(VariableName, VariableGuid, updated, (uint)updated.Length, attrs))
-                    return "Failed to write MsiDCVarData (Win32 error " + Marshal.GetLastWin32Error() + ").";
+                    return L.F("Failed to write MsiDCVarData (Win32 error {0}).", Marshal.GetLastWin32Error());
 
                 uint verifyAttrs;
                 string verifyErr;
@@ -143,8 +144,8 @@ namespace MHelper.Hardware
                 {
                     bool restored = Restore(data, attrs);
                     return restored
-                        ? "Firmware read-back mismatch; restored original setting safely."
-                        : "Firmware read-back mismatch and restore failed. Do not reboot yet.";
+                        ? L.T("Firmware read-back mismatch; restored original setting safely.")
+                        : L.T("Firmware read-back mismatch and restore failed. Do not reboot yet.");
                 }
 
                 // EC handshake step 1: request MUX switch on 0xD1 bits 0..1 = 0x01
@@ -152,8 +153,8 @@ namespace MHelper.Hardware
                 {
                     bool restored = Restore(data, attrs);
                     return restored
-                        ? "EC rejected MUX switch request; restored original UEFI variable."
-                        : "EC rejected MUX switch request and UEFI restore failed.";
+                        ? L.T("EC rejected MUX switch request; restored original UEFI variable.")
+                        : L.T("EC rejected MUX switch request and UEFI restore failed.");
                 }
 
                 // EC handshake step 2: poll 0xD1 bit 1 (0x02) acknowledgement up to 2.5 s
@@ -174,8 +175,8 @@ namespace MHelper.Hardware
                     acpi.WriteEcBits(MsiAcpi.RegGpuSwitchRequest, 0x03, 0x00, true);
                     bool restored = Restore(data, attrs);
                     return restored
-                        ? "EC did not acknowledge GPU MUX switch (0xD1 bit 1 timeout); restored original UEFI variable."
-                        : "EC did not acknowledge GPU MUX switch and UEFI rollback failed. Do not shut down yet.";
+                        ? L.T("EC did not acknowledge GPU MUX switch (0xD1 bit 1 timeout); restored original UEFI variable.")
+                        : L.T("EC did not acknowledge GPU MUX switch and UEFI rollback failed. Do not shut down yet.");
                 }
 
                 // EC handshake step 3: commit BIOS status 0xBE bits 0..1 = 0x02 (preserving upper bits)
@@ -184,8 +185,8 @@ namespace MHelper.Hardware
                     acpi.WriteEcBits(MsiAcpi.RegGpuSwitchRequest, 0x03, 0x00, true);
                     bool restored = Restore(data, attrs);
                     return restored
-                        ? "EC failed to commit BIOS MUX status (0xBE); restored original UEFI variable."
-                        : "EC failed to commit BIOS MUX status (0xBE) and UEFI rollback failed.";
+                        ? L.T("EC failed to commit BIOS MUX status (0xBE); restored original UEFI variable.")
+                        : L.T("EC failed to commit BIOS MUX status (0xBE) and UEFI rollback failed.");
                 }
 
                 return null;
@@ -253,7 +254,7 @@ namespace MHelper.Hardware
             attrs = 0;
             if (!EnsurePrivilege())
             {
-                error = "Administrator privilege (SeSystemEnvironmentPrivilege) required.";
+                error = L.T("Administrator privilege (SeSystemEnvironmentPrivilege) required.");
                 return null;
             }
 
@@ -268,8 +269,8 @@ namespace MHelper.Hardware
                 if (size <= ModeByte)
                 {
                     error = size == 0
-                        ? "MsiDCVarData UEFI variable not found (error " + err + ")."
-                        : "MsiDCVarData is shorter than expected.";
+                        ? L.F("MsiDCVarData UEFI variable not found (error {0}).", err)
+                        : L.T("MsiDCVarData is shorter than expected.");
                     return null;
                 }
 
@@ -279,7 +280,7 @@ namespace MHelper.Hardware
                 return exact;
             }
 
-            error = "MsiDCVarData is unexpectedly large.";
+            error = L.T("MsiDCVarData is unexpectedly large.");
             return null;
         }
 

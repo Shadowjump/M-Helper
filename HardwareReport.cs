@@ -71,6 +71,14 @@ namespace MHelper
 
         public static string Build(MsiAcpi acpi, string acpiError, RyzenSmuController smu, IntelMsrController intel, KeyboardRgbController rgb)
         {
+            // The report is for the developer: always English, whatever the UI language (every L.T / L.F inside
+            // the hardware classes returns English on this thread while the scope is open).
+            using (L.English())
+                return BuildEnglish(acpi, acpiError, smu, intel, rgb);
+        }
+
+        private static string BuildEnglish(MsiAcpi acpi, string acpiError, RyzenSmuController smu, IntelMsrController intel, KeyboardRgbController rgb)
+        {
             var sb = new StringBuilder();
             var w = new StringWriter(sb, CultureInfo.InvariantCulture);
 
@@ -153,8 +161,8 @@ namespace MHelper
             string model = SafeFileToken(QueryFirst("SELECT Model FROM Win32_ComputerSystem", "Model"));
             using (var dlg = new SaveFileDialog())
             {
-                dlg.Title = "Save M-Helper hardware report";
-                dlg.Filter = "Text file (*.txt)|*.txt";
+                dlg.Title = L.T("Save M-Helper hardware report");
+                dlg.Filter = L.T("Text file") + " (*.txt)|*.txt";
                 dlg.FileName = "M-Helper-report" + (model.Length > 0 ? "-" + model : "") + ".txt";
                 dlg.InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
                 dlg.OverwritePrompt = true;
@@ -172,7 +180,7 @@ namespace MHelper
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show(owner, "Could not save the report:\n" + ex.Message, "M-Helper",
+                    MessageBox.Show(owner, L.F("Could not save the report:\n{0}", ex.Message), "M-Helper",
                         MessageBoxButtons.OK, MessageBoxIcon.Error);
                     return;
                 }
@@ -181,14 +189,11 @@ namespace MHelper
                 try { Clipboard.SetText(text); copied = true; } catch { }
 
                 DialogResult open = MessageBox.Show(owner,
-                    "Report saved to:\n" + dlg.FileName + "\n\n" +
-                    (copied ? "The report is also copied to your clipboard.\n\n" : "") +
-                    "To help add support for your laptop, send it to the developer (u/Shadowjump on Reddit):\n" +
-                    "  • Easiest: paste it on pastebin.com, click \"Create New Paste\" and send the link\n" +
-                    "    in a Reddit comment or chat.\n" +
-                    "  • Or attach the .txt to a GitHub issue.\n\n" +
-                    "Yes = open pastebin.com     No = open GitHub issue     Cancel = close",
-                    "M-Helper hardware report", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Information);
+                    L.F("Report saved to:\n{0}", dlg.FileName) + "\n\n" +
+                    (copied ? L.T("The report is also copied to your clipboard.") + "\n\n" : "") +
+                    L.T("To help add support for your laptop, send it to the developer (u/Shadowjump on Reddit):\n  • Easiest: paste it on pastebin.com, click \"Create New Paste\" and send the link\n    in a Reddit comment or chat.\n  • Or attach the .txt to a GitHub issue.") + "\n\n" +
+                    L.T("Yes = open pastebin.com     No = open GitHub issue     Cancel = close"),
+                    L.T("M-Helper hardware report"), MessageBoxButtons.YesNoCancel, MessageBoxIcon.Information);
                 string url = open == DialogResult.Yes ? PastebinUrl : open == DialogResult.No ? IssueUrl : null;
                 if (url != null)
                 {

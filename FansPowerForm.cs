@@ -107,6 +107,7 @@ namespace MHelper
 
         public FansPowerForm(MsiAcpi acpi, RyzenSmuController smu, IntelMsrController intel, AppSettings settings, Action onChanged)
         {
+            UiFit.Hook(this);
             _acpi = acpi;
             _smu = smu;
             _intel = intel;
@@ -118,7 +119,7 @@ namespace MHelper
             AutoScaleMode = AutoScaleMode.None;
             _dpi = UiDpi.GetScale(this);
 
-            Text = "M-Helper — Fans + Power";
+            Text = L.T("M-Helper — Fans + Power");
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.CenterScreen;
@@ -184,15 +185,15 @@ namespace MHelper
             int w = ClientSize.Width - pad * 2;
 
             var subParts = new List<string>();
-            if (_cats.ShowRyzenTuning) subParts.Add(_isIntelMode ? "Intel Power" : "Ryzen SMU");
-            if (_cats.ShowWindowsPower) subParts.Add("Windows Power");
-            if (_cats.ShowCustomFanCurves) subParts.Add("Fan Control");
+            if (_cats.ShowRyzenTuning) subParts.Add(_isIntelMode ? L.T("Intel Power") : "Ryzen SMU");
+            if (_cats.ShowWindowsPower) subParts.Add(L.T("Windows Power"));
+            if (_cats.ShowCustomFanCurves) subParts.Add(L.T("Fan Control"));
 
             // --- CUSTOM DRAGGABLE DARK HEADER ---
             var hdr = new Panel { Location = new Point(1, 1), Size = new Size(ClientSize.Width - 2, S(40)), BackColor = BgWindow };
             var lblHdr = new Label
             {
-                Text = "Fans + Power",
+                Text = L.T("Fans + Power"),
                 Font = UiFonts.SubWindowTitle,
                 ForeColor = TextPrimary,
                 Location = new Point(pad - 1, S(10)),
@@ -228,6 +229,7 @@ namespace MHelper
             lblHdr.MouseDown += (s, e) => UiChrome.BeginDragWindow(this, e);
             lblHdrSub.MouseDown += (s, e) => UiChrome.BeginDragWindow(this, e);
             hdr.Controls.AddRange(new Control[] { lblHdr, lblHdrSub, btnClose });
+            UiFit.HeaderSub(lblHdr, lblHdrSub, btnClose);
             Controls.Add(hdr);
 
             var body = new Panel { Location = new Point(1, hdr.Bottom), Width = ClientSize.Width - 2, BackColor = BgWindow };
@@ -237,16 +239,16 @@ namespace MHelper
             if (_cats.ShowRyzenTuning)
             {
                 string cardTitle = _isIntelMode
-                    ? "INTEL CPU TUNING (PL1 / PL2, TEMP & UNDERVOLT)"
-                    : "RYZEN CPU TUNING (CURVE OPTIMIZER + TDP LIMITER)";
+                    ? L.T("INTEL CPU TUNING (PL1 / PL2, TEMP & UNDERVOLT)")
+                    : L.T("RYZEN CPU TUNING (CURVE OPTIMIZER + TDP LIMITER)");
                 string cardTip = _isIntelMode
-                    ? "• PL1 / PL2 Watt Limits: Caps sustained (PL1) and short burst (PL2) CPU power in Watts via MSR 0x610.\n" +
-                      "• CPU Temp Limit: Sets PROCHOT TCC Activation Offset via MSR 0x1A2 so the CPU throttles at your target °C.\n" +
-                      "• BIOS Locks: If your BIOS locks MSR 0x610 or 0x1A2, unlock it in MSI Advanced BIOS (Left Alt + Right Ctrl + Right Shift + F2).\n" +
-                      "• 60s Safety Guard: Startup/wake auto-apply automatically disables itself if the system crashes within 60 seconds."
-                    : "• Curve Optimizer (CO): Negative values undervolt all CPU cores for lower temps and higher clocks.\n" +
-                      "• TDP / Temp Limits: Caps sustained package power (W) and max CPU temperature (°C).\n" +
-                      "• 60s Safety Guard: Startup/wake auto-apply automatically disables itself if the system crashes within 60 seconds.";
+                    ? L.T("• PL1 / PL2 Watt Limits: Caps sustained (PL1) and short burst (PL2) CPU power in Watts via MSR 0x610.") + "\n" +
+                      L.T("• CPU Temp Limit: Sets PROCHOT TCC Activation Offset via MSR 0x1A2 so the CPU throttles at your target °C.") + "\n" +
+                      L.T("• BIOS Locks: If your BIOS locks MSR 0x610 or 0x1A2, unlock it in MSI Advanced BIOS (Left Alt + Right Ctrl + Right Shift + F2).") + "\n" +
+                      L.T("• 60s Safety Guard: Startup/wake auto-apply automatically disables itself if the system crashes within 60 seconds.")
+                    : L.T("• Curve Optimizer (CO): Negative values undervolt all CPU cores for lower temps and higher clocks.") + "\n" +
+                      L.T("• TDP / Temp Limits: Caps sustained package power (W) and max CPU temperature (°C).") + "\n" +
+                      L.T("• 60s Safety Guard: Startup/wake auto-apply automatically disables itself if the system crashes within 60 seconds.");
 
                 var cardRyzen = CreateCard(pad - 1, y, w, _isIntelMode ? S(374) : S(298), cardTitle);
                 cardRyzen.Controls.Add(CreateInfoBadge(w - cpad - S(18), S(7), cardTip));
@@ -268,12 +270,12 @@ namespace MHelper
                 }
                 else if (!modOk)
                 {
-                    statusText = (_isIntelMode ? "IntelMSR.bin " : "RyzenSMU.bin ") + modStatus + " — CPU writes disabled";
+                    statusText = L.F("{0} {1} — CPU writes disabled", _isIntelMode ? "IntelMSR.bin" : "RyzenSMU.bin", modStatus);
                     statusColor = AccentAmber;
                 }
                 else if (pawnVer != null)
                 {
-                    statusText = "PawnIO v" + pawnVer + " (WHQL-signed, HVCI safe) — Ready";
+                    statusText = L.F("PawnIO v{0} (WHQL-signed, HVCI safe) — Ready", pawnVer);
                     statusColor = AccentGreen;
                     if (_isIntelMode)
                     {
@@ -282,12 +284,12 @@ namespace MHelper
                         {
                             if (diag.PowerLimitLocked && diag.TccOffsetLocked)
                             {
-                                statusText = "Power & temp limits are locked by the BIOS";
+                                statusText = L.T("Power & temp limits are locked by the BIOS");
                                 statusColor = AccentAmber;
                             }
                             else if (diag.PowerLimitLocked)
                             {
-                                statusText = string.Format("Power limits BIOS-locked · Temp limit {0}°C", diag.EffectiveTempLimitC);
+                                statusText = L.F("Power limits BIOS-locked · Temp limit {0}°C", diag.EffectiveTempLimitC);
                                 statusColor = AccentAmber;
                             }
                             else
@@ -301,8 +303,8 @@ namespace MHelper
                 else
                 {
                     statusText = _isIntelMode
-                        ? "PawnIO driver not installed (needed for Intel Watt & Temp limits)"
-                        : "PawnIO driver not installed (needed for Ryzen SMU undervolt & TDP)";
+                        ? L.T("PawnIO driver not installed (needed for Intel Watt & Temp limits)")
+                        : L.T("PawnIO driver not installed (needed for Ryzen SMU undervolt & TDP)");
                     statusColor = AccentAmber;
                 }
 
@@ -323,7 +325,7 @@ namespace MHelper
                     _lblPawnStatus.Size = new Size(w - cpad - S(206), S(18));
                     _lblIntelLive = new Label
                     {
-                        Text = "Using -- W",
+                        Text = L.T("Using -- W"),
                         Font = UiFonts.Semibold90,
                         ForeColor = AccentBlue,
                         TextAlign = ContentAlignment.TopRight,
@@ -332,17 +334,14 @@ namespace MHelper
                         UseMnemonic = false
                     };
                     _toolTip.SetToolTip(_lblIntelLive,
-                        "CPU power measured right now (updates every 1.5 s).\n" +
-                        "\"power limit\" = held back by your PL1 / PL2 watt limits.\n" +
-                        "\"temp limit\" = slowing down to stay under the temp limit.\n" +
-                        "\"laptop limit\" = held back by the laptop's own power delivery.");
+                        L.T("CPU power measured right now (updates every 1.5 s).\n\"power limit\" = held back by your PL1 / PL2 watt limits.\n\"temp limit\" = slowing down to stay under the temp limit.\n\"laptop limit\" = held back by the laptop's own power delivery."));
                     cardRyzen.Controls.Add(_lblIntelLive);
                     StartIntelLiveTimer();
                 }
 
                 if (cpuSupported && modOk && pawnVer == null)
                 {
-                    _btnInstallPawn = CreateButton("Install PawnIO", w - S(118), cy - S(3), S(106), S(24));
+                    _btnInstallPawn = CreateButton(L.T("Install PawnIO"), w - S(118), cy - S(3), S(106), S(24));
                     _btnInstallPawn.BackColor = AccentBlue;
                     _btnInstallPawn.FlatAppearance.BorderColor = AccentBlue;
                     _btnInstallPawn.Click += delegate { RunPawnIoInstall(); };
@@ -353,18 +352,18 @@ namespace MHelper
                 int pw = (w - cpad * 2 - gap * 3) / 4;
                 if (_isIntelMode)
                 {
-                    var btnP1 = CreateButton("Quiet 35/45W", cpad, cy, pw, S(26));
-                    var btnP2 = CreateButton("Cool 45/65W", cpad + pw + gap, cy, pw, S(26));
-                    var btnP3 = CreateButton("Perf 65/95W", cpad + (pw + gap) * 2, cy, pw, S(26));
-                    var btnP4 = CreateButton("Max 115/150W", cpad + (pw + gap) * 3, cy, pw, S(26));
+                    var btnP1 = CreateButton(L.T("Quiet 35/45W"), cpad, cy, pw, S(26));
+                    var btnP2 = CreateButton(L.T("Cool 45/65W"), cpad + pw + gap, cy, pw, S(26));
+                    var btnP3 = CreateButton(L.T("Perf 65/95W"), cpad + (pw + gap) * 2, cy, pw, S(26));
+                    var btnP4 = CreateButton(L.T("Max 115/150W"), cpad + (pw + gap) * 3, cy, pw, S(26));
                     btnP1.Click += delegate { LoadPreset(true, 35, true, 45, true, 80, null); };
                     btnP2.Click += delegate { LoadPreset(true, 45, true, 65, true, 85, null); };
                     btnP3.Click += delegate { LoadPreset(true, 65, true, 95, true, 90, null); };
-                    btnP4.Click += delegate { LoadPreset(true, 115, true, 150, true, 95, "Preset loaded (115W / 150W, 95°C) — reboot restores stock BIOS power defaults."); };
+                    btnP4.Click += delegate { LoadPreset(true, 115, true, 150, true, 95, L.T("Preset loaded (115W / 150W, 95°C) — reboot restores stock BIOS power defaults.")); };
                     cardRyzen.Controls.AddRange(new Control[] { btnP1, btnP2, btnP3, btnP4 });
 
                     cy += S(36);
-                    _chkCo = new CheckBox { Text = "Sustained Watt Limit (PL1)", ForeColor = TextPrimary, Location = new Point(cpad, cy), AutoSize = true, UseMnemonic = false };
+                    _chkCo = new CheckBox { Text = L.T("Sustained Watt Limit (PL1)"), ForeColor = TextPrimary, Location = new Point(cpad, cy), AutoSize = true, UseMnemonic = false };
                     _lblCoVal = new Label { Text = "45 W", Font = UiFonts.Semibold90, ForeColor = AccentBlue, TextAlign = ContentAlignment.TopRight, Location = new Point(w - S(84), cy), Size = new Size(S(72), S(18)), UseMnemonic = false };
                     _sldCo = new ModernSlider(IntelMsrController.MinPl1W, IntelMsrController.MaxPl1W, 45, 5, AccentBlue)
                     {
@@ -381,7 +380,7 @@ namespace MHelper
                     cardRyzen.Controls.AddRange(new Control[] { _chkCo, _lblCoVal, _sldCo });
 
                     cy += S(48);
-                    _chkTdp = new CheckBox { Text = "Turbo Burst Limit (PL2)", ForeColor = TextPrimary, Location = new Point(cpad, cy), AutoSize = true, UseMnemonic = false };
+                    _chkTdp = new CheckBox { Text = L.T("Turbo Burst Limit (PL2)"), ForeColor = TextPrimary, Location = new Point(cpad, cy), AutoSize = true, UseMnemonic = false };
                     _lblTdpVal = new Label { Text = "65 W", Font = UiFonts.Semibold90, ForeColor = AccentAmber, TextAlign = ContentAlignment.TopRight, Location = new Point(w - S(84), cy), Size = new Size(S(72), S(18)), UseMnemonic = false };
                     _sldTdp = new ModernSlider(IntelMsrController.MinPl2W, IntelMsrController.MaxPl2W, 65, 5, AccentAmber)
                     {
@@ -398,7 +397,7 @@ namespace MHelper
                     cardRyzen.Controls.AddRange(new Control[] { _chkTdp, _lblTdpVal, _sldTdp });
 
                     cy += S(48);
-                    _chkTemp = new CheckBox { Text = "CPU Temp Limit (PROCHOT / TCC)", ForeColor = TextPrimary, Location = new Point(cpad, cy), AutoSize = true, UseMnemonic = false };
+                    _chkTemp = new CheckBox { Text = L.T("CPU Temp Limit (PROCHOT / TCC)"), ForeColor = TextPrimary, Location = new Point(cpad, cy), AutoSize = true, UseMnemonic = false };
                     _lblTempVal = new Label { Text = "85 °C", Font = UiFonts.Semibold90, ForeColor = AccentGreen, TextAlign = ContentAlignment.TopRight, Location = new Point(w - S(84), cy), Size = new Size(S(72), S(18)), UseMnemonic = false };
                     _sldTemp = new ModernSlider(IntelMsrController.MinTempC, IntelMsrController.MaxTempC, 85, 1, AccentGreen)
                     {
@@ -415,13 +414,15 @@ namespace MHelper
                     cardRyzen.Controls.AddRange(new Control[] { _chkTemp, _lblTempVal, _sldTemp });
 
                     cy += S(48);
-                    _chkUv = new CheckBox { Text = "CPU Undervolt (experimental)", ForeColor = TextPrimary, Location = new Point(cpad, cy), AutoSize = true, UseMnemonic = false };
-                    _chkUvLink = new CheckBox { Text = "Cache same as core", ForeColor = TextMuted, Font = UiFonts.Regular80, AutoSize = true, Checked = true, UseMnemonic = false };
+                    _chkUv = new CheckBox { Text = L.T("CPU Undervolt (experimental)"), ForeColor = TextPrimary, Location = new Point(cpad, cy), AutoSize = true, UseMnemonic = false };
+                    _chkUvLink = new CheckBox { Text = L.T("Cache same as core"), ForeColor = TextMuted, Font = UiFonts.Regular80, AutoSize = true, Checked = true, UseMnemonic = false };
                     _chkUvLink.Location = new Point(w - cpad - _chkUvLink.PreferredSize.Width, cy + S(2));
-                    int uvLblW = S(46);
+                    int uvLblW = Math.Max(S(46), S(8) + Math.Max(
+                        TextRenderer.MeasureText(L.T("Core"), UiFonts.Regular80).Width,
+                        TextRenderer.MeasureText(L.T("Cache"), UiFonts.Regular80).Width));
                     int uvSldX = cpad + uvLblW - S(4);
                     int uvSldW = w - S(88) - uvSldX;
-                    var lblUvCore = new Label { Text = "Core", Font = UiFonts.Regular80, ForeColor = TextMuted, Location = new Point(cpad, cy + S(27)), AutoSize = true, UseMnemonic = false };
+                    var lblUvCore = new Label { Text = L.T("Core"), Font = UiFonts.Regular80, ForeColor = TextMuted, Location = new Point(cpad, cy + S(27)), AutoSize = true, UseMnemonic = false };
                     _lblUvVal = new Label { Text = "0 mV", Font = UiFonts.Semibold90, ForeColor = AccentRed, TextAlign = ContentAlignment.TopRight, Location = new Point(w - S(84), cy + S(25)), Size = new Size(S(72), S(18)), UseMnemonic = false };
                     _sldUv = new ModernSlider(IntelMsrController.MinUvMv, IntelMsrController.MaxUvMv, 0, 5, AccentRed)
                     {
@@ -429,7 +430,7 @@ namespace MHelper
                         Location = new Point(uvSldX, cy + S(22)),
                         Size = new Size(uvSldW, S(24))
                     };
-                    var lblUvCache = new Label { Text = "Cache", Font = UiFonts.Regular80, ForeColor = TextMuted, Location = new Point(cpad, cy + S(53)), AutoSize = true, UseMnemonic = false };
+                    var lblUvCache = new Label { Text = L.T("Cache"), Font = UiFonts.Regular80, ForeColor = TextMuted, Location = new Point(cpad, cy + S(53)), AutoSize = true, UseMnemonic = false };
                     _lblUvCacheVal = new Label { Text = "0 mV", Font = UiFonts.Semibold90, ForeColor = AccentRed, TextAlign = ContentAlignment.TopRight, Location = new Point(w - S(84), cy + S(51)), Size = new Size(S(72), S(18)), UseMnemonic = false };
                     _sldUvCache = new ModernSlider(IntelMsrController.MinUvMv, IntelMsrController.MaxUvMv, 0, 5, AccentRed)
                     {
@@ -466,31 +467,26 @@ namespace MHelper
                         _lblUvCacheVal.Text = _sldUvCache.Value + " mV";
                     };
                     _toolTip.SetToolTip(_chkUv,
-                        "Lowers CPU voltage for lower temps and less fan noise.\n" +
-                        "Start small (-30 to -50 mV) and test. Too much can freeze or crash the laptop;\n" +
-                        "a restart always resets it, and the 60 s safety guard stops auto-apply after a crash.\n" +
-                        "To remove it now: set 0 mV and Apply (or restart with Auto-apply off).\n" +
-                        "Many laptops block undervolting in the BIOS (Intel Undervolt Protection).");
+                        L.T("Lowers CPU voltage for lower temps and less fan noise.\nStart small (-30 to -50 mV) and test. Too much can freeze or crash the laptop;\na restart always resets it, and the 60 s safety guard stops auto-apply after a crash.\nTo remove it now: set 0 mV and Apply (or restart with Auto-apply off).\nMany laptops block undervolting in the BIOS (Intel Undervolt Protection)."));
                     _toolTip.SetToolTip(_chkUvLink,
-                        "On most Intel CPUs the cores and the cache share one voltage,\n" +
-                        "so keep them the same unless you know your CPU handles them separately.");
+                        L.T("On most Intel CPUs the cores and the cache share one voltage,\nso keep them the same unless you know your CPU handles them separately."));
                     cardRyzen.Controls.AddRange(new Control[] { _chkUv, _chkUvLink, lblUvCore, _lblUvVal, _sldUv, lblUvCache, _lblUvCacheVal, _sldUvCache });
                     cy += S(26);
                 }
                 else
                 {
-                    var btnP1 = CreateButton("Quiet 35W (-25)", cpad, cy, pw, S(26));
-                    var btnP2 = CreateButton("Game 75C (-25)", cpad + pw + gap, cy, pw, S(26));
-                    var btnP3 = CreateButton("Only -25 CO", cpad + (pw + gap) * 2, cy, pw, S(26));
+                    var btnP1 = CreateButton(L.T("Quiet 35W (-25)"), cpad, cy, pw, S(26));
+                    var btnP2 = CreateButton(L.T("Game 75C (-25)"), cpad + pw + gap, cy, pw, S(26));
+                    var btnP3 = CreateButton(L.T("Only -25 CO"), cpad + (pw + gap) * 2, cy, pw, S(26));
                     var btnP4 = CreateButton("0 CO / 115W", cpad + (pw + gap) * 3, cy, pw, S(26));
                     btnP1.Click += delegate { LoadPreset(true, -25, true, 35, true, 75, null); };
                     btnP2.Click += delegate { LoadPreset(true, -25, false, 35, true, 75, null); };
                     btnP3.Click += delegate { LoadPreset(true, -25, false, 115, false, 95, null); };
-                    btnP4.Click += delegate { LoadPreset(true, 0, true, 115, true, 95, "Preset loaded (0 CO, 115W, 95°C) — reboot restores true BIOS fused power defaults."); };
+                    btnP4.Click += delegate { LoadPreset(true, 0, true, 115, true, 95, L.T("Preset loaded (0 CO, 115W, 95°C) — reboot restores true BIOS fused power defaults.")); };
                     cardRyzen.Controls.AddRange(new Control[] { btnP1, btnP2, btnP3, btnP4 });
 
                     cy += S(36);
-                    _chkCo = new CheckBox { Text = "All-Core Undervolt (CO)", ForeColor = TextPrimary, Location = new Point(cpad, cy), AutoSize = true, UseMnemonic = false };
+                    _chkCo = new CheckBox { Text = L.T("All-Core Undervolt (CO)"), ForeColor = TextPrimary, Location = new Point(cpad, cy), AutoSize = true, UseMnemonic = false };
                     _lblCoVal = new Label { Text = "-25", Font = UiFonts.Semibold90, ForeColor = AccentBlue, TextAlign = ContentAlignment.TopRight, Location = new Point(w - S(84), cy), Size = new Size(S(72), S(18)), UseMnemonic = false };
                     _sldCo = new ModernSlider(RyzenSmuController.MinCo, RyzenSmuController.MaxCo, -25, 1, AccentBlue)
                     {
@@ -507,7 +503,7 @@ namespace MHelper
                     cardRyzen.Controls.AddRange(new Control[] { _chkCo, _lblCoVal, _sldCo });
 
                     cy += S(48);
-                    _chkTdp = new CheckBox { Text = "TDP Watt Limit (STAPM / PPT)", ForeColor = TextPrimary, Location = new Point(cpad, cy), AutoSize = true, UseMnemonic = false };
+                    _chkTdp = new CheckBox { Text = L.T("TDP Watt Limit (STAPM / PPT)"), ForeColor = TextPrimary, Location = new Point(cpad, cy), AutoSize = true, UseMnemonic = false };
                     _lblTdpVal = new Label { Text = "35 W", Font = UiFonts.Semibold90, ForeColor = AccentAmber, TextAlign = ContentAlignment.TopRight, Location = new Point(w - S(84), cy), Size = new Size(S(72), S(18)), UseMnemonic = false };
                     _sldTdp = new ModernSlider(RyzenSmuController.MinTdpW, RyzenSmuController.MaxTdpW, 35, 5, AccentAmber)
                     {
@@ -524,7 +520,7 @@ namespace MHelper
                     cardRyzen.Controls.AddRange(new Control[] { _chkTdp, _lblTdpVal, _sldTdp });
 
                     cy += S(48);
-                    _chkTemp = new CheckBox { Text = "CPU Temp Limit (Tctl / cHTC)", ForeColor = TextPrimary, Location = new Point(cpad, cy), AutoSize = true, UseMnemonic = false };
+                    _chkTemp = new CheckBox { Text = L.T("CPU Temp Limit (Tctl / cHTC)"), ForeColor = TextPrimary, Location = new Point(cpad, cy), AutoSize = true, UseMnemonic = false };
                     _lblTempVal = new Label { Text = "75 °C", Font = UiFonts.Semibold90, ForeColor = AccentGreen, TextAlign = ContentAlignment.TopRight, Location = new Point(w - S(84), cy), Size = new Size(S(72), S(18)), UseMnemonic = false };
                     _sldTemp = new ModernSlider(RyzenSmuController.MinTempC, RyzenSmuController.MaxTempC, 75, 1, AccentGreen)
                     {
@@ -542,8 +538,8 @@ namespace MHelper
                 }
 
                 cy += S(50);
-                _chkAutoApply = new CheckBox { Text = "Auto-apply on startup / wake (60s guard)", ForeColor = TextMuted, Location = new Point(cpad, cy + S(4)), AutoSize = true, UseMnemonic = false };
-                var btnApplyRyzen = CreateButton(_isIntelMode ? "Apply Intel Tuning" : "Apply Ryzen Tuning", w - S(166), cy, S(154), S(28));
+                _chkAutoApply = new CheckBox { Text = L.T("Auto-apply on startup / wake (60s guard)"), ForeColor = TextMuted, Location = new Point(cpad, cy + S(4)), AutoSize = true, UseMnemonic = false };
+                var btnApplyRyzen = CreateButton(_isIntelMode ? L.T("Apply Intel Tuning") : L.T("Apply Ryzen Tuning"), w - S(166), cy, S(154), S(28));
                 btnApplyRyzen.BackColor = AccentRed;
                 btnApplyRyzen.FlatAppearance.BorderColor = AccentRed;
                 btnApplyRyzen.Enabled = cpuSupported && modOk;
@@ -562,19 +558,19 @@ namespace MHelper
             if (_cats.ShowWindowsPower)
             {
                 int winCardH = _cats.ShowRyzenTuning ? S(116) : S(138);
-                var cardWin = CreateCard(pad - 1, y, w, winCardH, "WINDOWS POWER MODE & CPU TURBO BOOST");
+                var cardWin = CreateCard(pad - 1, y, w, winCardH, L.T("WINDOWS POWER MODE & CPU TURBO BOOST"));
                 int bw3 = (w - cpad * 2 - gap * 2) / 3;
-                var lblB = new Label { Text = "CPU Turbo Boost:", ForeColor = TextMuted, Font = UiFonts.Regular83, Location = new Point(cpad, S(27)), AutoSize = true, UseMnemonic = false };
-                _btnBoostOff = CreateButton("Disabled", cpad, S(46), bw3, S(26));
-                _btnBoostEff = CreateButton("Efficient", cpad + bw3 + gap, S(46), bw3, S(26));
-                _btnBoostAgg = CreateButton("Aggressive", cpad + (bw3 + gap) * 2, S(46), bw3, S(26));
+                var lblB = new Label { Text = L.T("CPU Turbo Boost:"), ForeColor = TextMuted, Font = UiFonts.Regular83, Location = new Point(cpad, S(27)), AutoSize = true, UseMnemonic = false };
+                _btnBoostOff = CreateButton(L.T("Disabled"), cpad, S(46), bw3, S(26));
+                _btnBoostEff = CreateButton(L.T("Efficient"), cpad + bw3 + gap, S(46), bw3, S(26));
+                _btnBoostAgg = CreateButton(L.T("Aggressive"), cpad + (bw3 + gap) * 2, S(46), bw3, S(26));
                 _btnBoostOff.Click += delegate { ApplyCpuBoost(CpuBoostMode.Disabled); };
                 _btnBoostEff.Click += delegate { ApplyCpuBoost(CpuBoostMode.EfficientEnabled); };
                 _btnBoostAgg.Click += delegate { ApplyCpuBoost(CpuBoostMode.Aggressive); };
 
-                _btnPwrEff = CreateButton("Best Efficiency", cpad, S(78), bw3, S(26));
-                _btnPwrBal = CreateButton("Balanced", cpad + bw3 + gap, S(78), bw3, S(26));
-                _btnPwrPerf = CreateButton("Best Performance", cpad + (bw3 + gap) * 2, S(78), bw3, S(26));
+                _btnPwrEff = CreateButton(L.T("Best Efficiency"), cpad, S(78), bw3, S(26));
+                _btnPwrBal = CreateButton(L.T("Balanced"), cpad + bw3 + gap, S(78), bw3, S(26));
+                _btnPwrPerf = CreateButton(L.T("Best Performance"), cpad + (bw3 + gap) * 2, S(78), bw3, S(26));
                 _btnPwrEff.Click += delegate { ApplyWinPower(WindowsPowerMode.BestPowerEfficiency); };
                 _btnPwrBal.Click += delegate { ApplyWinPower(WindowsPowerMode.Balanced); };
                 _btnPwrPerf.Click += delegate { ApplyWinPower(WindowsPowerMode.BestPerformance); };
@@ -604,12 +600,12 @@ namespace MHelper
             {
                 _fanCardW = w;
                 _fanCpad = cpad;
-                var cardFan = CreateCard(pad - 1, y, w, S(258), "FAN CONTROL (MANUAL SLIDER & CUSTOM CURVES)");
+                var cardFan = CreateCard(pad - 1, y, w, S(258), L.T("FAN CONTROL (MANUAL SLIDER & CUSTOM CURVES)"));
                 cardFan.Controls.Add(CreateInfoBadge(w - cpad - S(18), S(7),
-                    "• 0–150% Fan Scale: MSI uses 0–100% for normal quiet-to-medium speeds and 101–150% for high-speed overdrive up toward Cooler Boost (~5,000+ RPM).\n" +
-                    "• Linked Fans: On shared-heatpipe MSI laptops (such as Vector A18 HX), firmware couples the GPU fan to match the CPU fan, so one manual slider controls both.\n" +
-                    "• Performance Mode Cap: Balanced mode may limit peak RPM; switch to Extreme (or Cooler Boost) on the main panel for maximum fan speed.\n" +
-                    "• Overheat Protection: Even at low manual speeds, fans still ramp up automatically if temperatures get high."));
+                    L.T("• 0–150% Fan Scale: MSI uses 0–100% for normal quiet-to-medium speeds and 101–150% for high-speed overdrive up toward Cooler Boost (~5,000+ RPM).") + "\n" +
+                    L.T("• Linked Fans: On shared-heatpipe MSI laptops (such as Vector A18 HX), firmware couples the GPU fan to match the CPU fan, so one manual slider controls both.") + "\n" +
+                    L.T("• Performance Mode Cap: Balanced mode may limit peak RPM; switch to Extreme (or Cooler Boost) on the main panel for maximum fan speed.") + "\n" +
+                    L.T("• Overheat Protection: Even at low manual speeds, fans still ramp up automatically if temperatures get high.")));
 
                 FanTables tables = null;
                 bool fanTableOk = _acpi != null && _acpi.TryReadFanTables(out tables);
@@ -629,8 +625,8 @@ namespace MHelper
                 }
 
                 int tabW = (w - cpad * 2 - gap) / 2;
-                _btnFanTabManual = CreateButton("Manual Speed", cpad, S(28), tabW, S(26));
-                _btnFanTabCurve = CreateButton("Custom Curve", cpad + tabW + gap, S(28), w - cpad * 2 - tabW - gap, S(26));
+                _btnFanTabManual = CreateButton(L.T("Manual Speed"), cpad, S(28), tabW, S(26));
+                _btnFanTabCurve = CreateButton(L.T("Custom Curve"), cpad + tabW + gap, S(28), w - cpad * 2 - tabW - gap, S(26));
                 _btnFanTabManual.Click += delegate { SetFanTab(true); };
                 _btnFanTabCurve.Click += delegate { SetFanTab(false); };
 
@@ -648,7 +644,7 @@ namespace MHelper
 
                 var lblFanMan = new Label
                 {
-                    Text = "Manual Fan Speed",
+                    Text = L.T("Manual Fan Speed"),
                     ForeColor = AccentBlue,
                     Font = UiFonts.Semibold85,
                     Location = new Point(innerX, S(8)),
@@ -677,7 +673,7 @@ namespace MHelper
                     UpdateManualFanLabels();
                     if (_sldFanManual.IsDragging && _lblFanResult != null)
                     {
-                        _lblFanResult.Text = string.Format("Release slider to set fans to {0}%...", _sldFanManual.Value);
+                        _lblFanResult.Text = L.F("Release slider to set fans to {0}%...", _sldFanManual.Value);
                         _lblFanResult.ForeColor = _sldFanManual.Value > 100 ? AccentAmber : AccentBlue;
                     }
                 };
@@ -695,7 +691,7 @@ namespace MHelper
                 int midX = innerX + (int)Math.Round(innerW * (100.0 / MsiAcpi.MaxFanSpeedPct)) - S(44);
                 var lblTick100 = new Label
                 {
-                    Text = "100% (Normal)",
+                    Text = L.T("100% (Normal)"),
                     ForeColor = TextMuted,
                     Font = UiFonts.Regular80,
                     TextAlign = ContentAlignment.TopCenter,
@@ -705,7 +701,7 @@ namespace MHelper
                 };
                 var lblTick150 = new Label
                 {
-                    Text = "150% (Max)",
+                    Text = L.T("150% (Max)"),
                     ForeColor = TextMuted,
                     Font = UiFonts.Regular80,
                     TextAlign = ContentAlignment.TopRight,
@@ -756,8 +752,8 @@ namespace MHelper
 
                 int leftLabelW = S(64);
                 int colW = (w - leftLabelW - cpad) / 7;
-                var lblCpuRow = new Label { Text = "CPU %", ForeColor = AccentBlue, Font = UiFonts.Semibold85, Location = new Point(innerX, S(25)), AutoSize = true, UseMnemonic = false };
-                var lblGpuRow = new Label { Text = "GPU %", ForeColor = AccentGreen, Font = UiFonts.Semibold85, Location = new Point(innerX, S(83)), AutoSize = true, UseMnemonic = false };
+                var lblCpuRow = new Label { Text = L.T("CPU %"), ForeColor = AccentBlue, Font = UiFonts.Semibold85, Location = new Point(innerX, S(25)), AutoSize = true, UseMnemonic = false };
+                var lblGpuRow = new Label { Text = L.T("GPU %"), ForeColor = AccentGreen, Font = UiFonts.Semibold85, Location = new Point(innerX, S(83)), AutoSize = true, UseMnemonic = false };
                 _pnlFanCurve.Controls.AddRange(new Control[] { lblCpuRow, lblGpuRow });
 
                 for (int i = 0; i < 7; i++)
@@ -780,13 +776,13 @@ namespace MHelper
                 }
                 BuildCurveLinkControls(canEditFans);
 
-                _btnApplyFans = CreateButton("Apply Custom Curves", cpad, S(186), S(268), S(30));
+                _btnApplyFans = CreateButton(L.T("Apply Custom Curves"), cpad, S(186), S(268), S(30));
                 _btnApplyFans.BackColor = AccentBlue;
                 _btnApplyFans.FlatAppearance.BorderColor = AccentBlue;
                 _btnApplyFans.Enabled = canEditFans;
                 _btnApplyFans.Click += delegate { ApplyFanCurves(); };
 
-                _btnResetAuto = CreateButton("Switch Back to Auto", cpad, S(186), w - cpad * 2, S(30));
+                _btnResetAuto = CreateButton(L.T("Switch Back to Auto"), cpad, S(186), w - cpad * 2, S(30));
                 _btnResetAuto.Enabled = _acpi != null && _acpi.CanWrite;
                 _btnResetAuto.Click += delegate
                 {
@@ -825,12 +821,12 @@ namespace MHelper
                                 _liveCoolerBoost = false;
                             }
                             UpdateManualFanLabels();
-                            _lblFanResult.Text = "Automatic fan control restored — fans will slow down over a few seconds.";
+                            _lblFanResult.Text = L.T("Automatic fan control restored — fans will slow down over a few seconds.");
                             _lblFanResult.ForeColor = AccentGreen;
                         }
                         else
                         {
-                            _lblFanResult.Text = "Failed to switch back to automatic fan control.";
+                            _lblFanResult.Text = L.T("Failed to switch back to automatic fan control.");
                             _lblFanResult.ForeColor = AccentAmber;
                         }
                         if (_onChanged != null) _onChanged();
@@ -905,15 +901,40 @@ namespace MHelper
         private void ApplyCpuBoost(CpuBoostMode mode)
         {
             bool ok = SystemTuning.SetCpuBoostMode(mode);
-            SetWinPowerFeedback(ok ? ("CPU Turbo Boost set to " + mode + ".") : "Failed to set CPU Turbo Boost.", ok);
+            SetWinPowerFeedback(ok ? L.F("CPU Turbo Boost set to {0}.", BoostModeName(mode)) : L.T("Failed to set CPU Turbo Boost."), ok);
             RefreshWinPower();
         }
 
         private void ApplyWinPower(WindowsPowerMode mode)
         {
             bool ok = SystemTuning.SetWindowsPowerMode(mode);
-            SetWinPowerFeedback(ok ? ("Windows Power Mode set to " + mode + ".") : "Failed to set Windows Power Mode.", ok);
+            SetWinPowerFeedback(ok ? L.F("Windows Power Mode set to {0}.", PowerModeName(mode)) : L.T("Failed to set Windows Power Mode."), ok);
             RefreshWinPower();
+        }
+
+        // Display names for the enum values (English = the enum name, as before).
+        private static string BoostModeName(CpuBoostMode mode)
+        {
+            switch (mode)
+            {
+                case CpuBoostMode.Disabled: return L.T("Disabled");
+                case CpuBoostMode.Enabled: return L.T("Enabled");
+                case CpuBoostMode.Aggressive: return L.T("Aggressive");
+                case CpuBoostMode.EfficientEnabled: return L.T("EfficientEnabled");
+                case CpuBoostMode.EfficientAggressive: return L.T("EfficientAggressive");
+                default: return mode.ToString();
+            }
+        }
+
+        private static string PowerModeName(WindowsPowerMode mode)
+        {
+            switch (mode)
+            {
+                case WindowsPowerMode.BestPowerEfficiency: return L.T("BestPowerEfficiency");
+                case WindowsPowerMode.Balanced: return L.T("Balanced");
+                case WindowsPowerMode.BestPerformance: return L.T("BestPerformance");
+                default: return mode.ToString();
+            }
         }
 
         private void LoadState()
@@ -957,7 +978,7 @@ namespace MHelper
 
                     if (s.CrashGuardTriggered)
                     {
-                        _lblRyzenResult.Text = "Auto-apply was turned off: the PC crashed or lost power right after your CPU tuning was applied. Tick it again if the tuning wasn't the cause.";
+                        _lblRyzenResult.Text = L.T("Auto-apply was turned off: the PC crashed or lost power right after your CPU tuning was applied. Tick it again if the tuning wasn't the cause.");
                         _lblRyzenResult.ForeColor = AccentAmber;
                     }
                 }
@@ -988,7 +1009,7 @@ namespace MHelper
 
                     if (s.CrashGuardTriggered)
                     {
-                        _lblRyzenResult.Text = "Auto-apply was turned off: the PC crashed or lost power right after your CPU tuning was applied. Tick it again if the tuning wasn't the cause.";
+                        _lblRyzenResult.Text = L.T("Auto-apply was turned off: the PC crashed or lost power right after your CPU tuning was applied. Tick it again if the tuning wasn't the cause.");
                         _lblRyzenResult.ForeColor = AccentAmber;
                     }
                 }
@@ -1024,8 +1045,8 @@ namespace MHelper
             }
 
             _lblRyzenResult.Text = customNote ?? (_isIntelMode
-                ? "Preset loaded — click 'Apply Intel Tuning' to write power & temp limits."
-                : "Preset loaded — click 'Apply Ryzen Tuning' to send to SMU.");
+                ? L.T("Preset loaded — click 'Apply Intel Tuning' to write power & temp limits.")
+                : L.T("Preset loaded — click 'Apply Ryzen Tuning' to send to SMU."));
             _lblRyzenResult.ForeColor = AccentBlue;
         }
 
@@ -1034,9 +1055,9 @@ namespace MHelper
             if (_btnInstallPawn == null || _installingPawnIo) return;
             _installingPawnIo = true;
             _btnInstallPawn.Enabled = false;
-            _btnInstallPawn.Text = "Installing...";
+            _btnInstallPawn.Text = L.T("Installing...");
             _lblPawnStatus.ForeColor = AccentBlue;
-            _lblPawnStatus.Text = "Downloading pinned PawnIO v2.2.0...";
+            _lblPawnStatus.Text = L.T("Downloading pinned PawnIO v2.2.0...");
 
             ThreadPool.QueueUserWorkItem(delegate
             {
@@ -1059,22 +1080,22 @@ namespace MHelper
 
                             if (err == null)
                             {
-                                string ver = RyzenSmuController.GetInstalledPawnIoVersion() ?? "installed";
-                                _lblPawnStatus.Text = "PawnIO v" + ver + " (WHQL-signed, HVCI safe) — Ready";
+                                string ver = RyzenSmuController.GetInstalledPawnIoVersion() ?? L.T("installed");
+                                _lblPawnStatus.Text = L.F("PawnIO v{0} (WHQL-signed, HVCI safe) — Ready", ver);
                                 _lblPawnStatus.ForeColor = AccentGreen;
                                 _btnInstallPawn.Visible = false;
                                 _lblRyzenResult.Text = _isIntelMode
-                                    ? "PawnIO installed & verified! You can apply Intel Watt & Temp limits now."
-                                    : "PawnIO installed & verified! You can apply Ryzen CO & TDP tuning now.";
+                                    ? L.T("PawnIO installed & verified! You can apply Intel Watt & Temp limits now.")
+                                    : L.T("PawnIO installed & verified! You can apply Ryzen CO & TDP tuning now.");
                                 _lblRyzenResult.ForeColor = AccentGreen;
                             }
                             else
                             {
-                                _lblPawnStatus.Text = "PawnIO install failed";
+                                _lblPawnStatus.Text = L.T("PawnIO install failed");
                                 _lblPawnStatus.ForeColor = AccentAmber;
                                 _lblRyzenResult.Text = err;
                                 _lblRyzenResult.ForeColor = AccentAmber;
-                                _btnInstallPawn.Text = "Retry Install";
+                                _btnInstallPawn.Text = L.T("Retry Install");
                                 _btnInstallPawn.Enabled = true;
                             }
                         }));
@@ -1103,18 +1124,18 @@ namespace MHelper
                     string disErr;
                     if (_settings.Save(out disErr))
                     {
-                        _lblRyzenResult.Text = "Auto-apply disabled; check CO, TDP, or Temp to apply SMU values.";
+                        _lblRyzenResult.Text = L.T("Auto-apply disabled; check CO, TDP, or Temp to apply SMU values.");
                         _lblRyzenResult.ForeColor = TextMuted;
                     }
                     else
                     {
-                        _lblRyzenResult.Text = "Failed to save settings: " + disErr;
+                        _lblRyzenResult.Text = L.F("Failed to save settings: {0}", disErr);
                         _lblRyzenResult.ForeColor = AccentAmber;
                     }
                     return;
                 }
 
-                _lblRyzenResult.Text = "Check at least one option (CO, TDP, or Temp) to apply.";
+                _lblRyzenResult.Text = L.T("Check at least one option (CO, TDP, or Temp) to apply.");
                 _lblRyzenResult.ForeColor = AccentAmber;
                 return;
             }
@@ -1149,7 +1170,7 @@ namespace MHelper
             }
             else if (!saved)
             {
-                _lblRyzenResult.Text = "Applied (" + res.Summary + "), but settings save failed: " + saveErr;
+                _lblRyzenResult.Text = L.F("Applied ({0}), but settings save failed: {1}", res.Summary, saveErr);
                 _lblRyzenResult.ForeColor = AccentAmber;
             }
             else
@@ -1172,18 +1193,18 @@ namespace MHelper
                     string disErr;
                     if (_settings.Save(out disErr))
                     {
-                        _lblRyzenResult.Text = "Auto-apply disabled; check PL1, PL2, or Temp to apply Intel limits.";
+                        _lblRyzenResult.Text = L.T("Auto-apply disabled; check PL1, PL2, or Temp to apply Intel limits.");
                         _lblRyzenResult.ForeColor = TextMuted;
                     }
                     else
                     {
-                        _lblRyzenResult.Text = "Failed to save settings: " + disErr;
+                        _lblRyzenResult.Text = L.F("Failed to save settings: {0}", disErr);
                         _lblRyzenResult.ForeColor = AccentAmber;
                     }
                     return;
                 }
 
-                _lblRyzenResult.Text = "Check at least one option (PL1, PL2, Temp or Undervolt) to apply.";
+                _lblRyzenResult.Text = L.T("Check at least one option (PL1, PL2, Temp or Undervolt) to apply.");
                 _lblRyzenResult.ForeColor = AccentAmber;
                 return;
             }
@@ -1230,7 +1251,7 @@ namespace MHelper
             }
             else if (!saved)
             {
-                _lblRyzenResult.Text = "Applied (" + res.Summary + "), but settings save failed: " + saveErr;
+                _lblRyzenResult.Text = L.F("Applied ({0}), but settings save failed: {1}", res.Summary, saveErr);
                 _lblRyzenResult.ForeColor = AccentAmber;
             }
             else
@@ -1242,7 +1263,7 @@ namespace MHelper
             // Remember what was applied so the live poll can tell when something else resets it.
             if (res.Ok)
             {
-                if (res.PowerLimitsChanged && saved) _lblRyzenResult.Text += " " + IntelApplyResult.HwinfoHint;
+                if (res.PowerLimitsChanged && saved) _lblRyzenResult.Text += " " + L.T(IntelApplyResult.HwinfoHint);
                 _intelWantPl1 = _chkCo.Checked ? (int?)_sldCo.Value : null;
                 _intelWantPl2 = _chkTdp.Checked ? (int?)_sldTdp.Value : null;
                 _intelWantTemp = _chkTemp.Checked ? (int?)_sldTemp.Value : null;
@@ -1258,14 +1279,13 @@ namespace MHelper
         {
             var parts = new List<string>();
             if (_intelWantPl1.HasValue && Math.Abs(d.Pl1Watts - _intelWantPl1.Value) > 1.5)
-                parts.Add(string.Format(CultureInfo.InvariantCulture, "PL1 is {0:F0} W", d.Pl1Watts));
+                parts.Add(L.FI("PL1 is {0:F0} W", d.Pl1Watts));
             if (_intelWantPl2.HasValue && Math.Abs(d.Pl2Watts - _intelWantPl2.Value) > 1.5)
-                parts.Add(string.Format(CultureInfo.InvariantCulture, "PL2 is {0:F0} W", d.Pl2Watts));
+                parts.Add(L.FI("PL2 is {0:F0} W", d.Pl2Watts));
             if (_intelWantTemp.HasValue && d.TjMaxC > 0 && d.EffectiveTempLimitC != Math.Max(IntelMsrController.MinTempC, Math.Min(_intelWantTemp.Value, d.TjMaxC)))
-                parts.Add(string.Format(CultureInfo.InvariantCulture, "temp limit is {0}°C", d.EffectiveTempLimitC));
+                parts.Add(L.FI("temp limit is {0}°C", d.EffectiveTempLimitC));
             if (parts.Count == 0) return null;
-            return "Something changed your limits again (" + string.Join(", ", parts.ToArray()) +
-                   "). Close other tuning apps (ThrottleStop, XTU) or check the laptop's power mode, then Apply again.";
+            return L.F("Something changed your limits again ({0}). Close other tuning apps (ThrottleStop, XTU) or check the laptop's power mode, then Apply again.", string.Join(", ", parts.ToArray()));
         }
 
         private void SetAppliedMessage(string summary, bool autoApply)
@@ -1273,15 +1293,15 @@ namespace MHelper
             string tail;
             Color color = AccentGreen;
             if (!autoApply)
-                tail = " Not kept after a reboot (tick Auto-apply to keep it).";
+                tail = L.T("Not kept after a reboot (tick Auto-apply to keep it).");
             else if (StartupTask.IsEnabled())
-                tail = " Kept after reboot and sleep (60 s safety check).";
+                tail = L.T("Kept after reboot and sleep (60 s safety check).");
             else
             {
-                tail = " To keep it after a reboot, turn on Run on Startup in the main window.";
+                tail = L.T("To keep it after a reboot, turn on Run on Startup in the main window.");
                 color = AccentAmber;
             }
-            _lblRyzenResult.Text = "Applied: " + summary + "." + tail;
+            _lblRyzenResult.Text = L.F("Applied: {0}. {1}", summary, tail);
             _lblRyzenResult.ForeColor = color;
         }
 
@@ -1291,8 +1311,9 @@ namespace MHelper
             double pl1 = mmioPl1 > 0 ? Math.Min(d.Pl1Watts, mmioPl1) : d.Pl1Watts;
             double pl2 = mmioPl2 > 0 ? Math.Min(d.Pl2Watts, mmioPl2) : d.Pl2Watts;
             bool capped = pl1 + 0.5 < d.Pl1Watts || pl2 + 0.5 < d.Pl2Watts;
-            return string.Format(CultureInfo.InvariantCulture, "Limits now: PL1 {0:F0} W · PL2 {1:F0} W · {2}°C", pl1, pl2, d.EffectiveTempLimitC) +
-                   (capped ? " (power mode cap)" : "");
+            return capped
+                ? L.FI("Limits now: PL1 {0:F0} W · PL2 {1:F0} W · {2}°C (power mode cap)", pl1, pl2, d.EffectiveTempLimitC)
+                : L.FI("Limits now: PL1 {0:F0} W · PL2 {1:F0} W · {2}°C", pl1, pl2, d.EffectiveTempLimitC);
         }
 
         private void StartIntelLiveTimer()
@@ -1340,7 +1361,9 @@ namespace MHelper
                         if (ok)
                         {
                             string reason = IntelMsrController.DescribeLimitReason(_intelLiveBits);
-                            _lblIntelLive.Text = string.Format(CultureInfo.InvariantCulture, "Using {0:F0} W", _intelLiveW) + (reason != null ? " · " + reason : "");
+                            _lblIntelLive.Text = reason != null
+                                ? L.FI("Using {0:F0} W · {1}", _intelLiveW, L.T(reason))
+                                : L.FI("Using {0:F0} W", _intelLiveW);
                             _lblIntelLive.ForeColor = reason == "temp limit" ? AccentAmber : AccentBlue;
                         }
                         if (diag != null && diag.Ok && !diag.PowerLimitLocked && !_installingPawnIo)
@@ -1386,15 +1409,15 @@ namespace MHelper
                     _sldFanManual.SetAccentColor(accent);
                     _lblFanManualVal.ForeColor = accent;
                     _lblFanManualVal.Text = val > 100
-                        ? string.Format("Manual: {0}% (Boost)", val)
-                        : string.Format("Manual: {0}%", val);
+                        ? L.F("Manual: {0}% (Boost)", val)
+                        : L.F("Manual: {0}%", val);
                 }
                 else if (_liveCoolerBoost)
                 {
                     _sldFanManual.SetValueSilently(MsiAcpi.MaxFanSpeedPct);
                     _sldFanManual.SetAccentColor(AccentRed);
                     _lblFanManualVal.ForeColor = AccentRed;
-                    _lblFanManualVal.Text = "Cooler Boost (Max)";
+                    _lblFanManualVal.Text = L.T("Cooler Boost (Max)");
                 }
                 else if (_liveFanMode == FanMode.Auto)
                 {
@@ -1404,7 +1427,7 @@ namespace MHelper
                     _sldFanManual.SetValueSilently(shown);
                     _sldFanManual.SetAccentColor(AccentGreen);
                     _lblFanManualVal.ForeColor = AccentGreen;
-                    _lblFanManualVal.Text = string.Format("Auto ({0}%)", shown);
+                    _lblFanManualVal.Text = L.F("Auto ({0}%)", shown);
                 }
                 else if (_liveFanMode == FanMode.Silent)
                 {
@@ -1414,7 +1437,7 @@ namespace MHelper
                     _sldFanManual.SetValueSilently(shown);
                     _sldFanManual.SetAccentColor(AccentGreen);
                     _lblFanManualVal.ForeColor = AccentGreen;
-                    _lblFanManualVal.Text = string.Format("Silent ({0}%)", shown);
+                    _lblFanManualVal.Text = L.F("Silent ({0}%)", shown);
                 }
                 else
                 {
@@ -1423,8 +1446,8 @@ namespace MHelper
                     _sldFanManual.SetAccentColor(accent);
                     _lblFanManualVal.ForeColor = accent;
                     _lblFanManualVal.Text = val > 100
-                        ? string.Format("Manual: {0}% (Boost)", val)
-                        : string.Format("Manual: {0}%", val);
+                        ? L.F("Manual: {0}% (Boost)", val)
+                        : L.F("Manual: {0}%", val);
                 }
             }
             if (_fanLink == FanLinkState.Separate && _sldFanCpu != null)
@@ -1435,16 +1458,16 @@ namespace MHelper
             if (_btnResetAuto != null)
             {
                 bool autoActive = _liveFanMode == FanMode.Auto && !_liveCoolerBoost;
-                _btnResetAuto.Text = autoActive ? "Auto Fan Control (Active)" : "Switch Back to Auto";
+                _btnResetAuto.Text = autoActive ? L.T("Auto Fan Control (Active)") : L.T("Switch Back to Auto");
                 StyleButton(_btnResetAuto, autoActive, AccentGreen);
             }
             if (_lblCpuRpmLive != null)
             {
-                _lblCpuRpmLive.Text = "CPU Fan: " + (_liveCpuRpm >= 0 ? (_liveCpuRpm + " RPM") : "-- RPM");
+                _lblCpuRpmLive.Text = L.F("CPU Fan: {0}", _liveCpuRpm >= 0 ? (_liveCpuRpm + " RPM") : "-- RPM");
             }
             if (_lblGpuRpmLive != null)
             {
-                _lblGpuRpmLive.Text = "GPU Fan: " + (_liveGpuRpm >= 0 ? (_liveGpuRpm + " RPM") : "-- RPM");
+                _lblGpuRpmLive.Text = L.F("GPU Fan: {0}", _liveGpuRpm >= 0 ? (_liveGpuRpm + " RPM") : "-- RPM");
             }
         }
 
@@ -1500,7 +1523,7 @@ namespace MHelper
                 _btnApplyFans.Visible = !manualMode;
                 if (!manualMode)
                 {
-                    _btnApplyFans.Text = "Apply Custom Curves";
+                    _btnApplyFans.Text = L.T("Apply Custom Curves");
                     StyleButton(_btnApplyFans, true, AccentBlue);
                 }
             }
@@ -1522,14 +1545,14 @@ namespace MHelper
             {
                 if (!_fanTableOk)
                 {
-                    _lblFanResult.Text = "Fan control unavailable on this laptop.";
+                    _lblFanResult.Text = L.T("Fan control unavailable on this laptop.");
                     _lblFanResult.ForeColor = AccentAmber;
                 }
                 else
                 {
                     _lblFanResult.Text = manualMode
-                        ? "Applies on release (0–100% normal, 101–150% boost). Hover ⓘ for details."
-                        : "Edit speeds (0–150%) per temp, then click Apply. Hover ⓘ for details.";
+                        ? L.T("Applies on release (0–100% normal, 101–150% boost). Hover ⓘ for details.")
+                        : L.T("Edit speeds (0–150%) per temp, then click Apply. Hover ⓘ for details.");
                     _lblFanResult.ForeColor = TextMuted;
                 }
             }
@@ -1540,7 +1563,7 @@ namespace MHelper
             if (_lblFanResult == null || _sldFanManual == null) return;
             if (_acpi == null || !_acpi.CanWrite)
             {
-                _lblFanResult.Text = "EC writes are locked.";
+                _lblFanResult.Text = L.T("EC writes are locked.");
                 _lblFanResult.ForeColor = AccentAmber;
                 return;
             }
@@ -1550,7 +1573,7 @@ namespace MHelper
             int cpuPct = sep ? _sldFanCpu.Value : _sldFanManual.Value;
             int gpuPct = sep ? _sldFanGpu.Value : _sldFanManual.Value;
             int pct = Math.Max(cpuPct, gpuPct);
-            string what = cpuPct == gpuPct ? cpuPct + "%" : "CPU " + cpuPct + "% / GPU " + gpuPct + "%";
+            string what = cpuPct == gpuPct ? cpuPct + "%" : L.F("CPU {0}% / GPU {1}%", cpuPct, gpuPct);
             int[] cpu = FanLink.Flat(cpuPct);
             int[] gpu = FanLink.Flat(gpuPct);
 
@@ -1577,17 +1600,17 @@ namespace MHelper
                 UpdateManualFanLabels();
                 if (!saved)
                 {
-                    _lblFanResult.Text = string.Format("Fans set to {0}, but save failed: {1}", what, saveErr);
+                    _lblFanResult.Text = L.F("Fans set to {0}, but save failed: {1}", what, saveErr);
                     _lblFanResult.ForeColor = AccentAmber;
                 }
                 else
                 {
                     if (pct < 60)
-                        _lblFanResult.Text = string.Format("Fans set to {0} & saved (will still speed up if temps get high).", what);
+                        _lblFanResult.Text = L.F("Fans set to {0} & saved (will still speed up if temps get high).", what);
                     else if (pct <= 100)
-                        _lblFanResult.Text = string.Format("Fans set to {0} & saved (auto-restored on startup/wake).", what);
+                        _lblFanResult.Text = L.F("Fans set to {0} & saved (auto-restored on startup/wake).", what);
                     else
-                        _lblFanResult.Text = string.Format("Fans set to {0} & saved (high-speed range — switch to Extreme if capped).", what);
+                        _lblFanResult.Text = L.F("Fans set to {0} & saved (high-speed range — switch to Extreme if capped).", what);
                     _lblFanResult.ForeColor = AccentGreen;
                 }
                 RefreshFanRpmsAsync();
@@ -1605,7 +1628,7 @@ namespace MHelper
             if (_lblFanResult == null || _fanCheckRunning) return;
             if (_acpi == null || !_acpi.CanWrite)
             {
-                _lblFanResult.Text = "EC writes are locked.";
+                _lblFanResult.Text = L.T("EC writes are locked.");
                 _lblFanResult.ForeColor = AccentAmber;
                 return;
             }
@@ -1639,12 +1662,12 @@ namespace MHelper
                 UpdateManualFanLabels();
                 if (saved)
                 {
-                    _lblFanResult.Text = "Custom CPU & GPU fan curves applied & saved (auto-restored on startup/wake).";
+                    _lblFanResult.Text = L.T("Custom CPU & GPU fan curves applied & saved (auto-restored on startup/wake).");
                     _lblFanResult.ForeColor = AccentGreen;
                 }
                 else
                 {
-                    _lblFanResult.Text = "Custom fan curves applied, but save failed: " + saveErr;
+                    _lblFanResult.Text = L.F("Custom fan curves applied, but save failed: {0}", saveErr);
                     _lblFanResult.ForeColor = AccentAmber;
                 }
                 RefreshFanRpmsAsync();
@@ -1667,13 +1690,13 @@ namespace MHelper
             bool locked = _settings.GetExtraBool(FanLink.KeyLock, true);
             if (locked) g0 = c0 = Math.Max(c0, g0);
 
-            var lblCpu = new Label { Text = "CPU fan", ForeColor = AccentBlue, Font = UiFonts.Semibold85, Location = new Point(x, S(4)), AutoSize = true, UseMnemonic = false };
+            var lblCpu = new Label { Text = L.T("CPU fan"), ForeColor = AccentBlue, Font = UiFonts.Semibold85, Location = new Point(x, S(4)), AutoSize = true, UseMnemonic = false };
             _lblFanCpuVal = new Label { ForeColor = AccentBlue, Font = UiFonts.Semibold85, TextAlign = ContentAlignment.TopRight, Location = new Point(pw - x - S(260), S(4)), Size = new Size(S(260), S(18)), UseMnemonic = false };
             _sldFanCpu = new ModernSlider(0, MsiAcpi.MaxFanSpeedPct, c0, 5, AccentBlue) { BackColor = BgCard, Enabled = canEdit, Location = new Point(x - S(4), S(22)), Size = new Size(iw + S(8), S(26)) };
-            var lblGpu = new Label { Text = "GPU fan", ForeColor = AccentGreen, Font = UiFonts.Semibold85, Location = new Point(x, S(52)), AutoSize = true, UseMnemonic = false };
+            var lblGpu = new Label { Text = L.T("GPU fan"), ForeColor = AccentGreen, Font = UiFonts.Semibold85, Location = new Point(x, S(52)), AutoSize = true, UseMnemonic = false };
             _lblFanGpuVal = new Label { ForeColor = AccentGreen, Font = UiFonts.Semibold85, TextAlign = ContentAlignment.TopRight, Location = new Point(pw - x - S(260), S(52)), Size = new Size(S(260), S(18)), UseMnemonic = false };
             _sldFanGpu = new ModernSlider(0, MsiAcpi.MaxFanSpeedPct, g0, 5, AccentGreen) { BackColor = BgCard, Enabled = canEdit, Location = new Point(x - S(4), S(70)), Size = new Size(iw + S(8), S(26)) };
-            _chkFanLock = new CheckBox { Text = "Lock both fans to the same speed", ForeColor = TextPrimary, Font = UiFonts.Regular80, Location = new Point(x, S(100)), AutoSize = true, Checked = locked, Enabled = canEdit, UseMnemonic = false };
+            _chkFanLock = new CheckBox { Text = L.T("Lock both fans to the same speed"), ForeColor = TextPrimary, Font = UiFonts.Regular80, Location = new Point(x, S(100)), AutoSize = true, Checked = locked, Enabled = canEdit, UseMnemonic = false };
 
             _sldFanCpu.ValueChanged += delegate { OnSepSliderMoved(_sldFanCpu, _sldFanGpu); };
             _sldFanGpu.ValueChanged += delegate { OnSepSliderMoved(_sldFanGpu, _sldFanCpu); };
@@ -1691,14 +1714,13 @@ namespace MHelper
                 }
             };
 
-            _btnFanCheck = CreateButton("Check fans", 0, 0, S(120), S(22));
+            _btnFanCheck = CreateButton(L.T("Check fans"), 0, 0, S(120), S(22));
             _btnFanCheck.Font = UiFonts.Regular80;
             _btnFanCheck.Enabled = canEdit;
             _btnFanCheck.Click += delegate { RunFanCheck(false); };
             _toolTip.SetToolTip(_btnFanCheck,
-                "Checks whether this laptop can run the CPU and GPU fans at different speeds (about " + FanLink.CheckSeconds + " s).\n" +
-                "The GPU fan gets louder for a moment, then everything goes back to how it was.");
-            _toolTip.SetToolTip(_chkFanLock, "Moving one slider moves the other, e.g. 70% for both.");
+                L.F("Checks whether this laptop can run the CPU and GPU fans at different speeds (about {0} s).\nThe GPU fan gets louder for a moment, then everything goes back to how it was.", FanLink.CheckSeconds));
+            _toolTip.SetToolTip(_chkFanLock, L.T("Moving one slider moves the other, e.g. 70% for both."));
 
             _fanSepCtrls.AddRange(new Control[] { lblCpu, _lblFanCpuVal, _sldFanCpu, lblGpu, _lblFanGpuVal, _sldFanGpu, _chkFanLock });
             _pnlFanManual.Controls.AddRange(_fanSepCtrls.ToArray());
@@ -1709,13 +1731,12 @@ namespace MHelper
         private void BuildCurveLinkControls(bool canEdit)
         {
             int x = _fanInnerX;
-            _chkCurveLock = new CheckBox { Text = "Same curve for both fans", ForeColor = TextPrimary, Font = UiFonts.Regular80, Location = new Point(x, S(104)), AutoSize = true, Enabled = canEdit, Checked = _settings.GetExtraBool(FanLink.KeyCurveLock, false), UseMnemonic = false };
-            _chkFollowHot = new CheckBox { Text = "Both fans follow the hotter chip", ForeColor = TextPrimary, Font = UiFonts.Regular80, AutoSize = true, Enabled = canEdit, Checked = _settings.GetExtraBool(FanLink.KeyFollowHotter, false), UseMnemonic = false };
+            _chkCurveLock = new CheckBox { Text = L.T("Same curve for both fans"), ForeColor = TextPrimary, Font = UiFonts.Regular80, Location = new Point(x, S(104)), AutoSize = true, Enabled = canEdit, Checked = _settings.GetExtraBool(FanLink.KeyCurveLock, false), UseMnemonic = false };
+            _chkFollowHot = new CheckBox { Text = L.T("Both fans follow the hotter chip"), ForeColor = TextPrimary, Font = UiFonts.Regular80, AutoSize = true, Enabled = canEdit, Checked = _settings.GetExtraBool(FanLink.KeyFollowHotter, false), UseMnemonic = false };
             _chkFollowHot.Location = new Point(_pnlFanCurve.Width - x - _chkFollowHot.PreferredSize.Width, S(104));
-            _toolTip.SetToolTip(_chkCurveLock, "The GPU fan uses the same speeds as the CPU fan (each still reacts to its own chip's temperature).");
+            _toolTip.SetToolTip(_chkCurveLock, L.T("The GPU fan uses the same speeds as the CPU fan (each still reacts to its own chip's temperature)."));
             _toolTip.SetToolTip(_chkFollowHot,
-                "When one chip gets hot, both fans speed up together, so the CPU and GPU fans never drift far apart.\n" +
-                "Works with the custom curve after you click Apply. M-Helper checks every 2 s.");
+                L.T("When one chip gets hot, both fans speed up together, so the CPU and GPU fans never drift far apart.\nWorks with the custom curve after you click Apply. M-Helper checks every 2 s."));
             _chkCurveLock.CheckedChanged += delegate
             {
                 _settings.SetExtra(FanLink.KeyCurveLock, _chkCurveLock.Checked);
@@ -1729,8 +1750,8 @@ namespace MHelper
                 if (_lblFanResult != null)
                 {
                     _lblFanResult.Text = _chkFollowHot.Checked
-                        ? (_settings.GetCustomFanSettings().Enabled ? "Both fans now follow the hotter chip." : "Click Apply Custom Curves to start following the hotter chip.")
-                        : "Each fan follows its own chip again.";
+                        ? (_settings.GetCustomFanSettings().Enabled ? L.T("Both fans now follow the hotter chip.") : L.T("Click Apply Custom Curves to start following the hotter chip."))
+                        : L.T("Each fan follows its own chip again.");
                     _lblFanResult.ForeColor = AccentGreen;
                 }
                 if (_onChanged != null) _onChanged();
@@ -1755,8 +1776,8 @@ namespace MHelper
             if (moved.IsDragging && _lblFanResult != null)
             {
                 _lblFanResult.Text = _chkFanLock.Checked
-                    ? string.Format("Release slider to set both fans to {0}%...", moved.Value)
-                    : string.Format("Release slider to set CPU {0}% / GPU {1}%...", _sldFanCpu.Value, _sldFanGpu.Value);
+                    ? L.F("Release slider to set both fans to {0}%...", moved.Value)
+                    : L.F("Release slider to set CPU {0}% / GPU {1}%...", _sldFanCpu.Value, _sldFanGpu.Value);
                 _lblFanResult.ForeColor = moved.Value > 100 ? AccentAmber : AccentBlue;
             }
             UpdateManualFanLabels();
@@ -1772,19 +1793,20 @@ namespace MHelper
                 Color accent = v >= 135 ? AccentRed : (v > 100 ? AccentAmber : baseColor);
                 sld.SetAccentColor(accent);
                 lbl.ForeColor = accent;
-                lbl.Text = (v > 100 ? "Manual " + v + "% (Boost)" : "Manual " + v + "%") + rpmText;
+                lbl.Text = (v > 100 ? L.F("Manual {0}% (Boost)", v) : L.F("Manual {0}%", v)) + rpmText;
             }
             else if (_liveCoolerBoost)
             {
                 sld.SetValueSilently(MsiAcpi.MaxFanSpeedPct);
                 sld.SetAccentColor(AccentRed);
                 lbl.ForeColor = AccentRed;
-                lbl.Text = "Cooler Boost" + rpmText;
+                lbl.Text = L.T("Cooler Boost") + rpmText;
             }
             else
             {
-                string m = _liveFanMode == FanMode.Silent ? "Silent" : "Auto";
-                if (duty > 0) { sld.SetValueSilently(Math.Min(MsiAcpi.MaxFanSpeedPct, duty)); m += " (" + duty + "%)"; }
+                bool silent = _liveFanMode == FanMode.Silent;
+                string m = silent ? L.T("Silent") : L.T("Auto");
+                if (duty > 0) { sld.SetValueSilently(Math.Min(MsiAcpi.MaxFanSpeedPct, duty)); m = silent ? L.F("Silent ({0}%)", duty) : L.F("Auto ({0}%)", duty); }
                 sld.SetAccentColor(baseColor);
                 lbl.ForeColor = baseColor;
                 lbl.Text = m + rpmText;
@@ -1799,7 +1821,7 @@ namespace MHelper
             foreach (Control c in _fanSingleCtrls) c.Visible = !sep;
             foreach (Control c in _fanSepCtrls) c.Visible = sep;
             int pw = _pnlFanManual.Width;
-            _btnFanCheck.Text = _fanLink == FanLinkState.Unknown ? "Check fans" : "Check again";
+            _btnFanCheck.Text = _fanLink == FanLinkState.Unknown ? L.T("Check fans") : L.T("Check again");
             _btnFanCheck.Location = sep
                 ? new Point(pw - _fanInnerX - _btnFanCheck.Width, S(97))
                 : new Point(_fanInnerX + S(150), S(5));
@@ -1818,22 +1840,20 @@ namespace MHelper
             _pnlFanAsk = new Panel { Location = Point.Empty, Size = _pnlFanManual.Size, BackColor = BgCard };
             var lbl = new Label
             {
-                Text = "Can your CPU and GPU fans run at different speeds? M-Helper can check (about " + FanLink.CheckSeconds +
-                       " s). The GPU fan gets loud for a moment, then everything goes back to how it was. " +
-                       "If they can, you get a slider for each fan.",
+                Text = L.F("Can your CPU and GPU fans run at different speeds? M-Helper can check (about {0} s). The GPU fan gets loud for a moment, then everything goes back to how it was. If they can, you get a slider for each fan.", FanLink.CheckSeconds),
                 ForeColor = TextPrimary, Font = UiFonts.Regular80,
                 Location = new Point(x, S(4)), Size = new Size(iw, S(64)), UseMnemonic = false
             };
-            var btnYes = CreateButton("Check now", x, S(76), S(150), S(30));
+            var btnYes = CreateButton(L.T("Check now"), x, S(76), S(150), S(30));
             StyleButton(btnYes, true, AccentBlue);
-            var btnNo = CreateButton("Not now", x + S(160), S(76), S(120), S(30));
+            var btnNo = CreateButton(L.T("Not now"), x + S(160), S(76), S(120), S(30));
             btnYes.Click += delegate { HideFanCheckPrompt(); RunFanCheck(false); };
             btnNo.Click += delegate
             {
                 _settings.SetExtra(FanLink.KeyLinkTried, FanLink.FwId(_acpi));
                 string e; _settings.Save(out e);
                 HideFanCheckPrompt();
-                _lblFanResult.Text = "OK. You can check later with the Check fans button.";
+                _lblFanResult.Text = L.T("OK. You can check later with the Check fans button.");
                 _lblFanResult.ForeColor = TextMuted;
             };
             _pnlFanAsk.Controls.AddRange(new Control[] { lbl, btnYes, btnNo });
@@ -1857,8 +1877,8 @@ namespace MHelper
             _btnFanCheck.Enabled = false;
             _sldFanManual.Enabled = false;
             if (_sldFanCpu != null) { _sldFanCpu.Enabled = false; _sldFanGpu.Enabled = false; }
-            string intro = automatic ? "First run: checking whether your fans can be set separately" : "Checking the fans";
-            _lblFanResult.Text = intro + "... (" + FanLink.CheckSeconds + " s, the GPU fan gets louder for a moment)";
+            string intro = automatic ? L.T("First run: checking whether your fans can be set separately") : L.T("Checking the fans");
+            _lblFanResult.Text = L.F("{0}... ({1} s, the GPU fan gets louder for a moment)", intro, FanLink.CheckSeconds);
             _lblFanResult.ForeColor = AccentBlue;
             ThreadPool.QueueUserWorkItem(delegate
             {
@@ -1869,10 +1889,10 @@ namespace MHelper
                     st = FanLink.Check(_acpi, s =>
                     {
                         if (IsDisposed || !IsHandleCreated) return;
-                        try { BeginInvoke((Action)(() => { if (!IsDisposed) _lblFanResult.Text = intro + "... " + s + " s left (the GPU fan gets louder for a moment)"; })); } catch { }
+                        try { BeginInvoke((Action)(() => { if (!IsDisposed) _lblFanResult.Text = L.F("{0}... {1} s left (the GPU fan gets louder for a moment)", intro, s); })); } catch { }
                     }, out msg);
                 }
-                catch (Exception ex) { msg = "Fan check failed: " + ex.Message; }
+                catch (Exception ex) { msg = L.F("Fan check failed: {0}", ex.Message); }
                 if (IsDisposed || !IsHandleCreated) { if (st != FanLinkState.Unknown) { FanLink.Set(_settings, _acpi, st); string e0; _settings.Save(out e0); } _fanCheckRunning = false; return; }
                 try
                 {

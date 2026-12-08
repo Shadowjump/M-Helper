@@ -6,6 +6,7 @@ using System.Security.Principal;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
+using MHelper;
 
 namespace MHelper.Hardware
 {
@@ -237,6 +238,18 @@ namespace MHelper.Hardware
     /// </summary>
     public sealed class MsiAcpi : IDisposable
     {
+        /// <summary>TryOpen errors stay English (they also go into the hardware report); the UI translates them.</summary>
+        internal const string AcpiOpenFailedPrefix = "Failed to open MSI ACPI-WMI: ";
+
+        /// <summary>Translated text of a TryOpen error, for display only.</summary>
+        public static string DisplayError(string error)
+        {
+            if (error == null) return null;
+            if (error.StartsWith(AcpiOpenFailedPrefix, StringComparison.Ordinal))
+                return L.F("Failed to open MSI ACPI-WMI: {0}", error.Substring(AcpiOpenFailedPrefix.Length));
+            return L.T(error);
+        }
+
         public const int PackageSize = 32;
 
         // Verified MSI EC registers (corroborated against upstream MControlSuite/msi-ec CONF_G2_10 for 182LIMS1.1)
@@ -331,7 +344,26 @@ namespace MHelper.Hardware
             get { return EcFirmware != null && EcFirmware.Length >= 12 ? EcFirmware.Substring(0, 12) : (EcFirmware ?? ""); }
         }
         public bool CanWrite { get; private set; }
-        public string WriteDisabledReason { get; private set; }
+        // Why EC writes are locked: kept as raw data and worded at read time (L.English() in the report keeps it English).
+        private enum WriteLockKind { None, WmiVersion, EcFirmware, EcUnreadable, EcSanity }
+        private WriteLockKind _writeLock;
+        private byte _sanityCharge;
+        private byte _sanityShift;
+
+        public string WriteDisabledReason
+        {
+            get
+            {
+                switch (_writeLock)
+                {
+                    case WriteLockKind.WmiVersion: return L.F("Unsupported WMI version {0}.{1} (only v2.x writes are enabled).", WmiMajor, WmiMinor);
+                    case WriteLockKind.EcFirmware: return L.F("Unrecognized EC firmware version '{0}'; writes locked for safety.", EcFirmware ?? "");
+                    case WriteLockKind.EcUnreadable: return L.T("Could not read EC registers for safety validation.");
+                    case WriteLockKind.EcSanity: return L.F("EC sanity check failed (0xD7=0x{0:X2}, 0xD2=0x{1:X2}); writes locked to protect hardware.", _sanityCharge, _sanityShift);
+                    default: return null;
+                }
+            }
+        }
 
         private MsiAcpi(ManagementScope scope, ManagementObject instance, ManagementClass packageClass, string acpiClassName, string pkgClassName)
         {
@@ -363,7 +395,7 @@ namespace MHelper.Hardware
             if (wmi == null || wmi.Length < 3 || wmi[0] != 1)
             {
                 acpi.Dispose();
-                error = "MSI ACPI-WMI interface did not respond.";
+                error = L.N("MSI ACPI-WMI interface did not respond.");
                 return null;
             }
 
@@ -435,7 +467,7 @@ namespace MHelper.Hardware
 
                 if (inst == null)
                 {
-                    error = "MSI ACPI-WMI interface not found on this machine.";
+                    error = L.N("MSI ACPI-WMI interface not found on this machine.");
                     return false;
                 }
 
@@ -447,7 +479,7 @@ namespace MHelper.Hardware
             {
                 if (inst != null) { inst.Dispose(); inst = null; }
                 if (pkgClass != null) { pkgClass.Dispose(); pkgClass = null; }
-                error = "Failed to open MSI ACPI-WMI: " + ex.Message;
+                error = AcpiOpenFailedPrefix + ex.Message;
                 return false;
             }
         }
@@ -457,14 +489,14 @@ namespace MHelper.Hardware
             if (WmiMajor != 2)
             {
                 CanWrite = false;
-                WriteDisabledReason = string.Format("Unsupported WMI version {0}.{1} (only v2.x writes are enabled).", WmiMajor, WmiMinor);
+                _writeLock = WriteLockKind.WmiVersion;
                 return;
             }
 
             if (string.IsNullOrEmpty(EcFirmware) || !EcFirmwarePattern.IsMatch(EcFirmware))
             {
                 CanWrite = false;
-                WriteDisabledReason = "Unrecognized EC firmware version '" + (EcFirmware ?? "") + "'; writes locked for safety.";
+                _writeLock = WriteLockKind.EcFirmware;
                 return;
             }
 
@@ -473,7 +505,7 @@ namespace MHelper.Hardware
             if (!charge.HasValue || !shift.HasValue)
             {
                 CanWrite = false;
-                WriteDisabledReason = "Could not read EC registers for safety validation.";
+                _writeLock = WriteLockKind.EcUnreadable;
                 return;
             }
 
@@ -484,12 +516,14 @@ namespace MHelper.Hardware
             if (!chargeSane || !shiftSane)
             {
                 CanWrite = false;
-                WriteDisabledReason = string.Format("EC sanity check failed (0xD7=0x{0:X2}, 0xD2=0x{1:X2}); writes locked to protect hardware.", charge.Value, shift.Value);
+                _sanityCharge = charge.Value;
+                _sanityShift = shift.Value;
+                _writeLock = WriteLockKind.EcSanity;
                 return;
             }
 
             CanWrite = true;
-            WriteDisabledReason = null;
+            _writeLock = WriteLockKind.None;
         }
 
         public byte? ReadEc(byte address)
@@ -799,9 +833,9 @@ namespace MHelper.Hardware
         public FanApplyResult ApplyCustomFanSpeeds(int[] cpuSpeeds, int[] gpuSpeeds)
         {
             if (!CanWrite)
-                return new FanApplyResult { Ok = false, Message = "EC writes are locked." };
+                return new FanApplyResult { Ok = false, Message = L.T("EC writes are locked.") };
             if (cpuSpeeds == null || gpuSpeeds == null || cpuSpeeds.Length != 7 || gpuSpeeds.Length != 7)
-                return new FanApplyResult { Ok = false, Message = "Invalid 7-point fan curve array." };
+                return new FanApplyResult { Ok = false, Message = L.T("Invalid 7-point fan curve array.") };
 
             int[] cpu = SanitizeFanSpeeds(cpuSpeeds);
             int[] gpu = SanitizeFanSpeeds(gpuSpeeds);
@@ -820,7 +854,7 @@ namespace MHelper.Hardware
                         return new FanApplyResult
                         {
                             Ok = false,
-                            Message = "Could not snapshot existing EC fan table; aborted without writing."
+                            Message = L.T("Could not snapshot existing EC fan table; aborted without writing.")
                         };
                     }
                     origCpu[i] = c.Value;
@@ -834,7 +868,7 @@ namespace MHelper.Hardware
                     return new FanApplyResult
                     {
                         Ok = false,
-                        Message = "Could not snapshot existing EC fan mode; aborted without writing."
+                        Message = L.T("Could not snapshot existing EC fan mode; aborted without writing.")
                     };
                 }
 
@@ -880,8 +914,8 @@ namespace MHelper.Hardware
                     {
                         Ok = false,
                         Message = rollbackOk
-                            ? "Failed to apply custom fan curve; original curve & fan mode verified restored."
-                            : "Failed to apply custom fan curve and rollback was incomplete — click 'Switch Back to Auto'."
+                            ? L.T("Failed to apply custom fan curve; original curve & fan mode verified restored.")
+                            : L.T("Failed to apply custom fan curve and rollback was incomplete — click 'Switch Back to Auto'.")
                     };
                 }
 
@@ -890,9 +924,9 @@ namespace MHelper.Hardware
                     Ok = true,
                     AppliedCpuSpeeds = cpu,
                     AppliedGpuSpeeds = gpu,
-                    Message = "Custom CPU & GPU fan curves applied."
+                    Message = L.T("Custom CPU & GPU fan curves applied.")
                 };
-            }, new FanApplyResult { Ok = false, Message = "Timed out acquiring EC hardware lock." });
+            }, new FanApplyResult { Ok = false, Message = L.T("Timed out acquiring EC hardware lock.") });
         }
 
         public static int[] SanitizeFanSpeeds(int[] raw)

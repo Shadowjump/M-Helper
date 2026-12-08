@@ -7,6 +7,7 @@ using System.Management;
 using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
+using MHelper;
 
 namespace MHelper.Hardware
 {
@@ -18,8 +19,9 @@ namespace MHelper.Hardware
         /// <summary>Undervolt was requested but the CPU/BIOS refused it. Not counted as a failure when other options applied.</summary>
         public bool UndervoltBlocked;
 
-        /// <summary>HWiNFO reads PL1/PL2 "Static" only when it starts, so it keeps showing the old values (verified on an i5-1035G1).</summary>
-        public const string HwinfoHint = "HWiNFO shows new PL1/PL2 values only after you restart it.";
+        /// <summary>HWiNFO reads PL1/PL2 "Static" only when it starts, so it keeps showing the old values (verified on an i5-1035G1).
+        /// English here; translate where shown: L.T(IntelApplyResult.HwinfoHint).</summary>
+        public static readonly string HwinfoHint = L.N("HWiNFO shows new PL1/PL2 values only after you restart it.");
     }
 
     public sealed class IntelMsrDiagnostics
@@ -83,7 +85,7 @@ namespace MHelper.Hardware
         private const uint MsrOcMailbox = 0x00000150;
         private const int PlaneCore = 0;
         private const int PlaneCache = 2;
-        private const string UvLockedHint = "Undervolting is blocked on this laptop (Intel Undervolt Protection in the BIOS, or not supported by this CPU).";
+        private static readonly string UvLockedHint = L.N("Undervolting is blocked on this laptop (Intel Undervolt Protection in the BIOS, or not supported by this CPU).");
 
         // Pinned upstream PawnIO.Modules v0.2.12 IntelMCHBAR.bin (read-only MCHBAR access) exact size & SHA-256
         public const int ExpectedMchbarModuleSizeBytes = 13332;
@@ -98,12 +100,15 @@ namespace MHelper.Hardware
         private const uint MsrPkgPowerLimit = 0x00000610;
         private const uint MsrPkgPowerInfo = 0x00000614;
 
-        private const string BiosUnlockHint = "To unlock, open MSI Advanced BIOS (Left Alt + Right Ctrl + Right Shift + F2).";
+        private static readonly string BiosUnlockHint = L.N("To unlock, open MSI Advanced BIOS (Left Alt + Right Ctrl + Right Shift + F2).");
 
         private readonly object _sync = new object();
         private readonly bool _isIntelCpu;
         private readonly string _cpuName;
-        private readonly string _cpuGuardReason;
+        // Why the CPU is locked: kept as raw data and worded at read time (L.English() in the report keeps it English).
+        private enum GuardKind { None, NonIntel, DetectFailed, NoCpu }
+        private readonly GuardKind _guardKind;
+        private readonly string _guardText;
         private SafeFileHandle _device;
         private bool _disposed;
 
@@ -132,24 +137,36 @@ namespace MHelper.Hardware
 
         public IntelMsrController()
         {
-            string name, reason;
-            _isIntelCpu = DetectIntelCpu(out name, out reason);
+            string name;
+            _isIntelCpu = DetectIntelCpu(out name, out _guardKind, out _guardText);
             _cpuName = name ?? "";
-            _cpuGuardReason = reason;
         }
 
         public bool IsCpuSupported { get { return _isIntelCpu; } }
         public string CpuName { get { return _cpuName; } }
-        public string CpuGuardReason { get { return _cpuGuardReason; } }
+        public string CpuGuardReason
+        {
+            get
+            {
+                switch (_guardKind)
+                {
+                    case GuardKind.NonIntel: return L.F("Non-Intel processor detected ({0}); Intel MSR disabled.", _guardText);
+                    case GuardKind.DetectFailed: return L.F("CPU detection failed ({0}); Intel MSR locked.", _guardText);
+                    case GuardKind.NoCpu: return L.T("No CPU detected; Intel MSR locked.");
+                    default: return null;
+                }
+            }
+        }
 
         public static string ModulePath
         {
             get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "IntelMSR.bin"); }
         }
 
-        private static bool DetectIntelCpu(out string cpuName, out string reason)
+        private static bool DetectIntelCpu(out string cpuName, out GuardKind reason, out string text)
         {
             cpuName = "";
+            text = null;
             try
             {
                 using (var searcher = new ManagementObjectSearcher("SELECT Manufacturer, Name FROM Win32_Processor"))
@@ -165,11 +182,12 @@ namespace MHelper.Hardware
 
                             if (mfg.IndexOf("Intel", StringComparison.OrdinalIgnoreCase) >= 0)
                             {
-                                reason = null;
+                                reason = GuardKind.None;
                                 return true;
                             }
 
-                            reason = "Non-Intel processor detected (" + name + "); Intel MSR disabled.";
+                            reason = GuardKind.NonIntel;
+                            text = name;
                             return false;
                         }
                     }
@@ -177,11 +195,12 @@ namespace MHelper.Hardware
             }
             catch (Exception ex)
             {
-                reason = "CPU detection failed (" + ex.Message + "); Intel MSR locked.";
+                reason = GuardKind.DetectFailed;
+                text = ex.Message;
                 return false;
             }
 
-            reason = "No CPU detected; Intel MSR locked.";
+            reason = GuardKind.NoCpu;
             return false;
         }
 
@@ -204,12 +223,12 @@ namespace MHelper.Hardware
         {
             if (!File.Exists(modPath))
             {
-                status = "Missing";
+                status = L.T("Missing");
                 return null;
             }
             if (AppSettings.IsReparsePointOrSymlink(modPath))
             {
-                status = "REJECTED (Symlink / Reparse Point)";
+                status = L.T("REJECTED (Symlink / Reparse Point)");
                 return null;
             }
             try
@@ -218,7 +237,7 @@ namespace MHelper.Hardware
                 {
                     if (fs.Length != ExpectedModuleSizeBytes)
                     {
-                        status = "TAMPERED / SIZE MISMATCH";
+                        status = L.T("TAMPERED / SIZE MISMATCH");
                         return null;
                     }
                     byte[] bytes = new byte[ExpectedModuleSizeBytes];
@@ -231,22 +250,22 @@ namespace MHelper.Hardware
                     }
                     if (offset != ExpectedModuleSizeBytes || fs.ReadByte() != -1)
                     {
-                        status = "TAMPERED / SIZE MISMATCH";
+                        status = L.T("TAMPERED / SIZE MISMATCH");
                         return null;
                     }
                     string hex = RyzenSmuController.ComputeSha256Hex(bytes);
                     if (!string.Equals(hex, ExpectedModuleSha256, StringComparison.OrdinalIgnoreCase))
                     {
-                        status = "TAMPERED / SHA-256 MISMATCH";
+                        status = L.T("TAMPERED / SHA-256 MISMATCH");
                         return null;
                     }
-                    status = "Verified (SHA-256 OK)";
+                    status = L.T("Verified (SHA-256 OK)");
                     return bytes;
                 }
             }
             catch (Exception ex)
             {
-                status = "Unreadable (" + ex.Message + ")";
+                status = L.F("Unreadable ({0})", ex.Message);
                 return null;
             }
         }
@@ -264,13 +283,13 @@ namespace MHelper.Hardware
         private bool EnsureLoadedLocked(out string error)
         {
             if (IsLoaded) { error = null; return true; }
-            if (!_isIntelCpu) { error = _cpuGuardReason ?? "Unsupported CPU."; return false; }
+            if (!_isIntelCpu) { error = CpuGuardReason ?? L.T("Unsupported CPU."); return false; }
 
             string modStatus;
             byte[] moduleBytes = ReadVerifiedModuleBytes(out modStatus);
             if (moduleBytes == null)
             {
-                error = "IntelMSR.bin verification failed (" + modStatus + "); refusing to load into kernel driver.";
+                error = L.F("IntelMSR.bin verification failed ({0}); refusing to load into kernel driver.", modStatus);
                 return false;
             }
 
@@ -281,8 +300,8 @@ namespace MHelper.Hardware
             if (raw == IntPtr.Zero || raw == new IntPtr(-1))
             {
                 error = RyzenSmuController.IsPawnIoInstalled()
-                    ? "PawnIO driver installed but device handle could not be opened (try rebooting)."
-                    : "PawnIO driver is not installed. Click 'Install PawnIO' first.";
+                    ? L.T("PawnIO driver installed but device handle could not be opened (try rebooting).")
+                    : L.T("PawnIO driver is not installed. Click 'Install PawnIO' first.");
                 return false;
             }
 
@@ -291,7 +310,7 @@ namespace MHelper.Hardware
             {
                 int err = Marshal.GetLastWin32Error();
                 CloseHandle(raw);
-                error = "PawnIO failed to load IntelMSR.bin (Win32 error " + err + ").";
+                error = L.F("PawnIO failed to load IntelMSR.bin (Win32 error {0}).", err);
                 return false;
             }
 
@@ -329,7 +348,7 @@ namespace MHelper.Hardware
         {
             if (_mchbarDevice != null && !_mchbarDevice.IsInvalid && !_mchbarDevice.IsClosed) { error = null; return true; }
             if (_mchbarError != null) { error = _mchbarError; return false; } // don't retry a failed load every poll
-            if (!_isIntelCpu) { error = _cpuGuardReason ?? "Unsupported CPU."; return false; }
+            if (!_isIntelCpu) { error = CpuGuardReason ?? "Unsupported CPU."; return false; }
 
             string modStatus;
             byte[] moduleBytes = ReadVerifiedMchbarModuleBytes(out modStatus);
@@ -416,7 +435,7 @@ namespace MHelper.Hardware
             lock (_sync)
             {
                 if (_disposed) return new IntelMsrDiagnostics { Ok = false, Error = "Controller disposed." };
-                if (!_isIntelCpu) return new IntelMsrDiagnostics { Ok = false, Error = _cpuGuardReason ?? "Non-Intel CPU." };
+                if (!_isIntelCpu) return new IntelMsrDiagnostics { Ok = false, Error = CpuGuardReason ?? "Non-Intel CPU." };
 
                 string loadErr;
                 if (!EnsureLoadedLocked(out loadErr))
@@ -518,13 +537,14 @@ namespace MHelper.Hardware
             }
         }
 
-        /// <summary>Plain-English main reason the CPU is held back right now, or null when it isn't.</summary>
+        /// <summary>Plain-English main reason the CPU is held back right now, or null when it isn't.
+        /// Stays English (callers compare it); translate where shown: L.T(reason).</summary>
         public static string DescribeLimitReason(uint reasonBits)
         {
             uint now = reasonBits & 0xFFFFu;
-            if ((now & ((1u << 9) | (1u << 10) | (1u << 11))) != 0) return "power limit";
-            if ((now & ((1u << 0) | (1u << 1))) != 0) return "temp limit";
-            if ((now & ((1u << 6) | (1u << 8))) != 0) return "laptop limit";
+            if ((now & ((1u << 9) | (1u << 10) | (1u << 11))) != 0) return L.N("power limit");
+            if ((now & ((1u << 0) | (1u << 1))) != 0) return L.N("temp limit");
+            if ((now & ((1u << 6) | (1u << 8))) != 0) return L.N("laptop limit");
             return null;
         }
 
@@ -613,12 +633,12 @@ namespace MHelper.Hardware
             if (undervoltMv.HasValue && !cacheUndervoltMv.HasValue) cacheUndervoltMv = undervoltMv;
             if (!undervoltMv.HasValue && cacheUndervoltMv.HasValue) undervoltMv = cacheUndervoltMv;
             if (!pl1Watts.HasValue && !pl2Watts.HasValue && !tempLimitC.HasValue && !undervoltMv.HasValue)
-                return new IntelApplyResult { Ok = false, Summary = "Select at least one option (PL1, PL2, Temp or Undervolt) to apply." };
+                return new IntelApplyResult { Ok = false, Summary = L.T("Select at least one option (PL1, PL2, Temp or Undervolt) to apply.") };
 
             lock (_sync)
             {
-                if (_disposed) return new IntelApplyResult { Ok = false, Summary = "Intel MSR controller disposed." };
-                if (!_isIntelCpu) return new IntelApplyResult { Ok = false, Summary = _cpuGuardReason ?? "Non-Intel CPU." };
+                if (_disposed) return new IntelApplyResult { Ok = false, Summary = L.T("Intel MSR controller disposed.") };
+                if (!_isIntelCpu) return new IntelApplyResult { Ok = false, Summary = CpuGuardReason ?? L.T("Non-Intel CPU.") };
 
                 string loadErr;
                 if (!EnsureLoadedLocked(out loadErr))
@@ -626,6 +646,8 @@ namespace MHelper.Hardware
 
                 var applied = new List<string>();
                 var failures = new List<string>();
+                bool biosFailure = false;   // a failure caused by a BIOS lock: add the unlock hint once
+                bool plChanged = false;
 
                 // --- 1. PL1 / PL2 Power Limits (MSR 0x610) ---
                 if (pl1Watts.HasValue || pl2Watts.HasValue)
@@ -633,11 +655,12 @@ namespace MHelper.Hardware
                     ulong r606, r610;
                     if (!ReadMsrLocked(MsrRaplPowerUnit, out r606) || !ReadMsrLocked(MsrPkgPowerLimit, out r610))
                     {
-                        failures.Add("Could not read MSR 0x606/0x610.");
+                        failures.Add(L.T("Could not read MSR 0x606/0x610."));
                     }
                     else if (((r610 >> 63) & 1UL) != 0)
                     {
-                        failures.Add("Power limits are locked by the BIOS.");
+                        failures.Add(L.T("Power limits are locked by the BIOS."));
+                        biosFailure = true;
                     }
                     else
                     {
@@ -671,14 +694,15 @@ namespace MHelper.Hardware
 
                         if (!WriteMsrLocked(MsrPkgPowerLimit, next610))
                         {
-                            failures.Add("Power limits were rejected by the BIOS.");
+                            failures.Add(L.T("Power limits were rejected by the BIOS."));
+                            biosFailure = true;
                         }
                         else
                         {
                             ulong verify610;
                             if (!ReadMsrLocked(MsrPkgPowerLimit, out verify610))
                             {
-                                failures.Add("PL1/PL2 written but read-back verification failed.");
+                                failures.Add(L.T("PL1/PL2 written but read-back verification failed."));
                             }
                             else
                             {
@@ -692,17 +716,19 @@ namespace MHelper.Hardware
                                     double m1, m2; bool m1On, m2On; ulong mRaw; string mErr;
                                     bool haveMmio = TryReadMmioPowerLimits(out m1, out m1On, out m2, out m2On, out mRaw, out mErr);
                                     if (pl1Watts.HasValue)
-                                        applied.Add(string.Format(CultureInfo.InvariantCulture, "PL1 {0}W", targetPl1) +
-                                            (haveMmio && m1On && m1 > 0 && m1 + 1.5 < targetPl1
-                                                ? string.Format(CultureInfo.InvariantCulture, " (laptop power mode caps it at {0:F0}W)", m1) : ""));
+                                        applied.Add(haveMmio && m1On && m1 > 0 && m1 + 1.5 < targetPl1
+                                            ? L.FI("PL1 {0}W (laptop power mode caps it at {1:F0}W)", targetPl1, m1)
+                                            : string.Format(CultureInfo.InvariantCulture, "PL1 {0}W", targetPl1));
                                     if (pl2Watts.HasValue)
-                                        applied.Add(string.Format(CultureInfo.InvariantCulture, "PL2 {0}W", targetPl2) +
-                                            (haveMmio && m2On && m2 > 0 && m2 + 1.5 < targetPl2
-                                                ? string.Format(CultureInfo.InvariantCulture, " (laptop power mode caps it at {0:F0}W)", m2) : ""));
+                                        applied.Add(haveMmio && m2On && m2 > 0 && m2 + 1.5 < targetPl2
+                                            ? L.FI("PL2 {0}W (laptop power mode caps it at {1:F0}W)", targetPl2, m2)
+                                            : string.Format(CultureInfo.InvariantCulture, "PL2 {0}W", targetPl2));
+                                    plChanged = pl1Watts.HasValue || pl2Watts.HasValue;
                                 }
                                 else
                                 {
-                                    failures.Add("Power limits were ignored by the BIOS.");
+                                    failures.Add(L.T("Power limits were ignored by the BIOS."));
+                                    biosFailure = true;
                                 }
                             }
                         }
@@ -715,7 +741,7 @@ namespace MHelper.Hardware
                     ulong r1a2;
                     if (!ReadMsrLocked(MsrTemperatureTarget, out r1a2))
                     {
-                        failures.Add("Could not read MSR 0x1A2 (Temperature Target).");
+                        failures.Add(L.T("Could not read MSR 0x1A2 (Temperature Target)."));
                     }
                     else
                     {
@@ -723,11 +749,12 @@ namespace MHelper.Hardware
                         bool tccLocked = ((r1a2 >> 30) & 1UL) != 0;
                         if (tjMax < 70 || tjMax > 120)
                         {
-                            failures.Add("Unexpected TjMax (" + tjMax + "°C) in MSR 0x1A2; temp limit skipped for safety.");
+                            failures.Add(L.F("Unexpected TjMax ({0}°C) in MSR 0x1A2; temp limit skipped for safety.", tjMax));
                         }
                         else if (tccLocked)
                         {
-                            failures.Add("Temp limit is locked by the BIOS.");
+                            failures.Add(L.T("Temp limit is locked by the BIOS."));
+                            biosFailure = true;
                         }
                         else
                         {
@@ -738,25 +765,27 @@ namespace MHelper.Hardware
 
                             if (!WriteMsrLocked(MsrTemperatureTarget, next1a2))
                             {
-                                failures.Add("Temp limit was rejected by the BIOS.");
+                                failures.Add(L.T("Temp limit was rejected by the BIOS."));
+                                biosFailure = true;
                             }
                             else
                             {
                                 ulong verify1a2;
                                 if (!ReadMsrLocked(MsrTemperatureTarget, out verify1a2))
                                 {
-                                    failures.Add("Temp limit written but read-back verification failed.");
+                                    failures.Add(L.T("Temp limit written but read-back verification failed."));
                                 }
                                 else
                                 {
                                     int rbOff = (int)((verify1a2 >> 24) & 0x3Fu);
                                     if (rbOff == offset)
                                     {
-                                        applied.Add(string.Format(CultureInfo.InvariantCulture, "Temp {0}°C", tjMax - offset));
+                                        applied.Add(L.FI("Temp {0}°C", tjMax - offset));
                                     }
                                     else
                                     {
-                                        failures.Add("Temp limit is locked by the BIOS.");
+                                        failures.Add(L.T("Temp limit is locked by the BIOS."));
+                                        biosFailure = true;
                                     }
                                 }
                             }
@@ -789,20 +818,19 @@ namespace MHelper.Hardware
                     else
                     {
                         applied.Add(target == targetCache
-                            ? string.Format(CultureInfo.InvariantCulture, "Undervolt {0} mV", target)
-                            : string.Format(CultureInfo.InvariantCulture, "Undervolt core {0} / cache {1} mV", target, targetCache));
+                            ? L.FI("Undervolt {0} mV", target)
+                            : L.FI("Undervolt core {0} / cache {1} mV", target, targetCache));
                     }
                 }
 
                 // Show the BIOS unlock hint once, even when both power and temp limits are locked.
-                string biosHint = failures.Exists(f => f.Contains("BIOS")) ? " " + BiosUnlockHint : "";
-                bool plChanged = applied.Exists(a => a.StartsWith("PL", StringComparison.Ordinal));
+                string biosHint = biosFailure ? " " + L.T(BiosUnlockHint) : "";
                 // A blocked undervolt is reported but does not fail PL/temp limits that did apply.
-                string uvNote = uvBlocked ? " " + UvLockedHint : "";
+                string uvNote = uvBlocked ? " " + L.T(UvLockedHint) : "";
                 if (failures.Count == 0 && applied.Count > 0)
                     return new IntelApplyResult { Ok = true, Summary = string.Join(", ", applied.ToArray()) + (uvBlocked ? "." : "") + uvNote, PowerLimitsChanged = plChanged, UndervoltBlocked = uvBlocked };
                 if (applied.Count > 0)
-                    return new IntelApplyResult { Ok = false, Summary = "Partly applied (" + string.Join(", ", applied.ToArray()) + "). " + string.Join(" ", failures.ToArray()) + biosHint + uvNote, PowerLimitsChanged = plChanged, UndervoltBlocked = uvBlocked };
+                    return new IntelApplyResult { Ok = false, Summary = L.F("Partly applied ({0}). {1}", string.Join(", ", applied.ToArray()), string.Join(" ", failures.ToArray()) + biosHint + uvNote), PowerLimitsChanged = plChanged, UndervoltBlocked = uvBlocked };
                 return new IntelApplyResult { Ok = false, Summary = (string.Join(" ", failures.ToArray()) + biosHint + uvNote).Trim(), UndervoltBlocked = uvBlocked };
             }
         }

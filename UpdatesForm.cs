@@ -47,10 +47,11 @@ namespace MHelper
 
         public UpdatesForm()
         {
+            UiFit.Hook(this);
             AutoScaleMode = AutoScaleMode.None;
             _dpi = UiDpi.GetScale(this);
 
-            Text = "M-Helper — BIOS & driver updates";
+            Text = L.T("M-Helper — BIOS & driver updates");
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.CenterScreen;
@@ -89,7 +90,7 @@ namespace MHelper
             _hdr = new Panel { Location = new Point(1, 1), Size = new Size(ClientSize.Width - 2, S(40)), BackColor = BgWindow };
             var lblHdr = new Label
             {
-                Text = "BIOS & driver updates",
+                Text = L.T("BIOS & driver updates"),
                 Font = UiFonts.SubWindowTitle,
                 ForeColor = TextPrimary,
                 Location = new Point(pad - 1, S(10)),
@@ -121,14 +122,14 @@ namespace MHelper
 
             // --- CARD 1: BIOS ---
             _cardBios = CreateCard(pad, y, w, S(166), "BIOS");
-            _lblModel = MakeLabel("Laptop: ...", UiFonts.Semibold85, TextPrimary, cpad, S(30), lw);
-            _lblInstalled = MakeLabel("Installed BIOS: ...", UiFonts.Regular85, TextPrimary, cpad, S(52), lw);
-            _lblLatest = MakeLabel("Latest BIOS: checking...", UiFonts.Regular85, TextPrimary, cpad, S(74), lw);
-            _lblVerdict = MakeLabel("Checking...", UiFonts.Semibold85, TextMuted, cpad, S(98), lw);
-            _btnDownload = CreateButton("Download BIOS", cpad, S(124), S(130), S(30));
+            _lblModel = MakeLabel(L.T("Laptop: ..."), UiFonts.Semibold85, TextPrimary, cpad, S(30), lw);
+            _lblInstalled = MakeLabel(L.T("Installed BIOS: ..."), UiFonts.Regular85, TextPrimary, cpad, S(52), lw);
+            _lblLatest = MakeLabel(L.T("Latest BIOS: checking..."), UiFonts.Regular85, TextPrimary, cpad, S(74), lw);
+            _lblVerdict = MakeLabel(L.T("Checking..."), UiFonts.Semibold85, TextMuted, cpad, S(98), lw);
+            _btnDownload = CreateButton(L.T("Download BIOS"), cpad, S(124), S(130), S(30));
             _btnDownload.Enabled = false;
             _btnDownload.Click += delegate { OpenUrl(_biosUrl); };
-            _btnSupport = CreateButton("Open MSI support page", cpad + S(138), S(124), S(180), S(30));
+            _btnSupport = CreateButton(L.T("Open MSI support page"), cpad + S(138), S(124), S(180), S(30));
             _btnSupport.Enabled = false;
             _btnSupport.Click += delegate { OpenUrl(_supportUrl); };
             _cardBios.Controls.AddRange(new Control[] { _lblModel, _lblInstalled, _lblLatest, _lblVerdict, _btnDownload, _btnSupport });
@@ -136,14 +137,14 @@ namespace MHelper
             y += _cardBios.Height + S(10);
 
             // --- CARD 2: DRIVERS ---
-            _cardDrivers = CreateCard(pad, y, w, S(80), "DRIVERS");
+            _cardDrivers = CreateCard(pad, y, w, S(80), L.T("DRIVERS"));
             _scroll = new Panel { Location = new Point(cpad, S(30)), Size = new Size(lw, S(36)), BackColor = BgCard, AutoScroll = true };
-            _lblDriverNote = MakeLabel("Checking...", UiFonts.Regular83, TextMuted, cpad, S(30), lw);
+            _lblDriverNote = MakeLabel(L.T("Checking..."), UiFonts.Regular83, TextMuted, cpad, S(30), lw);
             _scroll.Visible = false;
             _cardDrivers.Controls.AddRange(new Control[] { _scroll, _lblDriverNote });
             Controls.Add(_cardDrivers);
 
-            _btnRecheck = CreateButton("Check again", pad, 0, S(110), S(30));
+            _btnRecheck = CreateButton(L.T("Check again"), pad, 0, S(110), S(30));
             _btnRecheck.Enabled = false;
             _btnRecheck.Click += delegate { StartCheck(); };
             _lblStatus = new Label
@@ -177,15 +178,15 @@ namespace MHelper
             _busy = true;
             _btnRecheck.Enabled = false;
             _btnDownload.Enabled = false;
-            _lblVerdict.Text = "Checking...";
+            _lblVerdict.Text = L.T("Checking...");
             _lblVerdict.ForeColor = TextMuted;
-            SetStatus("Checking MSI's website...", false);
+            SetStatus(L.T("Checking MSI's website..."), false);
             ThreadPool.QueueUserWorkItem(delegate
             {
                 string err;
                 UpdateCheckResult r;
                 try { r = MsiUpdates.Check(out err); }
-                catch (Exception) { r = new UpdateCheckResult(); err = "The check failed unexpectedly."; }
+                catch (Exception) { r = new UpdateCheckResult(); err = L.T("The check failed unexpectedly."); }
                 if (IsDisposed || !IsHandleCreated) return;
                 try { BeginInvoke((Action)delegate { if (!IsDisposed) ShowResult(r, err); }); }
                 catch (Exception) { }
@@ -198,49 +199,51 @@ namespace MHelper
             _btnRecheck.Enabled = true;
             _supportUrl = r.SupportUrl ?? "";
             _btnSupport.Enabled = _supportUrl.Length > 0;
-            _lblModel.Text = "Laptop: " + (r.Model.Length > 0 ? r.Model : "unknown");
-            _lblInstalled.Text = "Installed BIOS: " + (r.LocalBios.Length > 0 ? r.LocalBios : "unknown");
+            _lblModel.Text = L.F("Laptop: {0}", r.Model.Length > 0 ? r.Model : L.T("unknown"));
+            _lblInstalled.Text = L.F("Installed BIOS: {0}", r.LocalBios.Length > 0 ? r.LocalBios : L.T("unknown"));
 
             // BIOS card
             _biosUrl = "";
             if (err != null || r.Bios == null)
             {
-                _lblLatest.Text = "Latest BIOS: not available";
-                _lblVerdict.Text = "Could not check. Use the MSI support page to look for updates yourself.";
+                _lblLatest.Text = L.T("Latest BIOS: not available");
+                _lblVerdict.Text = L.T("Could not check. Use the MSI support page to look for updates yourself.");
                 _lblVerdict.ForeColor = AccentAmber;
-                SetStatus(err ?? "No answer from MSI.", true);
+                SetStatus(err ?? L.T("No answer from MSI."), true);
             }
             else
             {
-                _lblLatest.Text = "Latest BIOS: " + r.Bios.Version + (r.Bios.Release.Length > 0 ? "  (released " + r.Bios.Release + ")" : "");
+                _lblLatest.Text = r.Bios.Release.Length > 0
+                    ? L.F("Latest BIOS: {0}  (released {1})", r.Bios.Version, r.Bios.Release)
+                    : L.F("Latest BIOS: {0}", r.Bios.Version);
                 _biosUrl = r.Bios.Url;
                 switch (r.BiosState)
                 {
                     case BiosState.UpToDate:
-                        _lblVerdict.Text = "Up to date.";
+                        _lblVerdict.Text = L.T("Up to date.");
                         _lblVerdict.ForeColor = AccentGreen;
                         break;
                     case BiosState.UpdateAvailable:
-                        _lblVerdict.Text = "Update available.";
+                        _lblVerdict.Text = L.T("Update available.");
                         _lblVerdict.ForeColor = AccentAmber;
                         break;
                     case BiosState.LocalNewer:
-                        _lblVerdict.Text = "Your BIOS is newer than the one MSI lists.";
+                        _lblVerdict.Text = L.T("Your BIOS is newer than the one MSI lists.");
                         _lblVerdict.ForeColor = AccentGreen;
                         break;
                     case BiosState.OtherModel:
-                        _lblVerdict.Text = "MSI's BIOS is for a different board code, so no comparison was made.";
+                        _lblVerdict.Text = L.T("MSI's BIOS is for a different board code, so no comparison was made.");
                         _lblVerdict.ForeColor = AccentAmber;
                         break;
                     default:
-                        _lblVerdict.Text = "Could not compare the versions. Check the MSI support page.";
+                        _lblVerdict.Text = L.T("Could not compare the versions. Check the MSI support page.");
                         _lblVerdict.ForeColor = AccentAmber;
                         break;
                 }
                 bool update = r.BiosState == BiosState.UpdateAvailable;
                 _btnDownload.Enabled = _biosUrl.Length > 0;
                 _btnDownload.BackColor = update ? AccentBlue : BgButton;
-                SetStatus("Checked at " + DateTime.Now.ToString("HH:mm") + ".", false);
+                SetStatus(L.F("Checked at {0}.", DateTime.Now.ToString("HH:mm")), false);
             }
 
             BuildDrivers(r, err);
@@ -262,8 +265,8 @@ namespace MHelper
             {
                 _scroll.Visible = false;
                 _lblDriverNote.Visible = true;
-                _lblDriverNote.Text = err != null ? "Driver list not available."
-                    : (r.DriversError ?? "MSI lists no drivers for this model.");
+                _lblDriverNote.Text = err != null ? L.T("Driver list not available.")
+                    : (r.DriversError ?? L.T("MSI lists no drivers for this model."));
                 _cardDrivers.Height = S(30) + S(30);
                 return;
             }
@@ -286,7 +289,7 @@ namespace MHelper
             _lblDriverNote.Visible = false;
             _lblDriverNote.Text = "";
 
-            string hint = "Click a driver to open its download in your browser. Dates are MSI's release dates.";
+            string hint = L.T("Click a driver to open its download in your browser. Dates are MSI's release dates.");
             var note = new Label
             {
                 Text = hint,
@@ -351,11 +354,11 @@ namespace MHelper
         {
             if (string.IsNullOrEmpty(url) || !url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
             {
-                SetStatus("No link available.", true);
+                SetStatus(L.T("No link available."), true);
                 return;
             }
             try { Process.Start(url); }
-            catch (Exception) { SetStatus("Could not open the browser.", true); }
+            catch (Exception) { SetStatus(L.T("Could not open the browser."), true); }
         }
 
         private void SetStatus(string msg, bool warn)

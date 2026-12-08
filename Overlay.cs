@@ -20,7 +20,7 @@ namespace MHelper
     internal sealed class OvlConfig
     {
         public static readonly string[] ItemNames = { "CpuUsage", "CpuTemp", "CpuPower", "GpuTemp", "GpuPower", "Vram", "Fps" };
-        public static readonly string[] ItemTitles = { "CPU usage", "CPU temp", "CPU power", "GPU temp", "GPU power", "VRAM used", "FPS" };
+        public static readonly string[] ItemTitles = { L.T("CPU usage"), L.T("CPU temp"), L.T("CPU power"), L.T("GPU temp"), L.T("GPU power"), L.T("VRAM used"), "FPS" };   // display only (OverlayForm checkboxes)
         public const int ItemCount = 7;
 
         public bool Enabled, Hotkey, Right, PerItem, ShowApi;
@@ -469,7 +469,7 @@ namespace MHelper
     internal static class OvlFonts
     {
         public static readonly string[] Keys = { "Default", "Orbitron", "Tomorrow" };
-        public static readonly string[] Titles = { "Default", "Orbitron", "Tomorrow" };
+        public static readonly string[] Titles = { L.T("Default"), "Orbitron", "Tomorrow" };   // display only (OverlayForm); Keys stay English
         private static readonly string[] Families = { null, "Orbitron Black", "Tomorrow" };
         private static readonly string[] Files = { null, "Orbitron.ttf", "Tomorrow-Bold.ttf" };
         private static readonly float[] SizeK = { 1f, 0.9f, 1f };   // similar visual size at the same pt
@@ -571,7 +571,7 @@ namespace MHelper
             get
             {
                 if (_hkError.Length > 0) return _hkError;
-                if (_running && _sampler != null && !_sampler.EtwRunning) return _sampler.EtwError.Length > 0 ? "FPS unavailable: " + _sampler.EtwError : "";
+                if (_running && _sampler != null && !_sampler.EtwRunning) return _sampler.EtwError.Length > 0 ? L.F("FPS unavailable: {0}", _sampler.EtwError) : "";
                 return "";
             }
         }
@@ -604,7 +604,7 @@ namespace MHelper
                 _win.ResetLayout();
                 if (wasRunning || _running) DoTick();
             }
-            catch (Exception ex) { _hkError = "Overlay: " + ex.Message; }
+            catch (Exception ex) { _hkError = L.F("Overlay: {0}", ex.Message); }
         }
 
         private void UpdateHotkey(bool want)
@@ -616,7 +616,7 @@ namespace MHelper
                 return;
             }
             if (_hk == null) _hk = new OvlHotkeyWindow(Toggle);
-            _hkError = _hk.Register(_cfg.HotkeyMods, _cfg.HotkeyVk) ? "" : "Hotkey " + OvlConfig.HotkeyText(_cfg.HotkeyMods, _cfg.HotkeyVk) + " is in use by another program.";
+            _hkError = _hk.Register(_cfg.HotkeyMods, _cfg.HotkeyVk) ? "" : L.F("Hotkey {0} is in use by another program.", OvlConfig.HotkeyText(_cfg.HotkeyMods, _cfg.HotkeyVk));
         }
 
         private void StartRun()

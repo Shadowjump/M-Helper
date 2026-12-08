@@ -37,15 +37,15 @@ namespace MHelper
         {
             switch (a)
             {
-                case HotkeyAction.MicMute: return "Mute / unmute microphone";
-                case HotkeyAction.CyclePerformanceMode: return "Switch performance mode";
-                case HotkeyAction.CoolerBoost: return "Toggle Cooler Boost";
-                case HotkeyAction.OpenMHelper: return "Open M-Helper";
-                case HotkeyAction.BluetoothSettings: return "Open Bluetooth settings";
-                case HotkeyAction.DisplayOff: return "Turn display off";
-                case HotkeyAction.WebcamToggle: return "Turn webcam on / off";
-                case HotkeyAction.ShowFanMode: return "Show fan mode (laptop switches it)";
-                default: return "Do nothing";
+                case HotkeyAction.MicMute: return L.T("Mute / unmute microphone");
+                case HotkeyAction.CyclePerformanceMode: return L.T("Switch performance mode");
+                case HotkeyAction.CoolerBoost: return L.T("Toggle Cooler Boost");
+                case HotkeyAction.OpenMHelper: return L.T("Open M-Helper");
+                case HotkeyAction.BluetoothSettings: return L.T("Open Bluetooth settings");
+                case HotkeyAction.DisplayOff: return L.T("Turn display off");
+                case HotkeyAction.WebcamToggle: return L.T("Turn webcam on / off");
+                case HotkeyAction.ShowFanMode: return L.T("Show fan mode (laptop switches it)");
+                default: return L.T("Do nothing");
             }
         }
 
@@ -67,14 +67,14 @@ namespace MHelper
         {
             switch (id)
             {
-                case "E071": return "Mic key";
-                case "E03D": return "Fan key (Fn + Up)";
-                case "E011": return "MSI Center key";
-                case "E057": return "Bluetooth key";
-                case "E026": return "Screen key (Fn + Right)";
-                case "E073": return "Crosshair key (Fn + Down)";
-                case "E075": return "Fn Lock (Esc)";
-                default: return "Key " + id;
+                case "E071": return L.T("Mic key");
+                case "E03D": return L.T("Fan key (Fn + Up)");
+                case "E011": return L.T("MSI Center key");
+                case "E057": return L.T("Bluetooth key");
+                case "E026": return L.T("Screen key (Fn + Right)");
+                case "E073": return L.T("Crosshair key (Fn + Down)");
+                case "E075": return L.T("Fn Lock (Esc)");
+                default: return L.F("Key {0}", id);
             }
         }
 
@@ -444,7 +444,7 @@ namespace MHelper
             _text = text ?? "";
             _accent = accent;
             int s = (int)Math.Round(16 * _dpi);
-            using (var f = new Font("Segoe UI Semibold", 11f * _dpi))
+            using (var f = L.UiFont("Segoe UI Semibold", 11f * _dpi, FontStyle.Regular))
             {
                 Size sz = TextRenderer.MeasureText(_text, f);
                 Size = new Size(sz.Width + s * 3, sz.Height + s * 2);
@@ -463,7 +463,7 @@ namespace MHelper
             int bar = Math.Max(3, (int)Math.Round(4 * _dpi));
             using (var b = new SolidBrush(_accent))
                 e.Graphics.FillRectangle(b, 0, 0, bar, Height);
-            using (var f = new Font("Segoe UI Semibold", 11f * _dpi))
+            using (var f = L.UiFont("Segoe UI Semibold", 11f * _dpi, FontStyle.Regular))
                 TextRenderer.DrawText(e.Graphics, _text, f, new Rectangle(bar, 0, Width - bar, Height), Color.FromArgb(242, 244, 248),
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
         }

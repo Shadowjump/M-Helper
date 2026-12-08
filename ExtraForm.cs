@@ -37,6 +37,7 @@ namespace MHelper
 
         public ExtraForm(MsiAcpi acpi, AppSettings settings)
         {
+            UiFit.Hook(this);
             _acpi = acpi;
             _settings = settings;
             _cats = settings.GetCategories();
@@ -44,7 +45,7 @@ namespace MHelper
             AutoScaleMode = AutoScaleMode.None;
             _dpi = UiDpi.GetScale(this);
 
-            Text = "M-Helper — Extra Settings";
+            Text = L.T("M-Helper — Extra Settings");
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.CenterScreen;
@@ -94,7 +95,7 @@ namespace MHelper
             var hdr = new Panel { Location = new Point(1, 1), Size = new Size(ClientSize.Width - 2, S(40)), BackColor = BgWindow };
             var lblHdr = new Label
             {
-                Text = "Extra Settings",
+                Text = L.T("Extra Settings"),
                 Font = UiFonts.SubWindowTitle,
                 ForeColor = TextPrimary,
                 Location = new Point(pad - 1, S(10)),
@@ -127,10 +128,10 @@ namespace MHelper
             // --- CARD 1: VERIFIED EC HARDWARE SWITCHES ---
             if (_cats.ShowHardwareSwitches)
             {
-                var cardHw = CreateCard(pad, y, w, S(116), "HARDWARE SWITCHES");
+                var cardHw = CreateCard(pad, y, w, S(116), L.T("HARDWARE SWITCHES"));
                 _chkWebcam = new CheckBox
                 {
-                    Text = "Webcam Hardware Power",
+                    Text = L.T("Webcam Hardware Power"),
                     ForeColor = TextPrimary,
                     Location = new Point(cpad, S(32)),
                     AutoSize = true,
@@ -141,13 +142,13 @@ namespace MHelper
                 {
                     if (_loading || _acpi == null || !_acpi.CanWrite) return;
                     bool ok = _acpi.SetWebcamEnabled(_chkWebcam.Checked);
-                    SetStatus(ok ? ("Webcam hardware switch " + (_chkWebcam.Checked ? "ON." : "OFF.")) : "Failed to toggle webcam switch.", !ok);
+                    SetStatus(ok ? (_chkWebcam.Checked ? L.T("Webcam hardware switch ON.") : L.T("Webcam hardware switch OFF.")) : L.T("Failed to toggle webcam switch."), !ok);
                     RefreshStateAsync();
                 };
 
                 _chkFnWinSwap = new CheckBox
                 {
-                    Text = "Swap Fn ↔ Windows Key",
+                    Text = L.T("Swap Fn ↔ Windows Key"),
                     ForeColor = TextPrimary,
                     Location = new Point(cpad, S(60)),
                     AutoSize = true,
@@ -158,13 +159,13 @@ namespace MHelper
                 {
                     if (_loading || _acpi == null || !_acpi.CanWrite) return;
                     bool ok = _acpi.SetFnWinSwap(_chkFnWinSwap.Checked);
-                    SetStatus(ok ? ("Fn ↔ Windows key swap " + (_chkFnWinSwap.Checked ? "ON." : "OFF.")) : "Failed to toggle Fn/Win swap.", !ok);
+                    SetStatus(ok ? (_chkFnWinSwap.Checked ? L.T("Fn ↔ Windows key swap ON.") : L.T("Fn ↔ Windows key swap OFF.")) : L.T("Failed to toggle Fn/Win swap."), !ok);
                     RefreshStateAsync();
                 };
 
                 var lblKbdNote = new Label
                 {
-                    Text = "Keyboard RGB is on the main popup (Fn+F8 also works).",
+                    Text = L.T("Keyboard RGB is on the main popup (Fn+F8 also works)."),
                     Font = UiFonts.Regular80,
                     ForeColor = TextMuted,
                     Location = new Point(cpad, S(89)),
@@ -180,10 +181,10 @@ namespace MHelper
             // --- CARD 2: MSI BACKGROUND SERVICES ---
             if (_cats.ShowMsiServices)
             {
-                var cardSvc = CreateCard(pad, y, w, S(102), "MSI CENTER BACKGROUND SERVICES");
+                var cardSvc = CreateCard(pad, y, w, S(102), L.T("MSI CENTER BACKGROUND SERVICES"));
                 _lblMsiSvc = new Label
                 {
-                    Text = "Checking MSI services...",
+                    Text = L.T("Checking MSI services..."),
                     ForeColor = TextMuted,
                     Font = UiFonts.Regular85,
                     Location = new Point(cpad, S(30)),
@@ -191,12 +192,12 @@ namespace MHelper
                     UseMnemonic = false
                 };
                 int bw2 = (w - cpad * 2 - S(8)) / 2;
-                _btnStopSvc = CreateButton("Stop & Disable MSI", cpad, S(56), bw2, S(30));
+                _btnStopSvc = CreateButton(L.T("Stop & Disable MSI"), cpad, S(56), bw2, S(30));
                 _btnStopSvc.BackColor = AccentRed;
                 _btnStopSvc.FlatAppearance.BorderColor = AccentRed;
                 _btnStopSvc.Click += delegate { RunServiceAction(true); };
 
-                _btnStartSvc = CreateButton("Restore MSI Services", cpad + bw2 + S(8), S(56), bw2, S(30));
+                _btnStartSvc = CreateButton(L.T("Restore MSI Services"), cpad + bw2 + S(8), S(56), bw2, S(30));
                 _btnStartSvc.Click += delegate { RunServiceAction(false); };
 
                 cardSvc.Controls.AddRange(new Control[] { _lblMsiSvc, _btnStopSvc, _btnStartSvc });
@@ -224,7 +225,7 @@ namespace MHelper
             if (_busyServices || _btnStopSvc == null) return;
             _busyServices = true;
             _btnStopSvc.Enabled = _btnStartSvc.Enabled = false;
-            SetStatus(stopAndDisable ? "Stopping & disabling MSI services..." : "Restoring MSI services...", false);
+            SetStatus(stopAndDisable ? L.T("Stopping & disabling MSI services...") : L.T("Restoring MSI services..."), false);
 
             ThreadPool.QueueUserWorkItem(delegate
             {
@@ -241,7 +242,7 @@ namespace MHelper
                             _busyServices = false;
                             if (IsDisposed || _btnStopSvc == null) return;
                             _btnStopSvc.Enabled = _btnStartSvc.Enabled = true;
-                            SetStatus((stopAndDisable ? "Stopped & disabled " : "Restored ") + count + " MSI service(s).", false);
+                            SetStatus(stopAndDisable ? L.F("Stopped & disabled {0} MSI service(s).", count) : L.F("Restored {0} MSI service(s).", count), false);
                             RefreshStateAsync();
                         }));
                     }
@@ -295,12 +296,12 @@ namespace MHelper
                                     {
                                         if (installed == 0)
                                         {
-                                            _lblMsiSvc.Text = "No MSI Center services installed (clean!).";
+                                            _lblMsiSvc.Text = L.T("No MSI Center services installed (clean!).");
                                             _lblMsiSvc.ForeColor = AccentGreen;
                                         }
                                         else
                                         {
-                                            _lblMsiSvc.Text = string.Format("MSI Services running: {0} / {1} installed", running, installed);
+                                            _lblMsiSvc.Text = L.F("MSI Services running: {0} / {1} installed", running, installed);
                                             _lblMsiSvc.ForeColor = running > 0 ? AccentAmber : AccentGreen;
                                         }
                                     }

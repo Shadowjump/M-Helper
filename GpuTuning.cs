@@ -24,7 +24,9 @@ namespace MHelper
     // Only call from the open window, the explicit Apply, or ApplySaved (use a background thread: may run nvidia-smi).
     internal static class GpuTuning
     {
-        public const string AsleepMessage = "GPU is asleep, settings apply when a game starts.";
+        public const string AsleepMessage = "GPU is asleep, settings apply when a game starts.";   // English: IsAsleepError compares it
+        /// <summary>AsleepMessage for display (same text, translated).</summary>
+        public static string AsleepText { get { return L.T("GPU is asleep, settings apply when a game starts."); } }
         public const int LimitMin = 500, LimitMax = 3200;
         private const int KeyDefaultCoreMin = -250, KeyDefaultMemMin = -500, DefaultMemMax = 1500;
 
@@ -53,7 +55,7 @@ namespace MHelper
         private static T Fn<T>(uint id) where T : class
         {
             IntPtr p = QueryInterface(id);
-            if (p == IntPtr.Zero) throw new InvalidOperationException("NVAPI function missing.");
+            if (p == IntPtr.Zero) throw new InvalidOperationException(L.T("NVAPI function missing."));
             return Marshal.GetDelegateForFunctionPointer(p, typeof(T)) as T;
         }
 
@@ -114,9 +116,9 @@ namespace MHelper
         private static string Err(int rc)
         {
             if (rc == NotPowered) return AsleepMessage;
-            if (rc == NeedsAdmin) return "Needs administrator rights.";
-            if (rc == NotSupported) return "This GPU/driver does not allow clock offsets.";
-            return "NVIDIA driver error " + rc + ".";
+            if (rc == NeedsAdmin) return L.T("Needs administrator rights.");
+            if (rc == NotSupported) return L.T("This GPU/driver does not allow clock offsets.");
+            return L.F("NVIDIA driver error {0}.", rc);
         }
 
         private static void Defaults(string name, GpuClockInfo i)
@@ -148,7 +150,7 @@ namespace MHelper
             error = null;
             lock (Gate)
             {
-                if (!EnsureInit()) { error = "No laptop NVIDIA GPU found."; return null; }
+                if (!EnsureInit()) { error = L.T("No laptop NVIDIA GPU found."); return null; }
                 var info = new GpuClockInfo { Name = _name };
                 Defaults(_name, info);
                 try
@@ -163,7 +165,7 @@ namespace MHelper
                         info.Awake = true;
                         info.Editable = (Marshal.ReadInt32(buf, 4) & 1) != 0;
                         int po = FindP0(buf);
-                        if (po < 0) { error = "P0 state not reported."; return info; }
+                        if (po < 0) { error = L.T("P0 state not reported."); return info; }
                         int nC = Marshal.ReadInt32(buf, 12);
                         for (int c = 0; c < nC && c < 8; c++)
                         {
@@ -226,7 +228,7 @@ namespace MHelper
             error = null;
             lock (Gate)
             {
-                if (!EnsureInit()) { error = "No laptop NVIDIA GPU found."; return false; }
+                if (!EnsureInit()) { error = L.T("No laptop NVIDIA GPU found."); return false; }
                 try
                 {
                     int rc;
@@ -258,7 +260,7 @@ namespace MHelper
                     if (after != null && after.Awake &&
                         (Math.Abs(after.CoreMhz - coreMhz) > 5 || Math.Abs(after.MemMhz - memMhz) > 5))
                     {
-                        error = "The driver did not accept the values (read back " + after.CoreMhz + "/" + after.MemMhz + " MHz).";
+                        error = L.F("The driver did not accept the values (read back {0}/{1} MHz).", after.CoreMhz, after.MemMhz);
                         return false;
                     }
                     return true;
@@ -281,13 +283,13 @@ namespace MHelper
             error = null;
             lock (Gate)
             {
-                if (!EnsureInit()) { error = "No laptop NVIDIA GPU found."; return false; }
+                if (!EnsureInit()) { error = L.T("No laptop NVIDIA GPU found."); return false; }
                 try
                 {
                     int rc;
                     if (!Awake(out rc)) { error = AsleepMessage; return false; }
                     string exe = FindSmi();
-                    if (exe == null) { error = "nvidia-smi not found."; return false; }
+                    if (exe == null) { error = L.T("nvidia-smi not found."); return false; }
                     string args;
                     if (maxMhz.HasValue && maxMhz.Value > 0)
                     {
@@ -303,11 +305,11 @@ namespace MHelper
                     using (Process p = Process.Start(psi))
                     {
                         string o = p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd();
-                        if (!p.WaitForExit(20000)) { try { p.Kill(); } catch { } error = "nvidia-smi timed out."; return false; }
+                        if (!p.WaitForExit(20000)) { try { p.Kill(); } catch { } error = L.T("nvidia-smi timed out."); return false; }
                         if (p.ExitCode != 0)
                         {
                             o = o.Trim();
-                            error = "nvidia-smi failed" + (o.Length > 0 ? ": " + o.Split('\n')[0].Trim() : ".");
+                            error = o.Length > 0 ? L.F("nvidia-smi failed: {0}", o.Split('\n')[0].Trim()) : L.T("nvidia-smi failed.");
                             return false;
                         }
                     }
