@@ -57,7 +57,7 @@ namespace MHelper
             AutoScaleMode = AutoScaleMode.None;
             _dpi = UiDpi.GetScale(this);
 
-            Text = "M-Helper — Overlay";
+            Text = L.T("M-Helper — Overlay");
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.CenterScreen;
@@ -107,7 +107,7 @@ namespace MHelper
             var hdr = new Panel { Location = new Point(1, 1), Size = new Size(ClientSize.Width - 2, S(40)), BackColor = BgWindow };
             var lblHdr = new Label
             {
-                Text = "In-game overlay",
+                Text = L.T("In-game overlay"),
                 Font = UiFonts.SubWindowTitle,
                 ForeColor = TextPrimary,
                 Location = new Point(pad - 1, S(10)),
@@ -137,23 +137,23 @@ namespace MHelper
             int y = hdr.Bottom + S(4);
 
             // --- CARD 1: ON / POSITION ---
-            var c1 = CreateCard(pad, y, w, S(160), "OVERLAY");
-            _chkEnabled = CreateCheck("Show the stats overlay", cpad, S(30));
+            var c1 = CreateCard(pad, y, w, S(160), L.T("OVERLAY"));
+            _chkEnabled = CreateCheck(L.T("Show the stats overlay"), cpad, S(30));
             _chkEnabled.Checked = cfg.Enabled;
-            _chkEnabled.CheckedChanged += delegate { if (!_loading) Change("Ovl.Enabled", _chkEnabled.Checked, _chkEnabled.Checked ? "Overlay on." : "Overlay off."); };
-            _chkHotkey = CreateCheck("Show / hide with a hotkey", cpad, S(56));
+            _chkEnabled.CheckedChanged += delegate { if (!_loading) Change("Ovl.Enabled", _chkEnabled.Checked, _chkEnabled.Checked ? L.T("Overlay on.") : L.T("Overlay off.")); };
+            _chkHotkey = CreateCheck(L.T("Show / hide with a hotkey"), cpad, S(56));
             _chkHotkey.Checked = cfg.Hotkey;
-            _chkHotkey.CheckedChanged += delegate { if (!_loading) Change("Ovl.Hotkey", _chkHotkey.Checked, _chkHotkey.Checked ? "Hotkey on." : "Hotkey off."); };
+            _chkHotkey.CheckedChanged += delegate { if (!_loading) Change("Ovl.Hotkey", _chkHotkey.Checked, _chkHotkey.Checked ? L.T("Hotkey on.") : L.T("Hotkey off.")); };
             _btnHotkey = CreateButton(OvlConfig.HotkeyText(cfg.HotkeyMods, cfg.HotkeyVk), S(250), S(52), inner - S(250) + cpad, S(28));
             _btnHotkey.Click += delegate { StartRecording(); };
             c1.Controls.AddRange(new Control[] { _chkEnabled, _chkHotkey, _btnHotkey });
 
-            c1.Controls.Add(MutedLabel("Position", cpad, S(92)));
-            _btnLeft = CreateButton("Top left", S(110), S(86), S(100), S(28));
-            _btnRight = CreateButton("Top right", S(216), S(86), S(100), S(28));
+            c1.Controls.Add(MutedLabel(L.T("Position"), cpad, S(92)));
+            _btnLeft = CreateButton(L.T("Top left"), S(110), S(86), S(100), S(28));
+            _btnRight = CreateButton(L.T("Top right"), S(216), S(86), S(100), S(28));
             _btnLeft.Click += delegate { SetPosition(false); };
             _btnRight.Click += delegate { SetPosition(true); };
-            c1.Controls.Add(MutedLabel("Update every", cpad, S(126)));
+            c1.Controls.Add(MutedLabel(L.T("Update every"), cpad, S(126)));
             _btnHalf = CreateButton("0.5 s", S(110), S(120), S(100), S(28));
             _btnOne = CreateButton("1 s", S(216), S(120), S(100), S(28));
             _btnHalf.Click += delegate { SetInterval(500); };
@@ -163,8 +163,8 @@ namespace MHelper
             y += c1.Height + S(10);
 
             // --- CARD 2: LOOK ---
-            var c2 = CreateCard(pad, y, w, S(236), "LOOK");
-            c2.Controls.Add(MutedLabel("Font", cpad, S(38)));
+            var c2 = CreateCard(pad, y, w, S(236), L.T("LOOK"));
+            c2.Controls.Add(MutedLabel(L.T("Font"), cpad, S(38)));
             for (int i = 0; i < _btnFont.Length; i++)
             {
                 int fi = i;
@@ -172,7 +172,7 @@ namespace MHelper
                 _btnFont[i].Click += delegate { SetFont(OvlFonts.Keys[fi]); };
                 c2.Controls.Add(_btnFont[i]);
             }
-            c2.Controls.Add(MutedLabel("Text size", cpad, S(72)));
+            c2.Controls.Add(MutedLabel(L.T("Text size"), cpad, S(72)));
             _sliderFont = new ModernSlider(9, 24, cfg.FontPt, 1, AccentBlue) { Location = new Point(S(110), S(66)), Size = new Size(S(250), S(26)) };
             _lblFont = new Label { Font = UiFonts.Semibold85, ForeColor = TextPrimary, Location = new Point(S(370), S(72)), AutoSize = true, UseMnemonic = false, Text = cfg.FontPt + " pt" };
             _sliderFont.ValueChanged += delegate
@@ -180,8 +180,8 @@ namespace MHelper
                 _lblFont.Text = _sliderFont.Value + " pt";
                 if (!_loading) Change("Ovl.FontSize", _sliderFont.Value, null);
             };
-            _sliderFont.ValueCommitted += delegate { CommitSave("Text size " + _sliderFont.Value + " pt."); };
-            c2.Controls.Add(MutedLabel("Background", cpad, S(104)));
+            _sliderFont.ValueCommitted += delegate { CommitSave(L.F("Text size {0} pt.", _sliderFont.Value)); };
+            c2.Controls.Add(MutedLabel(L.T("Background"), cpad, S(104)));
             _sliderOpacity = new ModernSlider(0, 80, cfg.Opacity, 5, AccentBlue) { Location = new Point(S(110), S(98)), Size = new Size(S(250), S(26)) };
             _lblOpacity = new Label { Font = UiFonts.Semibold85, ForeColor = TextPrimary, Location = new Point(S(370), S(104)), AutoSize = true, UseMnemonic = false, Text = cfg.Opacity + " %" };
             _sliderOpacity.ValueChanged += delegate
@@ -189,7 +189,7 @@ namespace MHelper
                 _lblOpacity.Text = _sliderOpacity.Value + " %";
                 if (!_loading) Change("Ovl.Opacity", _sliderOpacity.Value, null);
             };
-            _sliderOpacity.ValueCommitted += delegate { CommitSave("Background " + _sliderOpacity.Value + " %."); };
+            _sliderOpacity.ValueCommitted += delegate { CommitSave(L.F("Background {0} %.", _sliderOpacity.Value)); };
             c2.Controls.AddRange(new Control[] { _sliderFont, _lblFont, _sliderOpacity, _lblOpacity });
             // Live preview, drawn by the same painter as the in-game overlay.
             _prevPainter = new OvlPainter { Scale = _dpi };
@@ -200,7 +200,7 @@ namespace MHelper
             y += c2.Height + S(10);
 
             // --- CARD 3: ITEMS + COLOURS ---
-            var c3 = CreateCard(pad, y, w, S(166), "ROWS, ITEMS AND COLOURS");
+            var c3 = CreateCard(pad, y, w, S(166), L.T("ROWS, ITEMS AND COLOURS"));
             int cellW = S(124), cellX0 = cpad + S(42);
             string[] rowNames = { "CPU", "GPU", "FPS" };
             for (int r = 0; r < 3; r++)
@@ -226,11 +226,11 @@ namespace MHelper
                 c3.Controls.Add(_chkItem[i]);
                 c3.Controls.Add(_swItem[i]);
             }
-            _chkApi = CreateCheck("Graphics API name", cellX0 + cellW, S(30) + 2 * S(32) + S(4));
+            _chkApi = CreateCheck(L.T("Graphics API name"), cellX0 + cellW, S(30) + 2 * S(32) + S(4));
             _chkApi.Checked = cfg.ShowApi;
             _chkApi.CheckedChanged += delegate { if (!_loading) Change("Ovl.ShowApi", _chkApi.Checked, null); };
             c3.Controls.Add(_chkApi);
-            _chkPerItem = CreateCheck("A different colour for each item", cpad, S(30) + 3 * S(32) + S(4));
+            _chkPerItem = CreateCheck(L.T("A different colour for each item"), cpad, S(30) + 3 * S(32) + S(4));
             _chkPerItem.Checked = cfg.PerItem;
             _chkPerItem.CheckedChanged += delegate
             {
@@ -268,9 +268,9 @@ namespace MHelper
             if (_recording) return;
             _recording = true;
             if (_service != null) _service.SuspendHotkey();   // so pressing the current combo reaches this window
-            _btnHotkey.Text = "Press keys...  (Esc = cancel)";
+            _btnHotkey.Text = L.T("Press keys...  (Esc = cancel)");
             _btnHotkey.ForeColor = AccentAmber;
-            ShowStatus("Press the key combination you want, e.g. Ctrl+Alt+O or F10.", false);
+            ShowStatus(L.T("Press the key combination you want, e.g. Ctrl+Alt+O or F10."), false);
         }
 
         private void StopRecording(string msg)
@@ -294,7 +294,7 @@ namespace MHelper
                 bool fKey = key >= Keys.F1 && key <= Keys.F24;
                 if (mods == Keys.None && !fKey)
                 {
-                    ShowStatus("Add Ctrl, Alt or Shift (only F-keys work alone).", true);
+                    ShowStatus(L.T("Add Ctrl, Alt or Shift (only F-keys work alone)."), true);
                     return true;
                 }
                 int m = ((mods & Keys.Alt) != 0 ? 1 : 0) | ((mods & Keys.Control) != 0 ? 2 : 0) | ((mods & Keys.Shift) != 0 ? 4 : 0);
@@ -303,7 +303,7 @@ namespace MHelper
                 if (!_chkHotkey.Checked) { _loading = true; _chkHotkey.Checked = true; _loading = false; _settings.SetExtra("Ovl.Hotkey", true); }
                 string text = OvlConfig.HotkeyText(m, (int)key);
                 StopRecording(text);
-                CommitSave("Hotkey set to " + text + ".");
+                CommitSave(L.F("Hotkey set to {0}.", text));
                 return true;
             }
             return base.ProcessCmdKey(ref msg, keyData);
@@ -338,7 +338,7 @@ namespace MHelper
             string err;
             bool ok = _settings.Save(out err);
             if (ok) _dirty = false;
-            ShowStatus(ok ? okMsg : "Could not save: " + err, !ok);
+            ShowStatus(ok ? okMsg : L.F("Could not save: {0}", err), !ok);
         }
 
         private void ShowStatus(string msg, bool warn)
@@ -353,7 +353,7 @@ namespace MHelper
         {
             _settings.SetExtra("Ovl.Font", key);
             RefreshSegments();
-            CommitSave("Font: " + OvlFonts.Titles[Array.IndexOf(OvlFonts.Keys, key)] + ".");
+            CommitSave(L.F("Font: {0}.", OvlFonts.Titles[Array.IndexOf(OvlFonts.Keys, key)]));
         }
 
         // A game-like backdrop (sky, ground) so the outline can be judged on light and dark areas.
@@ -379,14 +379,14 @@ namespace MHelper
         {
             _settings.SetExtra("Ovl.Position", right ? "TopRight" : "TopLeft");
             RefreshSegments();
-            CommitSave(right ? "Top right." : "Top left.");
+            CommitSave(right ? L.T("Top right.") : L.T("Top left."));
         }
 
         private void SetInterval(int ms)
         {
             _settings.SetExtra("Ovl.Interval", ms);
             RefreshSegments();
-            CommitSave(ms == 500 ? "Updating every 0.5 s." : "Updating every 1 s.");
+            CommitSave(ms == 500 ? L.T("Updating every 0.5 s.") : L.T("Updating every 1 s."));
         }
 
         private void RefreshSegments()
@@ -440,7 +440,7 @@ namespace MHelper
             if (!picked.HasValue) return;
             _settings.SetExtra("Ovl.ColRow" + (row + 1), OvlConfig.ToHex(picked.Value));
             RefreshColors();
-            CommitSave("Colour set.");
+            CommitSave(L.T("Colour set."));
         }
 
         private void PickItemColor(int item)
@@ -450,7 +450,7 @@ namespace MHelper
             if (!picked.HasValue) return;
             _settings.SetExtra("Ovl.Col" + OvlConfig.ItemNames[item], OvlConfig.ToHex(picked.Value));
             RefreshColors();
-            CommitSave("Colour set.");
+            CommitSave(L.T("Colour set."));
         }
 
         // ---- widgets (same look as the other sub-windows) ----

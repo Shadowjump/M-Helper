@@ -10,6 +10,9 @@ if (-not (Test-Path $csc)) {
 $outExe = if ($Out) { $Out } else { Join-Path $dir "M-Helper.exe" }
 
 Push-Location $dir   # /resource paths are relative: csc rejects a quoted path with spaces there
+# UI translations: every lang\<code>.json is embedded as MHelper.Lang.<code>.json (see Lang.cs).
+$langRes = @(Get-ChildItem -Path (Join-Path $dir 'lang') -Filter '*.json' -ErrorAction SilentlyContinue |
+    Sort-Object Name | ForEach-Object { "/resource:lang\$($_.Name),MHelper.Lang.$($_.Name)" })
 & $csc `
     /nologo `
     /target:winexe `
@@ -29,6 +32,8 @@ Push-Location $dir   # /resource paths are relative: csc rejects a quoted path w
     /r:System.Web.Extensions.dll `
     /resource:fonts\Orbitron.ttf,MHelper.Fonts.Orbitron.ttf `
     /resource:fonts\Tomorrow-Bold.ttf,MHelper.Fonts.Tomorrow-Bold.ttf `
+    $langRes `
+    "$(Join-Path $dir 'Lang.cs')" `
     "$(Join-Path $dir 'AssemblyInfo.cs')" `
     "$(Join-Path $dir 'MsiAcpi.cs')" `
     "$(Join-Path $dir 'FirmwareGpuSwitch.cs')" `

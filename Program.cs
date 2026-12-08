@@ -82,6 +82,8 @@ namespace MHelper
             }
         }
 
+        internal const string RelaunchArg = "--relaunch";
+
         [STAThread]
         private static int Main(string[] args)
         {
@@ -89,7 +91,9 @@ namespace MHelper
             bool isTrayLaunch = args.Length == 1 && string.Equals(args[0], "--tray", StringComparison.OrdinalIgnoreCase);
             // Started by the self-updater: open the UI once the old instance has exited.
             bool isAfterUpdate = args.Length == 1 && string.Equals(args[0], Updater.RestartArg, StringComparison.OrdinalIgnoreCase);
-            if (args.Length > 0 && !isTrayLaunch && !isAfterUpdate)
+            // Restarted from Settings after a language change: wait for the old instance like after an update.
+            bool isRelaunch = args.Length == 1 && string.Equals(args[0], RelaunchArg, StringComparison.OrdinalIgnoreCase);
+            if (args.Length > 0 && !isTrayLaunch && !isAfterUpdate && !isRelaunch)
             {
                 IntPtr stdOut = GetStdHandle(StdOutputHandle);
                 if (stdOut == IntPtr.Zero || stdOut == new IntPtr(-1))
@@ -104,7 +108,7 @@ namespace MHelper
                 bool ownsMutex = false;
                 try
                 {
-                    try { ownsMutex = singleInstance.WaitOne(isAfterUpdate ? 20000 : 0, false); }
+                    try { ownsMutex = singleInstance.WaitOne(isAfterUpdate || isRelaunch ? 20000 : 0, false); }
                     catch (AbandonedMutexException) { ownsMutex = true; }
 
                     if (!ownsMutex)
@@ -124,6 +128,7 @@ namespace MHelper
                     using (EventWaitHandle activateEvent = TryCreateActivateEvent())
                     using (var settings = AppSettings.Load())
                     {
+                        L.Init(settings.GetExtra(L.SettingKey, L.Auto)); // before any form or static UI text
                         UiFonts.SetLargeText(settings.GetLargeText());
                         Application.EnableVisualStyles();
                         Application.SetCompatibleTextRenderingDefault(false);

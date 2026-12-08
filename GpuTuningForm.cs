@@ -42,7 +42,7 @@ namespace MHelper
             AutoScaleMode = AutoScaleMode.None;
             _dpi = UiDpi.GetScale(this);
 
-            Text = "M-Helper — GPU tuning";
+            Text = L.T("M-Helper — GPU tuning");
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.CenterScreen;
@@ -88,7 +88,7 @@ namespace MHelper
             _hdr = new Panel { Location = new Point(1, 1), Size = new Size(ClientSize.Width - 2, S(40)), BackColor = BgWindow };
             var lblHdr = new Label
             {
-                Text = "GPU tuning", Font = UiFonts.SubWindowTitle, ForeColor = TextPrimary,
+                Text = L.T("GPU tuning"), Font = UiFonts.SubWindowTitle, ForeColor = TextPrimary,
                 Location = new Point(pad - 1, S(10)), AutoSize = true, UseMnemonic = false
             };
             var btnClose = new Button
@@ -109,7 +109,7 @@ namespace MHelper
             string gpuName = GpuTuning.GpuName;
             _lblName = new Label
             {
-                Text = gpuName.Length > 0 ? gpuName : "No NVIDIA laptop GPU found",
+                Text = gpuName.Length > 0 ? gpuName : L.T("No NVIDIA laptop GPU found"),
                 Font = UiFonts.Regular83, ForeColor = TextMuted, Location = new Point(pad, y),
                 Size = new Size(w, S(18)), AutoEllipsis = true, UseMnemonic = false
             };
@@ -120,14 +120,14 @@ namespace MHelper
             int sx = cpad - S(4), sw = iw + S(8);
 
             // --- CARD: CLOCK OFFSETS ---
-            var card = CreateCard(pad, y, w, S(246), "CLOCK OFFSETS");
-            _lblCore = Caption("Core offset", cpad, S(32));
+            var card = CreateCard(pad, y, w, S(246), L.T("CLOCK OFFSETS"));
+            _lblCore = Caption(L.T("Core offset"), cpad, S(32));
             _coreVal = ValueText(cpad, S(32), iw);
             _sCore = Slider(d.CoreMin, d.CoreMax, 0, 5, sx, S(52), sw);
-            _lblMem = Caption("Memory offset", cpad, S(86));
+            _lblMem = Caption(L.T("Memory offset"), cpad, S(86));
             _memVal = ValueText(cpad, S(86), iw);
             _sMem = Slider(d.MemMin, d.MemMax, 0, 10, sx, S(106), sw);
-            _chkLimit = new CheckBox { Text = "Max clock limit", ForeColor = TextPrimary, Location = new Point(cpad, S(140)), AutoSize = true, UseMnemonic = false };
+            _chkLimit = new CheckBox { Text = L.T("Max clock limit"), ForeColor = TextPrimary, Location = new Point(cpad, S(140)), AutoSize = true, UseMnemonic = false };
             _lblLimit = new Label
             {
                 Font = UiFonts.Regular85, ForeColor = TextPrimary, AutoSize = false, TextAlign = ContentAlignment.MiddleRight,
@@ -136,7 +136,7 @@ namespace MHelper
             _sLimit = Slider(GpuTuning.LimitMin, GpuTuning.LimitMax, 2000, 10, sx, S(162), sw);
             _chkStartup = new CheckBox
             {
-                Text = "Apply on startup and after mode changes", ForeColor = TextPrimary,
+                Text = L.T("Apply on startup and after mode changes"), ForeColor = TextPrimary,
                 Location = new Point(cpad, S(204)), AutoSize = true, UseMnemonic = false
             };
             card.Controls.AddRange(new Control[] { _lblCore, _coreVal, _sCore, _lblMem, _memVal, _sMem, _chkLimit, _lblLimit, _sLimit, _chkStartup });
@@ -156,12 +156,12 @@ namespace MHelper
             _sMem.ValueChanged += delegate { RefreshLabels(); };
             _sLimit.ValueChanged += delegate { RefreshLabels(); };
 
-            _btnApply = CreateButton("Apply", pad, y, S(90), S(30));
+            _btnApply = CreateButton(L.T("Apply"), pad, y, S(90), S(30));
             _btnApply.BackColor = AccentBlue;
             _btnApply.Click += delegate { DoApply(false); };
-            _btnReset = CreateButton("Reset", pad + S(98), y, S(90), S(30));
+            _btnReset = CreateButton(L.T("Reset"), pad + S(98), y, S(90), S(30));
             _btnReset.Click += delegate { DoApply(true); };
-            _btnRead = CreateButton("Read now (wakes GPU)", pad + S(196), y, w - S(196), S(30));
+            _btnRead = CreateButton(L.T("Read now (wakes GPU)"), pad + S(196), y, w - S(196), S(30));
             _btnRead.Visible = false;
             _btnRead.Click += delegate { ReadGpu(true); };
             Controls.AddRange(new Control[] { _btnApply, _btnReset, _btnRead });
@@ -169,7 +169,7 @@ namespace MHelper
 
             _lblNow = new Label
             {
-                Text = "Reading GPU...", Font = UiFonts.Regular80, ForeColor = TextMuted,
+                Text = L.T("Reading GPU..."), Font = UiFonts.Regular80, ForeColor = TextMuted,
                 Location = new Point(pad, y), Size = new Size(w, S(18)), UseMnemonic = false
             };
             y += S(22);
@@ -182,23 +182,26 @@ namespace MHelper
             y += S(42);
             ClientSize = new Size(ClientSize.Width, y);
 
-            _tips.SetToolTip(_sCore, "Raise in small steps; if a game crashes or glitches, lower it.");
-            _tips.SetToolTip(_sMem, "Memory is touchier than core: raise it in small steps and lower it if a game crashes.");
-            _tips.SetToolTip(_chkLimit, "Caps the highest GPU speed. Lowers heat and fan noise, costs some performance.");
-            _tips.SetToolTip(_sLimit, "Highest GPU clock allowed (MHz).");
-            _tips.SetToolTip(_chkStartup, "Re-applies these values when M-Helper starts and when the performance mode changes.\nThe sleeping GPU is never woken for this.");
-            _tips.SetToolTip(_btnReset, "Set both offsets to 0 and remove the clock limit.");
-            _tips.SetToolTip(_btnRead, "Wakes the GPU once to show its current offsets.");
+            _tips.SetToolTip(_sCore, L.T("Raise in small steps; if a game crashes or glitches, lower it."));
+            _tips.SetToolTip(_sMem, L.T("Memory is touchier than core: raise it in small steps and lower it if a game crashes."));
+            _tips.SetToolTip(_chkLimit, L.T("Caps the highest GPU speed. Lowers heat and fan noise, costs some performance."));
+            _tips.SetToolTip(_sLimit, L.T("Highest GPU clock allowed (MHz)."));
+            _tips.SetToolTip(_chkStartup, L.T("Re-applies these values when M-Helper starts and when the performance mode changes.\nThe sleeping GPU is never woken for this."));
+            _tips.SetToolTip(_btnReset, L.T("Set both offsets to 0 and remove the clock limit."));
+            _tips.SetToolTip(_btnRead, L.T("Wakes the GPU once to show its current offsets."));
         }
 
         private static string Signed(int v) { return (v > 0 ? "+" : "") + v + " MHz"; }
+
+        // GpuTuning errors are translated where built, except AsleepMessage (kept English for IsAsleepError).
+        private static string ErrText(string err) { return GpuTuning.IsAsleepError(err) ? GpuTuning.AsleepText : err; }
 
         private void RefreshLabels()
         {
             if (_sLimit == null || _lblLimit == null) return;
             _coreVal.Text = Signed(_sCore.Value);
             _memVal.Text = Signed(_sMem.Value);
-            _lblLimit.Text = _chkLimit.Checked ? _sLimit.Value + " MHz" : "No limit";
+            _lblLimit.Text = _chkLimit.Checked ? _sLimit.Value + " MHz" : L.T("No limit");
             _lblLimit.ForeColor = _chkLimit.Checked ? TextPrimary : TextMuted;
             _sLimit.Enabled = _chkLimit.Checked;
         }
@@ -234,7 +237,7 @@ namespace MHelper
             _settings.SetExtra(GpuTuning.KeyMem, _sMem.Value);
             _settings.SetExtra(GpuTuning.KeyLimit, _chkLimit.Checked ? _sLimit.Value : 0);
             string err;
-            if (!_settings.Save(out err)) SetStatus("Could not save: " + err, true);
+            if (!_settings.Save(out err)) SetStatus(L.F("Could not save: {0}", err), true);
             if (_onChanged != null) _onChanged();
         }
 
@@ -261,7 +264,7 @@ namespace MHelper
             int? limit = _chkLimit.Checked ? (int?)_sLimit.Value : null;
             bool startup = _chkStartup.Checked;
             SetBusy(true);
-            SetStatus("Applying...", false);
+            SetStatus(L.T("Applying..."), false);
             ThreadPool.QueueUserWorkItem(delegate
             {
                 string e1, e2 = null;
@@ -271,16 +274,17 @@ namespace MHelper
                 string msg; bool warn;
                 if (!ok1 && GpuTuning.IsAsleepError(e1))
                 {
-                    msg = startup ? "Saved. " + GpuTuning.AsleepMessage
-                                  : "Saved, but the GPU is asleep. Turn on \"Apply on startup\" so it applies when a game starts.";
+                    msg = startup ? L.F("Saved. {0}", GpuTuning.AsleepText)
+                                  : L.T("Saved, but the GPU is asleep. Turn on \"Apply on startup\" so it applies when a game starts.");
                     warn = true;
                 }
                 else if (!ok1) { msg = e1; warn = true; }
-                else if (!ok2) { msg = "Offsets applied. Clock limit: " + e2; warn = true; }
+                else if (!ok2) { msg = L.F("Offsets applied. Clock limit: {0}", ErrText(e2)); warn = true; }
                 else
                 {
-                    msg = reset ? "Reset: offsets 0, no clock limit." : "Applied: core " + Signed(core) + ", memory " + Signed(mem) +
-                          (limit.HasValue ? ", limit " + limit.Value + " MHz." : ".");
+                    msg = reset ? L.T("Reset: offsets 0, no clock limit.")
+                        : limit.HasValue ? L.F("Applied: core {0}, memory {1}, limit {2} MHz.", Signed(core), Signed(mem), limit.Value)
+                                         : L.F("Applied: core {0}, memory {1}.", Signed(core), Signed(mem));
                     warn = false;
                 }
                 OnUi(delegate
@@ -296,7 +300,7 @@ namespace MHelper
         private void ReadGpu(bool wake)
         {
             if (_busy) return;
-            if (!GpuTuning.IsAvailable) { _lblNow.Text = "No NVIDIA laptop GPU found."; return; }
+            if (!GpuTuning.IsAvailable) { _lblNow.Text = L.T("No NVIDIA laptop GPU found."); return; }
             if (wake) SetBusy(true);
             ThreadPool.QueueUserWorkItem(delegate
             {
@@ -305,18 +309,19 @@ namespace MHelper
                 OnUi(delegate
                 {
                     if (wake) SetBusy(false);
-                    if (info == null) { _lblNow.Text = err ?? "GPU not readable."; return; }
+                    if (info == null) { _lblNow.Text = err ?? L.T("GPU not readable."); return; }
                     if (!info.Awake)
                     {
-                        _lblNow.Text = err ?? GpuTuning.AsleepMessage;
+                        _lblNow.Text = ErrText(err ?? GpuTuning.AsleepMessage);
                         _lblNow.ForeColor = AccentAmber;
                         _btnRead.Visible = err == null;
                         return;
                     }
                     _btnRead.Visible = false;
                     _lblNow.ForeColor = TextMuted;
-                    _lblNow.Text = "On the GPU now: core " + Signed(info.CoreMhz) + ", memory " + Signed(info.MemMhz) +
-                        (info.Editable ? "" : " (driver blocks changes)");
+                    _lblNow.Text = info.Editable
+                        ? L.F("On the GPU now: core {0}, memory {1}", Signed(info.CoreMhz), Signed(info.MemMhz))
+                        : L.F("On the GPU now: core {0}, memory {1} (driver blocks changes)", Signed(info.CoreMhz), Signed(info.MemMhz));
                 });
             });
         }

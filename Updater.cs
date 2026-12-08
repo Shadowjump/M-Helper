@@ -76,14 +76,14 @@ namespace MHelper
 
                 if (string.IsNullOrEmpty(location) || !location.StartsWith(TagUrlPrefix, StringComparison.Ordinal))
                 {
-                    error = "GitHub did not report a latest release.";
+                    error = L.T("GitHub did not report a latest release.");
                     return false;
                 }
                 string t = location.Substring(TagUrlPrefix.Length);
                 Version v;
                 if (!TryParseTag(t, out v))
                 {
-                    error = "Unexpected release tag '" + t + "'.";
+                    error = L.F("Unexpected release tag '{0}'.", t);
                     return false;
                 }
                 tag = t;
@@ -92,7 +92,7 @@ namespace MHelper
             }
             catch (Exception ex)
             {
-                error = "Could not reach GitHub (" + ex.Message + ")";
+                error = L.F("Could not reach GitHub ({0})", ex.Message);
                 return false;
             }
         }
@@ -114,7 +114,7 @@ namespace MHelper
                 int n;
                 while ((n = s.Read(buf, 0, buf.Length)) > 0)
                 {
-                    if (ms.Length + n > cap) throw new InvalidDataException("Download is larger than expected.");
+                    if (ms.Length + n > cap) throw new InvalidDataException(L.T("Download is larger than expected."));
                     ms.Write(buf, 0, n);
                 }
                 return ms.ToArray();
@@ -129,11 +129,11 @@ namespace MHelper
         {
             newExePath = null;
             Version target;
-            if (!TryParseTag(tag, out target)) return "Invalid release tag.";
-            if (target <= CurrentVersion) return "Already up to date.";
+            if (!TryParseTag(tag, out target)) return L.T("Invalid release tag.");
+            if (target <= CurrentVersion) return L.T("Already up to date.");
 
             string dir = AppDir;
-            if (AppSettings.IsReparsePointOrSymlink(dir)) return "Refusing to update inside a junction / symlink folder.";
+            if (AppSettings.IsReparsePointOrSymlink(dir)) return L.T("Refusing to update inside a junction / symlink folder.");
 
             // 1. Download into memory.
             byte[] zipBytes;
@@ -146,7 +146,7 @@ namespace MHelper
             }
             catch (Exception ex)
             {
-                return "Download failed (" + ex.Message + ")";
+                return L.F("Download failed ({0})", ex.Message);
             }
 
             // 2. Extract only known flat file names, in memory.
@@ -161,7 +161,7 @@ namespace MHelper
                         string name = e.FullName;
                         if (name.IndexOf('/') >= 0 || name.IndexOf('\\') >= 0) continue;
                         if (Array.IndexOf(AllowedFiles, name) < 0) continue;
-                        if (e.Length > MaxEntryBytes) return "Release file " + name + " is too large.";
+                        if (e.Length > MaxEntryBytes) return L.F("Release file {0} is too large.", name);
                         using (Stream es = e.Open())
                             files[name] = ReadAllCapped(es, MaxEntryBytes);
                     }
@@ -169,9 +169,9 @@ namespace MHelper
             }
             catch (Exception ex)
             {
-                return "Downloaded zip is damaged (" + ex.Message + ")";
+                return L.F("Downloaded zip is damaged ({0})", ex.Message);
             }
-            if (!files.ContainsKey(ExeName)) return "The release zip has no M-Helper.exe.";
+            if (!files.ContainsKey(ExeName)) return L.T("The release zip has no M-Helper.exe.");
 
             bool protectedDir = StartupTask.IsDirectoryAdminOnlyWritable(dir);
             var staged = new List<string>();
@@ -182,7 +182,7 @@ namespace MHelper
                 {
                     string newPath = Path.Combine(dir, f.Key + ".new");
                     if (AppSettings.IsReparsePointOrSymlink(newPath) || AppSettings.IsReparsePointOrSymlink(Path.Combine(dir, f.Key)))
-                        throw new IOException("Refusing to write over a symlink (" + f.Key + ").");
+                        throw new IOException(L.F("Refusing to write over a symlink ({0}).", f.Key));
                     if (File.Exists(newPath)) File.Delete(newPath);
                     File.WriteAllBytes(newPath, f.Value);
                     staged.Add(f.Key);
@@ -192,12 +192,12 @@ namespace MHelper
                 FileVersionInfo fvi = FileVersionInfo.GetVersionInfo(Path.Combine(dir, ExeName + ".new"));
                 var newVer = new Version(fvi.FileMajorPart, fvi.FileMinorPart, fvi.FileBuildPart);
                 if (newVer != target)
-                    throw new InvalidDataException("Downloaded M-Helper.exe is v" + newVer + ", expected " + tag + ".");
+                    throw new InvalidDataException(L.F("Downloaded M-Helper.exe is v{0}, expected {1}.", newVer, tag));
             }
             catch (Exception ex)
             {
                 DeleteStaged(dir, staged);
-                return "Update not installed: " + ex.Message;
+                return L.F("Update not installed: {0}", ex.Message);
             }
 
             // 4. Swap: current -> *.old (a running exe may be renamed), *.new -> current. Roll back on failure.
@@ -236,7 +236,7 @@ namespace MHelper
                 }
                 catch { }
                 DeleteStaged(dir, staged);
-                return "Update not installed: " + ex.Message;
+                return L.F("Update not installed: {0}", ex.Message);
             }
 
             newExePath = Path.Combine(dir, ExeName);

@@ -71,14 +71,14 @@ namespace MHelper
         public static FanLinkState Check(MsiAcpi acpi, Action<int> secondsLeft, out string message)
         {
             message = "";
-            if (acpi == null || !acpi.CanWrite) { message = "EC writes are locked."; return FanLinkState.Unknown; }
+            if (acpi == null || !acpi.CanWrite) { message = L.T("EC writes are locked."); return FanLinkState.Unknown; }
             int c0, g0, duty;
             FanMode mode;
             bool cb;
-            if (!acpi.TryReadFanLiveState(out c0, out g0, out duty, out mode, out cb)) { message = "Could not read the fans."; return FanLinkState.Unknown; }
-            if (cb) { message = "Turn off Cooler Boost first, then check again."; return FanLinkState.Unknown; }
+            if (!acpi.TryReadFanLiveState(out c0, out g0, out duty, out mode, out cb)) { message = L.T("Could not read the fans."); return FanLinkState.Unknown; }
+            if (cb) { message = L.T("Turn off Cooler Boost first, then check again."); return FanLinkState.Unknown; }
             FanTables before;
-            if (!acpi.TryReadFanTables(out before)) { message = "Could not read the fan tables."; return FanLinkState.Unknown; }
+            if (!acpi.TryReadFanTables(out before)) { message = L.T("Could not read the fan tables."); return FanLinkState.Unknown; }
 
             int c1 = c0, g1 = g0;
             CheckRunning = true;
@@ -103,10 +103,10 @@ namespace MHelper
             }
 
             FanLinkState st = Classify(c0, g0, c1, g1);
-            message = string.Format("CPU fan {0}→{1} rpm, GPU fan {2}→{3} rpm. ", c0, c1, g0, g1) +
-                      (st == FanLinkState.Separate ? "Your fans can be set separately."
-                       : st == FanLinkState.Linked ? "Your fans are linked by the firmware, so one slider controls both."
-                       : "The GPU fan barely sped up. Try again when the laptop is cool and quiet.");
+            message = L.F("CPU fan {0}→{1} rpm, GPU fan {2}→{3} rpm. {4}", c0, c1, g0, g1,
+                      st == FanLinkState.Separate ? L.T("Your fans can be set separately.")
+                       : st == FanLinkState.Linked ? L.T("Your fans are linked by the firmware, so one slider controls both.")
+                       : L.T("The GPU fan barely sped up. Try again when the laptop is cool and quiet."));
             return st;
         }
 

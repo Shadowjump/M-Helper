@@ -181,6 +181,18 @@ namespace MHelper
             ApplyPowerSource(ac == 1, !force);
         }
 
+        // Display name of a performance mode on the battery / plugged-in OSD (English = the enum name).
+        private static string PowerSourceModeName(ShiftMode m)
+        {
+            switch (m)
+            {
+                case ShiftMode.Eco: return L.T("Eco");
+                case ShiftMode.Balanced: return L.T("Balanced");
+                case ShiftMode.Extreme: return L.T("Extreme");
+                default: return m.ToString();
+            }
+        }
+
         private void ApplyPowerSource(bool pluggedIn, bool announce)
         {
             if (!_settings.GetExtraBool(KeyAutoEnabled, false)) return;
@@ -205,9 +217,14 @@ namespace MHelper
                 }
                 catch { }
                 if (!osd || IsDisposed || !IsHandleCreated) return;
-                string text = (pluggedIn ? "Plugged in" : "On battery") +
-                              (mode != ShiftMode.Unknown ? ": " + mode : "") +
-                              (hzText != null ? (mode != ShiftMode.Unknown ? ", " : ": ") + hzText : "");
+                string modeText = mode != ShiftMode.Unknown ? PowerSourceModeName(mode) : null;
+                string text;
+                if (modeText != null && hzText != null)
+                    text = pluggedIn ? L.F("Plugged in: {0}, {1}", modeText, hzText) : L.F("On battery: {0}, {1}", modeText, hzText);
+                else if (modeText != null || hzText != null)
+                    text = pluggedIn ? L.F("Plugged in: {0}", modeText ?? hzText) : L.F("On battery: {0}", modeText ?? hzText);
+                else
+                    text = pluggedIn ? L.T("Plugged in") : L.T("On battery");
                 try { BeginInvoke((Action)(() => ShowOsd(true, text, pluggedIn ? AccentBlue : AccentGreen))); } catch { }
             });
         }

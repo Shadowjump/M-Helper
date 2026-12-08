@@ -29,7 +29,7 @@ namespace MHelper
             _settings = settings;
             AutoScaleMode = AutoScaleMode.None;
             _dpi = UiDpi.GetScale(this);
-            Text = "M-Helper — Games";
+            Text = L.T("M-Helper — Games");
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.CenterParent;
@@ -42,12 +42,12 @@ namespace MHelper
             ClientSize = new Size(S(360), S(330));
 
             int pad = S(14), w = ClientSize.Width - pad * 2;
-            var title = new Label { Text = "Games", Font = UiFonts.CardHeader, ForeColor = TextMuted, Location = new Point(pad, S(12)), AutoSize = true, UseMnemonic = false };
+            var title = new Label { Text = L.T("Games"), Font = UiFonts.CardHeader, ForeColor = TextMuted, Location = new Point(pad, S(12)), AutoSize = true, UseMnemonic = false };
             title.MouseDown += (s, e) => UiChrome.BeginDragWindow(this, e);
             MouseDown += (s, e) => UiChrome.BeginDragWindow(this, e);
             var hint = new Label
             {
-                Text = "Ticked = game mode turns on for it. Untick a program that isn't a game.",
+                Text = L.T("Ticked = game mode turns on for it. Untick a program that isn't a game."),
                 ForeColor = TextMuted, Font = UiFonts.Regular80,
                 Location = new Point(pad, S(34)), Size = new Size(w, S(32)), UseMnemonic = false
             };
@@ -60,11 +60,11 @@ namespace MHelper
             _list.ItemCheck += OnItemCheck;
 
             int by = ClientSize.Height - S(44);
-            var btnAdd = MakeButton("Add a game…", pad, by, S(110));
+            var btnAdd = MakeButton(L.T("Add a game…"), pad, by, S(110));
             btnAdd.Click += delegate { AddGame(); };
-            var btnRemove = MakeButton("Forget", btnAdd.Right + S(6), by, S(76));
+            var btnRemove = MakeButton(L.T("Forget"), btnAdd.Right + S(6), by, S(76));
             btnRemove.Click += delegate { RemoveSelected(); };
-            var btnClose = MakeButton("Close", ClientSize.Width - pad - S(76), by, S(76));
+            var btnClose = MakeButton(L.T("Close"), ClientSize.Width - pad - S(76), by, S(76));
             btnClose.Click += delegate { Close(); };
 
             Controls.AddRange(new Control[] { title, hint, _list, btnAdd, btnRemove, btnClose });
@@ -105,7 +105,7 @@ namespace MHelper
             foreach (string x in GameWatcher.GetList(_settings, GameWatcher.KeySeen)) if (!all.Contains(x)) all.Add(x);
             foreach (string x in never) if (!all.Contains(x)) all.Add(x);
             foreach (string x in all) _list.Items.Add(x, !never.Contains(x));
-            if (all.Count == 0) _list.Items.Add("(no games seen yet)", false);
+            if (all.Count == 0) _list.Items.Add(L.T("(no games seen yet)"), false);
             _list.Enabled = all.Count > 0;
             _loading = false;
         }
@@ -125,7 +125,7 @@ namespace MHelper
 
         private void AddGame()
         {
-            using (var dlg = new OpenFileDialog { Filter = "Programs (*.exe)|*.exe", Title = "Pick the game's .exe" })
+            using (var dlg = new OpenFileDialog { Filter = L.T("Programs (*.exe)") + "|*.exe", Title = L.T("Pick the game's .exe") })
             {
                 if (dlg.ShowDialog(this) != DialogResult.OK) return;
                 string exe = GameWatcher.ExeId(dlg.FileName);
