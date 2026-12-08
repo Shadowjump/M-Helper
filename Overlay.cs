@@ -269,7 +269,7 @@ namespace MHelper
             return g.MeasureString(t, f, PointF.Empty, StringFormat.GenericTypographic).Width;
         }
 
-        private const float OutlineW = 1.25f;   // black outline outside the letters, in pixels
+        private const float OutlineW = 1.0f;   // black outline outside the letters, in pixels
 
         /// <summary>Draws the rows inside area (the game's client area): outlined text, no panel unless a background is set.</summary>
         public void Render(List<List<OvlSeg>> rows, OvlConfig cfg, Rectangle area)
@@ -345,8 +345,8 @@ namespace MHelper
                         using (SolidBrush bg = new SolidBrush(Color.FromArgb((int)Math.Round(cfg.Opacity * 2.55), 0, 0, 0)))
                             g.FillPath(bg, gp);
                     }
-                    // Smooth outline like RivaTuner: text drawn as shapes at 3x size (black round-joined stroke, then the
-                    // coloured fill), then shrunk with high-quality filtering so edges stay clean at small sizes.
+                    // Smooth outline drawn as text shapes at 3x size (black round-joined stroke) and shrunk with high-quality
+                    // filtering; then the letters on top with Windows' pixel-snapped text, so straight edges stay crisp.
                     const int SS = 3;
                     float stroke = OutlineW * SS * 2;   // the stroke is centred on the edge: half of it shows outside
                     using (Bitmap big3 = new Bitmap(w * SS, h * SS, PixelFormat.Format32bppPArgb))
@@ -365,13 +365,12 @@ namespace MHelper
                                 {
                                     OvlSeg sg = rows[ri][si];
                                     Font f = sg.Kind == 2 ? _small : _font;
-                                    float tx = pad + xs[ri][si];
-                                    float ty = rowTop + (sg.Kind == 2 ? aBig - aSmall : 0);
+                                    float tx = (float)Math.Round(pad + xs[ri][si]);
+                                    float ty = (float)Math.Round(rowTop + (sg.Kind == 2 ? aBig - aSmall : 0));
                                     using (GraphicsPath gp = new GraphicsPath())
                                     {
                                         gp.AddString(sg.Text, f.FontFamily, (int)f.Style, f.Size * SS, new PointF(tx * SS, ty * SS), sf);
                                         g3.DrawPath(pen, gp);
-                                        using (SolidBrush fg = new SolidBrush(sg.Col)) g3.FillPath(fg, gp);
                                     }
                                 }
                             }
@@ -380,6 +379,21 @@ namespace MHelper
                         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
                         g.CompositingQuality = CompositingQuality.HighQuality;
                         g.DrawImage(big3, new Rectangle(0, 0, w, h), 0, 0, w * SS, h * SS, GraphicsUnit.Pixel);
+                    }
+                    g.PixelOffsetMode = PixelOffsetMode.Default;
+                    g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+                    StringFormat sfx = StringFormat.GenericTypographic;
+                    for (int ri = 0; ri < rows.Count; ri++)
+                    {
+                        float rowTop = pad + ri * lineH;
+                        for (int si = 0; si < rows[ri].Count; si++)
+                        {
+                            OvlSeg sg = rows[ri][si];
+                            Font f = sg.Kind == 2 ? _small : _font;
+                            float tx = (float)Math.Round(pad + xs[ri][si]);
+                            float ty = (float)Math.Round(rowTop + (sg.Kind == 2 ? aBig - aSmall : 0));
+                            using (SolidBrush fg = new SolidBrush(sg.Col)) g.DrawString(sg.Text, f, fg, tx, ty, sfx);
+                        }
                     }
                 }
                 IntPtr scr = GetDC(IntPtr.Zero);
