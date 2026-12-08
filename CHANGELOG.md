@@ -1,5 +1,9 @@
 # M-Helper changelog (handoff notes; newest on top)
 
+## 2026-12-09 (i18n: owner wants a better translator)
+- Owner will have another AI redo the translations. Export: `D:\AI Cloud Drive\Claude\Random\m-helper-i18n\m-helper-translations.md` (761 keys × 13 langs + code context) + `PROMPT.md` there (asks for `<code>.json` per language).
+- Branch `feat/i18n` now also in this repo locally (from bundle); NOT merged into main. Next: drop the returned jsons into `lang/`, validate (`tools/validate.py`), merge, README languages + flags.
+
 ## 2026-12-08 (i18n: 14 UI languages — branch `feat/i18n`, LOCAL ONLY, not pushed, not in this folder)
 - Clone in Claude scratch; backup bundle `D:\AI Cloud Drive\Claude\Random\m-helper-i18n\feat-i18n.bundle` (main..feat/i18n:
   17a2150, 1ec9d88, a46fc26, 8dab118, 996f048; needs main at 8eeb2c2). Test exe + per-language review logs + tools (validate.py, AllForms harness) in that folder.
