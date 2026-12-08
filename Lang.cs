@@ -386,7 +386,7 @@ namespace MHelper
 
         private static Font Get(Font orig, float size)
         {
-            string key = orig.FontFamily.Name + "|" + orig.Style + "|" + size.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+            string key = orig.FontFamily.Name + "|" + orig.Style + "|" + orig.Unit + "|" + size.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
             Font f;
             if (!Cache.TryGetValue(key, out f))
             {

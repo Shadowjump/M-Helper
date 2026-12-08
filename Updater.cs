@@ -29,7 +29,8 @@ namespace MHelper
         private static readonly string[] AllowedFiles =
         {
             ExeName, "RyzenSMU.bin", "IntelMSR.bin", "IntelMCHBAR.bin",
-            "README.md", "USER_GUIDE.md", "THIRD_PARTY_NOTICES.md", "LICENSE"
+            "README.md", "USER_GUIDE.md", "THIRD_PARTY_NOTICES.md", "LICENSE",
+            "OFL-orbitron.txt", "OFL-tomorrow.txt"
         };
 
         /// <summary>Set by Program.Main when this process was started by an update.</summary>
@@ -141,8 +142,13 @@ namespace MHelper
             {
                 HttpWebRequest req = CreateRequest(RepoUrl + "/releases/download/" + tag + "/" + ZipName, true);
                 using (var resp = (HttpWebResponse)req.GetResponse())
-                using (Stream rs = resp.GetResponseStream())
-                    zipBytes = ReadAllCapped(rs, MaxZipBytes);
+                {
+                    // GitHub redirects to its download host: never accept a hop that ends on plain http.
+                    if (resp.ResponseUri == null || resp.ResponseUri.Scheme != Uri.UriSchemeHttps)
+                        throw new InvalidDataException(L.T("The download link is not secure (not HTTPS)."));
+                    using (Stream rs = resp.GetResponseStream())
+                        zipBytes = ReadAllCapped(rs, MaxZipBytes);
+                }
             }
             catch (Exception ex)
             {

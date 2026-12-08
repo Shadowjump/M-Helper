@@ -82,7 +82,7 @@ New-Item -ItemType Directory -Force $zipDir | Out-Null
 $stage = Join-Path $env:TEMP ("mhelper-build-" + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Force $stage | Out-Null
 Copy-Item $outExe (Join-Path $stage "M-Helper.exe")
-foreach ($f in "RyzenSMU.bin", "IntelMSR.bin", "IntelMCHBAR.bin", "README.md", "USER_GUIDE.md", "LICENSE", "THIRD_PARTY_NOTICES.md") {
+foreach ($f in "RyzenSMU.bin", "IntelMSR.bin", "IntelMCHBAR.bin", "README.md", "USER_GUIDE.md", "LICENSE", "THIRD_PARTY_NOTICES.md", "fonts\OFL-orbitron.txt", "fonts\OFL-tomorrow.txt") {
     $src = Join-Path $dir $f
     if (Test-Path $src) { Copy-Item $src $stage }
 }

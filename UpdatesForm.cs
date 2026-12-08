@@ -296,7 +296,9 @@ namespace MHelper
                 Font = UiFonts.Regular80,
                 ForeColor = TextMuted,
                 Location = new Point(cpad, _scroll.Bottom + S(6)),
-                Size = new Size(lw, S(18)),
+                // one line in English; a longer translation gets the lines it needs
+                Size = new Size(lw, Math.Max(S(18), TextRenderer.MeasureText(hint, UiFonts.Regular80, new Size(lw, int.MaxValue),
+                    TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height + S(2))),
                 UseMnemonic = false
             };
             // keep only one hint label

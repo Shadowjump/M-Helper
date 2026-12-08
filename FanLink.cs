@@ -162,7 +162,7 @@ namespace MHelper
     {
         private readonly MsiAcpi _acpi;
         private readonly AppSettings _settings;
-        private System.Threading.Timer _timer;
+        private volatile System.Threading.Timer _timer;
         private int _busy;
         private int _lastFloor = -1;
         private int _lowerTicks;
@@ -207,6 +207,9 @@ namespace MHelper
             System.Threading.Timer t = _timer;
             _timer = null;
             if (t != null) t.Dispose();
+            // A tick may be mid-way through its EC calls: let it finish first, or it would write its raised
+            // tables after the plain curves are put back below.
+            for (int i = 0; i < 150 && Volatile.Read(ref _busy) != 0; i++) Thread.Sleep(20);
             if (restoreBase && _lastFloor > 0)
             {
                 CustomFanSettings fs = _settings.GetCustomFanSettings();
@@ -258,6 +261,7 @@ namespace MHelper
                     cpu[i] = Math.Max(fs.CpuSpeeds[i], floor);
                     gpu[i] = Math.Max(fs.GpuSpeeds[i], floor);
                 }
+                if (_timer == null || FanLink.CheckRunning) return;   // stopped, or the fan check began, during the reads above
                 FanApplyResult r = _acpi.ApplyCustomFanSpeeds(cpu, gpu);
                 if (r.Ok) { _lastFloor = floor; _lastCpu = r.AppliedCpuSpeeds; _lastGpu = r.AppliedGpuSpeeds; }
             }

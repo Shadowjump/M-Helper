@@ -123,7 +123,9 @@ namespace MHelper
 
                 if (_activePid != 0)
                 {
-                    bool gone = _activeHandle == IntPtr.Zero || WaitForSingleObject(_activeHandle, 0) == 0;
+                    // No handle (some anti-cheat protected games refuse it): fall back to "is that pid still there",
+                    // otherwise the session would end after 3 s and start again in a loop.
+                    bool gone = _activeHandle != IntPtr.Zero ? WaitForSingleObject(_activeHandle, 0) == 0 : !PidAlive(_activePid);
                     _goneSecs = gone ? _goneSecs + 1 : 0;
                     if (_goneSecs >= 3 || (_settings.GetExtraBool(KeyOnlyAc, true) && !OnAc()) || ListContains(KeyNever, _activeExe)) EndSession();
                     return;
@@ -193,8 +195,20 @@ namespace MHelper
             return CoversScreen(win, Screen.FromHandle(hwnd).Bounds);
         }
 
+        private static bool PidAlive(uint pid)
+        {
+            try { using (Process p = Process.GetProcessById((int)pid)) return !p.HasExited; }
+            catch (ArgumentException) { return false; }   // no such process
+            catch { return true; }                        // exists but can't be queried
+        }
+
+        private int _procInfoAt;
+
         private void ProcInfo(uint pid, out string exe, out string path)
         {
+            // Windows reuses process ids: forget names after 30 s so a reused id is looked up again.
+            int nowTick = Environment.TickCount;
+            if (unchecked(nowTick - _procInfoAt) > 30000) { _procInfo.Clear(); _procInfoAt = nowTick; }
             KeyValuePair<string, string> kv;
             if (_procInfo.TryGetValue(pid, out kv)) { exe = kv.Key; path = kv.Value; return; }
             exe = ""; path = "";

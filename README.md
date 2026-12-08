@@ -1,13 +1,36 @@
 # M-Helper
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-[![Release](https://img.shields.io/badge/Release-v1.0.11-E11D48)](https://github.com/Shadowjump/M-Helper/releases/latest)
+[![Release](https://img.shields.io/badge/Release-v1.0.12-E11D48)](https://github.com/Shadowjump/M-Helper/releases/latest)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D4)](https://github.com/Shadowjump/M-Helper)
 [![HVCI Compatible](https://img.shields.io/badge/HVCI%20%2F%20Core%20Isolation-Compatible-10B981)](SECURITY.md)
 
-**M-Helper** is a tiny (**~490 KB** EXE), zero-bloat system tray replacement for **MSI Center** and **Universal x86 Tuning Utility (UXTU)** on MSI WMI v2 laptops with AMD Ryzen or Intel CPUs.
+**M-Helper** is a small (**~1.4 MB** EXE, 14 languages built in), zero-bloat system tray replacement for **MSI Center** and **Universal x86 Tuning Utility (UXTU)** on MSI WMI v2 laptops with AMD Ryzen or Intel CPUs.
 
 Inspired by **[G-Helper](https://github.com/seerge/g-helper)** (for ASUS laptops), M-Helper puts performance modes, fan control & custom EC fan curves, GPU MUX switching, battery charge limits, native USB HID keyboard RGB lighting, MSI Fn hotkeys (mic mute, mode key…) without MSI Center, Ryzen Curve Optimizer / TDP tuning or Intel PL1 / PL2 power, temp limits & undervolt, a RivaTuner-style in-game overlay, a Game mode, and an MSI Center service killer into one fast, native dark popup — **without ever waking your discrete NVIDIA GPU in the background**.
+
+---
+
+## Languages
+
+<p>
+<img src="https://flagcdn.com/20x15/gb.png" width="20" height="15" alt="">&nbsp;English &nbsp;·&nbsp;
+<img src="https://flagcdn.com/20x15/es.png" width="20" height="15" alt="">&nbsp;Español &nbsp;·&nbsp;
+<img src="https://flagcdn.com/20x15/fr.png" width="20" height="15" alt="">&nbsp;Français &nbsp;·&nbsp;
+<img src="https://flagcdn.com/20x15/de.png" width="20" height="15" alt="">&nbsp;Deutsch &nbsp;·&nbsp;
+<img src="https://flagcdn.com/20x15/it.png" width="20" height="15" alt="">&nbsp;Italiano &nbsp;·&nbsp;
+<img src="https://flagcdn.com/20x15/br.png" width="20" height="15" alt="">&nbsp;Português&nbsp;(Brasil) &nbsp;·&nbsp;
+<img src="https://flagcdn.com/20x15/pl.png" width="20" height="15" alt="">&nbsp;Polski &nbsp;·&nbsp;
+<img src="https://flagcdn.com/20x15/tr.png" width="20" height="15" alt="">&nbsp;Türkçe &nbsp;·&nbsp;
+<img src="https://flagcdn.com/20x15/ru.png" width="20" height="15" alt="">&nbsp;Русский &nbsp;·&nbsp;
+<img src="https://flagcdn.com/20x15/gr.png" width="20" height="15" alt="">&nbsp;Ελληνικά &nbsp;·&nbsp;
+<img src="https://flagcdn.com/20x15/jp.png" width="20" height="15" alt="">&nbsp;日本語 &nbsp;·&nbsp;
+<img src="https://flagcdn.com/20x15/kr.png" width="20" height="15" alt="">&nbsp;한국어 &nbsp;·&nbsp;
+<img src="https://flagcdn.com/20x15/cn.png" width="20" height="15" alt="">&nbsp;简体中文 &nbsp;·&nbsp;
+<img src="https://flagcdn.com/20x15/tw.png" width="20" height="15" alt="">&nbsp;繁體中文
+</p>
+
+M-Helper follows your Windows display language. To pick another one, open `⚙ Settings` → **Language**.
 
 ---
 
@@ -15,7 +38,7 @@ Inspired by **[G-Helper](https://github.com/seerge/g-helper)** (for ASUS laptops
 
 | Metric | MSI Center (+ UXTU) | M-Helper (`--tray` Idle) |
 | :--- | :--- | :--- |
-| **Disk Footprint** | ~1.5 GB+ | **~560 KB total** (`M-Helper.exe` + PawnIO modules) |
+| **Disk Footprint** | ~1.5 GB+ | **~1.5 MB total** (`M-Helper.exe` + PawnIO modules) |
 | **Background Processes** | **9 processes** (`DCv2`, `NVChecker`, `MSI.CentralServer`, 4 services…) | **1 process** (0 extra background services) |
 | **Private RAM** | **~500 MB** | **~27 MB** (~18× lighter) |
 | **Idle CPU Usage** | Continuous polling | **0.0% CPU** (telemetry timer stops completely when tray popup closes) |

@@ -1,5 +1,19 @@
 # M-Helper changelog (handoff notes; newest on top)
 
+## 2026-12-09 (v1.0.12: 14 languages + audit pass 11)
+- Merged `feat/i18n` into main; `lang/*.json` replaced with the owner's revised set (13 files, 761 keys, 0 validator errors; wording not audited by request). `Lang.cs` + `lang/` are now part of main: wrap new UI text in `L.T(...)`.
+- New UI strings without translations go in `TRANSLATIONS_TODO.md` (1 open: updater "not HTTPS" reason).
+- Audit pass 11 (solo; focus on code newer than pass 10: updater, i18n, fan link, game mode, hotkeys, ETW, GPU tuning, Intel apply path). Fixed:
+  - `FanFollowHotter.Stop` waits for an in-flight tick and the tick re-checks before writing (a tick could re-apply the raised tables after the plain curves were restored; same re-check keeps it out of `FanLink.Check`).
+  - `GameWatcher`: no process handle (`OpenProcess(SYNCHRONIZE)` refused) no longer counts as "exited" (was a 3 s end / 10 s restart loop, each one a profile switch); pid→exe cache expires after 30 s (pid reuse).
+  - `Updater`: final download URI must be https; `OFL-*.txt` in `AllowedFiles`; `build.ps1` local zip carries them too.
+  - `UiFit` font cache key includes the unit.
+  - Layout (harness `tools/AllForms.cs`, en de el ru ja tr zh-CN + large text: English pixel-identical): main status line `AutoEllipsis` (long translated messages were cut mid-line; hover shows all); Updates window hint grows to the lines it needs. Left: el Keyboard RGB note 3 px over.
+- Audit: reported, NOT changed (need a decision or real hardware): no global unhandled-exception handler (a throw on a pool thread ends the app; game crash recovery covers settings); update zip is trusted on TLS + version check only (no signature; code signing is the fix); `HotkeyService.Install` 3 s timeout path can leak the hook thread; `GpuTuning.SetClockLimit` reads nvidia-smi stdout before the timeout applies; `MsiUpdates.Fetch` reads the response without a size cap; `app.manifest` assemblyIdentity still says 1.0.5.0; game mode with `_acpi == null` marks a game active but applies nothing.
+- README: Languages row with flag images (flagcdn.com; emoji flags don't render on Windows browsers), exe size ~1.4 MB (was ~490 KB; translations embedded).
+- Backup before this work: `D:\AI Cloud Drive\Antigravity\Apps\M-Helper-backup-2026-12-09-pre-1.0.12`.
+- Next: owner checks the UI in a few languages on the A18; tomek confirms #1; Strix report/EC bits (`test/strix-point` needs a rebase onto the i18n code).
+
 ## 2026-12-09 (v1.0.11 released: follow-hotter fan fix)
 - Release = fan hysteresis fix (#1) + docs (antivirus note, MSI Center mic key). Translations (`feat/i18n`) and Strix test bits NOT in it.
 - Replied to tomek on #1 asking him to update and test in Valorant.

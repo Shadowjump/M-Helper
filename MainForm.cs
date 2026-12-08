@@ -1417,6 +1417,7 @@ namespace MHelper
                 ForeColor = (_acpiError != null || (_acpi != null && !_acpi.CanWrite)) ? AccentAmber : TextMuted,
                 Location = new Point(pad, y),
                 Size = new Size(innerW, S(18)),
+                AutoEllipsis = true,   // a long (translated) message ends in "…"; hovering shows all of it
                 UseMnemonic = false
             };
             Controls.Add(_lblStatusMsg);
