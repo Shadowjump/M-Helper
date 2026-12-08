@@ -1,7 +1,12 @@
 # M-Helper changelog (handoff notes; newest on top)
 
+## 2026-12-09 (v1.0.11 released: follow-hotter fan fix)
+- Release = fan hysteresis fix (#1) + docs (antivirus note, MSI Center mic key). Translations (`feat/i18n`) and Strix test bits NOT in it.
+- Replied to tomek on #1 asking him to update and test in Valorant.
+- Next: tomek confirms; import redone translations; merge Strix report/EC bits when the tester reports.
+
 ## 2026-12-09 (i18n: owner wants a better translator)
-- #1 FIXED (not released): tomek uses curve + follow-hotter; GPU fan cycled down/up in Valorant. Cause: floor used plain StepDuty, but the EC holds a step until temp falls a few °C under it, so the floor dropped while the CPU fan stayed up. `FanLink.StepIndexSticky` (6 °C hysteresis) + sanitized curves + lower floor only after ~16 s. Simulated OK; needs tomek on real hardware.
+- #1 FIXED (released in v1.0.11): tomek uses curve + follow-hotter; GPU fan cycled down/up in Valorant. Cause: floor used plain StepDuty, but the EC holds a step until temp falls a few °C under it, so the floor dropped while the CPU fan stayed up. `FanLink.StepIndexSticky` (6 °C hysteresis) + sanitized curves + lower floor only after ~16 s. Simulated OK; needs tomek on real hardware.
 - (earlier) #1 tomek: fans even out, then GPU fan drops after ~a dozen s. Asked which mode (fixed+lock vs curve+follow-hotter) + screenshot. Suspects: fixed mode `MinSafeFanFloor` lifts only the hot chip's fan; follow-hotter tables overwritten (re-check only every 10 s).
 - Owner will have another AI redo the translations. Export: `D:\AI Cloud Drive\Claude\Random\m-helper-i18n\m-helper-translations.md` (761 keys × 13 langs + code context) + `PROMPT.md` there (asks for `<code>.json` per language).
 - Branch `feat/i18n` now also in this repo locally (from bundle); NOT merged into main. Next: drop the returned jsons into `lang/`, validate (`tools/validate.py`), merge, README languages + flags.
