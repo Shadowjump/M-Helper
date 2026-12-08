@@ -73,7 +73,8 @@ namespace MHelper
                 try
                 {
                     var f = new System.Drawing.Font(fam, size, style, unit);
-                    if (string.Equals(f.Name, fam, StringComparison.OrdinalIgnoreCase)) return f;
+                    // English family name: Font.Name is localized on e.g. Korean Windows ("Malgun Gothic" -> Korean)
+                    if (string.Equals(f.FontFamily.GetName(1033), fam, StringComparison.OrdinalIgnoreCase)) return f;
                     f.Dispose();   // font missing: GDI+ substituted another family
                 }
                 catch { }
@@ -305,10 +306,19 @@ namespace MHelper
             if (Hooked.Add(c))
             {
                 // Status labels get their text after the window opens: fit again on every change.
-                c.TextChanged += delegate { try { Fit(c); } catch { } };
+                c.TextChanged += delegate { Refit(c); };
+                c.FontChanged += delegate { Refit(c); };   // layout code resets fonts (e.g. main popup button rows)
                 c.Disposed += delegate { Hooked.Remove(c); Fitted.Remove(c); };
             }
             Fit(c);
+        }
+
+        private static bool _fitting;   // our own font change must not re-enter
+
+        private static void Refit(Control c)
+        {
+            if (_fitting) return;
+            try { Fit(c); } catch { }
         }
 
         private static void Fit(Control c)
@@ -334,9 +344,14 @@ namespace MHelper
                     if (Measure(c.Text, f) <= avail) break;
                 }
             }
-            if (f == own) { Fitted.Remove(c); if (c.Font != own) c.Font = own; return; }
-            Fitted[c] = new Font[] { own, f };
-            if (c.Font != f) c.Font = f;
+            _fitting = true;
+            try
+            {
+                if (f == own) { Fitted.Remove(c); if (c.Font != own) c.Font = own; return; }
+                Fitted[c] = new Font[] { own, f };
+                if (c.Font != f) c.Font = f;
+            }
+            finally { _fitting = false; }
         }
 
         /// <summary>Width the text may use, or -1 when the control is not a one-line fixed-width text.</summary>
