@@ -107,6 +107,7 @@ namespace MHelper
 
         public FansPowerForm(MsiAcpi acpi, RyzenSmuController smu, IntelMsrController intel, AppSettings settings, Action onChanged)
         {
+            UiFit.Hook(this);
             _acpi = acpi;
             _smu = smu;
             _intel = intel;

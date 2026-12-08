@@ -47,6 +47,7 @@ namespace MHelper
 
         public UpdatesForm()
         {
+            UiFit.Hook(this);
             AutoScaleMode = AutoScaleMode.None;
             _dpi = UiDpi.GetScale(this);
 

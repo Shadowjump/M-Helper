@@ -216,3 +216,92 @@ namespace MHelper
         }
     }
 }
+
+namespace MHelper
+{
+    using System.Collections.Generic;
+    using System.Drawing;
+    using System.Windows.Forms;
+
+    /// <summary>
+    /// Safety net for translated UI: when a translated text does not fit its button / checkbox / one-line label,
+    /// the control's font is reduced step by step (to 75 % at most). Does nothing in English, so the English UI
+    /// is unchanged. Hooked on every window's Shown event; call Apply again after a window rebuilds itself.
+    /// </summary>
+    internal static class UiFit
+    {
+        private const float MinScale = 0.75f;
+        private static readonly Dictionary<string, Font> Cache = new Dictionary<string, Font>();
+
+        public static void Hook(Form f)
+        {
+            f.Shown += delegate { Apply(f); };
+        }
+
+        public static void Apply(Control root)
+        {
+            if (L.Current == "en" || root == null) return;
+            try { Walk(root); } catch { }
+        }
+
+        private static void Walk(Control c)
+        {
+            foreach (Control k in c.Controls) Walk(k);
+            if (c is Form || string.IsNullOrEmpty(c.Text)) return;
+            int avail = Available(c);
+            if (avail <= 0) return;
+            Font orig = c.Font;
+            if (Measure(c.Text, orig) <= avail) return;
+            float size = orig.Size;
+            Font f = orig;
+            while (size > orig.Size * MinScale)
+            {
+                size -= orig.Size * 0.05f;
+                f = Get(orig, size);
+                if (Measure(c.Text, f) <= avail) break;
+            }
+            c.Font = f;
+        }
+
+        /// <summary>Width the text may use, or -1 when the control is not a one-line fixed-width text.</summary>
+        private static int Available(Control c)
+        {
+            Control p = c.Parent;
+            if (c is CheckBox || c is RadioButton)
+            {
+                int glyph = (int)(c.Font.Height * 1.25f);
+                if (c.AutoSize) return p == null ? -1 : p.ClientSize.Width - c.Left - glyph - 4;
+                return c.Width - glyph;
+            }
+            if (c is ButtonBase) return c.Width - 8;
+            if (c is Label)
+            {
+                if (c.AutoSize)
+                {
+                    if (p == null || p is Form || c.Text.IndexOf('\n') >= 0) return -1;
+                    return p.ClientSize.Width - c.Left - 4;
+                }
+                if (c.Text.IndexOf('\n') >= 0 || c.Height >= c.Font.Height * 1.8f) return -1; // wrapping label
+                return c.Width;
+            }
+            return -1;
+        }
+
+        private static int Measure(string text, Font f)
+        {
+            return TextRenderer.MeasureText(text, f, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width;
+        }
+
+        private static Font Get(Font orig, float size)
+        {
+            string key = orig.FontFamily.Name + "|" + orig.Style + "|" + size.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+            Font f;
+            if (!Cache.TryGetValue(key, out f))
+            {
+                f = new Font(orig.FontFamily, size, orig.Style, orig.Unit);
+                Cache[key] = f;
+            }
+            return f;
+        }
+    }
+}

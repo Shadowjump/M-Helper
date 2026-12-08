@@ -829,6 +829,7 @@ namespace MHelper
 
         public MainForm(MsiAcpi acpi, RyzenSmuController smu, IntelMsrController intel, KeyboardRgbController rgb, AppSettings settings, EventWaitHandle activateEvent, string acpiError, bool startHidden)
         {
+            UiFit.Hook(this);
             _acpi = acpi;
             _smu = smu;
             _intel = intel;
@@ -1677,6 +1678,7 @@ namespace MHelper
             {
                 ResumeLayout(true);
             }
+            UiFit.Apply(this);
 
             if (wasVisible)
             {

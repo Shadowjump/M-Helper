@@ -69,6 +69,7 @@ namespace MHelper
 
         public KeyboardRgbForm(KeyboardRgbController rgb, AppSettings settings, Action onChanged)
         {
+            UiFit.Hook(this);
             _rgb = rgb;
             _settings = settings;
             _onChanged = onChanged;

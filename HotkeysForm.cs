@@ -50,6 +50,7 @@ namespace MHelper
 
         internal HotkeysForm(AppSettings settings, HotkeyService service, Action onChanged, bool micLedDefault)
         {
+            UiFit.Hook(this);
             _micLedDefault = micLedDefault;
             _settings = settings;
             _service = service;

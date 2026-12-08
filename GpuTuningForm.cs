@@ -36,6 +36,7 @@ namespace MHelper
 
         public GpuTuningForm(AppSettings settings, Action onChanged)
         {
+            UiFit.Hook(this);
             _settings = settings;
             _onChanged = onChanged;
 

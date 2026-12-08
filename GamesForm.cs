@@ -26,6 +26,7 @@ namespace MHelper
 
         public GamesForm(AppSettings settings)
         {
+            UiFit.Hook(this);
             _settings = settings;
             AutoScaleMode = AutoScaleMode.None;
             _dpi = UiDpi.GetScale(this);

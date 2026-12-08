@@ -37,6 +37,7 @@ namespace MHelper
 
         public ExtraForm(MsiAcpi acpi, AppSettings settings)
         {
+            UiFit.Hook(this);
             _acpi = acpi;
             _settings = settings;
             _cats = settings.GetCategories();

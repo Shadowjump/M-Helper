@@ -68,6 +68,7 @@ namespace MHelper
 
         public SettingsForm(AppSettings settings)
         {
+            UiFit.Hook(this);
             _settings = settings;
 
             AutoScaleMode = AutoScaleMode.None;

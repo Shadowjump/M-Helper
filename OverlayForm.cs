@@ -50,6 +50,7 @@ namespace MHelper
 
         private OverlayForm(AppSettings settings, Action onChanged, OverlayService service)
         {
+            UiFit.Hook(this);
             _settings = settings;
             _onChanged = onChanged;
             _service = service;
