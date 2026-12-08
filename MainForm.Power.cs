@@ -14,6 +14,7 @@ namespace MHelper
         private System.Windows.Forms.Timer _modeWatch;
         private int _lastAc = -1;              // -1 unknown, 0 battery, 1 plugged in
         private int _modeWatchBusy;
+        private FanFollowHotter _fanFollow;
 
         internal const string KeyAutoEnabled = "Auto.Enabled";
         internal const string KeyAutoBatMode = "Auto.BatMode";
@@ -25,6 +26,7 @@ namespace MHelper
         {
             _modeWatch = new System.Windows.Forms.Timer { Interval = 3000 };
             _modeWatch.Tick += delegate { PollShiftMode(); };
+            if (_acpi != null) _fanFollow = new FanFollowHotter(_acpi, _settings);
             UpdatePowerFeatures();
             InitOverlay();
 
@@ -37,6 +39,7 @@ namespace MHelper
         /// <summary>Call after settings change: starts / stops the light mode watcher.</summary>
         private void UpdatePowerFeatures()
         {
+            UpdateFanFollow();
             if (_modeWatch == null) return;
             bool need = _settings.PerModeEnabled && _acpi != null && _acpi.CanWrite;
             if (need && !_modeWatch.Enabled) { _lastShift = ShiftMode.Unknown; PollShiftMode(); _modeWatch.Start(); }
@@ -47,6 +50,13 @@ namespace MHelper
         {
             if (_modeWatch != null) { _modeWatch.Stop(); _modeWatch.Dispose(); _modeWatch = null; }
             DisposeOverlay();
+            if (_fanFollow != null) { try { _fanFollow.Dispose(); } catch { } _fanFollow = null; }
+        }
+
+        /// <summary>Starts / stops "both fans follow the hotter chip" to match the settings.</summary>
+        private void UpdateFanFollow()
+        {
+            if (_fanFollow != null) { try { _fanFollow.Update(); } catch { } }
         }
 
         // One EC register read every 3 s, only while per-mode settings are on (no GPU access).
@@ -149,7 +159,7 @@ namespace MHelper
 
                     if (!IsDisposed && IsHandleCreated)
                     {
-                        try { BeginInvoke((Action)(() => RefreshHardwareStateAsync(false))); } catch { }
+                        try { BeginInvoke((Action)(() => { RefreshHardwareStateAsync(false); UpdateFanFollow(); })); } catch { }
                     }
                 }
                 catch { }

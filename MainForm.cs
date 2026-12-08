@@ -1375,7 +1375,7 @@ namespace MHelper
             _btnFansPower.Click += delegate
             {
                 if (!_settings.GetCategories().AnyFansPower) return;
-                OpenSubWindow(() => new FansPowerForm(_acpi, _smu, _intel, _settings, () => RefreshHardwareStateAsync(false)));
+                OpenSubWindow(() => new FansPowerForm(_acpi, _smu, _intel, _settings, () => { RefreshHardwareStateAsync(false); UpdateFanFollow(); }));
             };
 
             _btnKeyboardRgb = CreateToggleButton("Keyboard RGB", pad, y, bw2, S(32));
@@ -2127,7 +2127,7 @@ namespace MHelper
                 if (_modalOpen) { FocusActiveModal(); return; }
                 if (!_settings.GetCategories().AnyFansPower) return;
                 ShowPopup();
-                OpenSubWindow(() => new FansPowerForm(_acpi, _smu, _intel, _settings, () => RefreshHardwareStateAsync(false)));
+                OpenSubWindow(() => new FansPowerForm(_acpi, _smu, _intel, _settings, () => { RefreshHardwareStateAsync(false); UpdateFanFollow(); }));
             });
             _miExtra = CreateTrayItem("Extra Settings...", delegate
             {

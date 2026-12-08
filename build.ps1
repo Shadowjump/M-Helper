@@ -49,6 +49,7 @@ $outExe = if ($Out) { $Out } else { Join-Path $dir "M-Helper.exe" }
     "$(Join-Path $dir 'MsiUpdates.cs')" `
     "$(Join-Path $dir 'UpdatesForm.cs')" `
     "$(Join-Path $dir 'Telemetry.cs')" `
+    "$(Join-Path $dir 'FanLink.cs')" `
     "$(Join-Path $dir 'Overlay.cs')" `
     "$(Join-Path $dir 'OverlayForm.cs')" `
     "$(Join-Path $dir 'Updater.cs')" `

@@ -1,0 +1,255 @@
+using System;
+using System.Threading;
+using MHelper.Hardware;
+
+namespace MHelper
+{
+    internal enum FanLinkState { Unknown, Linked, Separate }
+
+    /// <summary>
+    /// Whether the firmware drives the CPU and GPU fans separately (two sliders) or ties them together (one slider).
+    /// Some MSI laptops (shared heatpipes, e.g. Vector A18 HX) make both fans follow the higher of the two settings;
+    /// others (e.g. Vector 16 HX) run each fan on its own. Nothing in the EC map tells them apart, so M-Helper checks:
+    /// CPU fan low + GPU fan high for ~15 s. If the CPU fan speeds up with the GPU fan, they are linked.
+    /// Result is saved per EC firmware: Fan.Link=Linked|Separate, Fan.LinkFw=&lt;EC firmware&gt;.
+    /// </summary>
+    internal static class FanLink
+    {
+        public const string KeyLink = "Fan.Link";
+        public const string KeyLinkFw = "Fan.LinkFw";
+        public const string KeyLock = "Fan.Lock";             // separate fans: both sliders move together
+        public const string KeyCurveLock = "Fan.CurveLock";   // separate fans: GPU curve = CPU curve
+        public const string KeyFollowHotter = "Fan.FollowHotter";
+        public const int CheckSeconds = 15;
+        public const string KeyLinkTried = "Fan.LinkTried";
+
+        /// <summary>True while the check runs: nothing else may write the fan tables.</summary>
+        public static volatile bool CheckRunning;
+
+        public static FanLinkState Get(AppSettings s, MsiAcpi acpi)
+        {
+            string fw = acpi != null ? (acpi.EcFirmware ?? "") : "";
+            if (fw.Length == 0 || s.GetExtra(KeyLinkFw, "") != Fw12(fw)) return FanLinkState.Unknown;
+            string v = s.GetExtra(KeyLink, "");
+            if (v == "Linked") return FanLinkState.Linked;
+            if (v == "Separate") return FanLinkState.Separate;
+            return FanLinkState.Unknown;
+        }
+
+        public static void Set(AppSettings s, MsiAcpi acpi, FanLinkState st)
+        {
+            if (st == FanLinkState.Unknown) return;
+            s.SetExtra(KeyLink, st.ToString());
+            s.SetExtra(KeyLinkFw, Fw12(acpi != null ? acpi.EcFirmware ?? "" : ""));
+        }
+
+        // Ini values must be letters/digits/._- : keep the stable firmware id only (e.g. "182LEMS1.113").
+        public static string FwId(MsiAcpi acpi) { return Fw12(acpi != null ? acpi.EcFirmware ?? "" : ""); }
+
+        private static string Fw12(string fw)
+        {
+            string f = fw.Length >= 12 ? fw.Substring(0, 12) : fw;
+            var sb = new System.Text.StringBuilder();
+            foreach (char c in f) if (char.IsLetterOrDigit(c) || c == '.') sb.Append(c);
+            return sb.ToString();
+        }
+
+        /// <summary>
+        /// Rpm change of each fan while the CPU fan is set low and the GPU fan high.
+        /// Linked fans: the CPU fan speeds up too (measured on Vector A18 HX: +800 vs +1413 rpm in 12 s, ratio 0.57).
+        /// Separate fans: the CPU fan stays put or slows down (ratio about 0 or below).
+        /// </summary>
+        public static FanLinkState Classify(int cpuRpm0, int gpuRpm0, int cpuRpm1, int gpuRpm1)
+        {
+            int dGpu = gpuRpm1 - gpuRpm0, dCpu = cpuRpm1 - cpuRpm0;
+            if (dGpu < 400) return FanLinkState.Unknown;   // GPU fan didn't react enough (already fast?)
+            double ratio = (double)dCpu / dGpu;
+            return ratio < 0.25 ? FanLinkState.Separate : FanLinkState.Linked;
+        }
+
+        /// <summary>Runs the check (blocking, ~15 s, call off the UI thread) and puts the fans back as they were.</summary>
+        public static FanLinkState Check(MsiAcpi acpi, Action<int> secondsLeft, out string message)
+        {
+            message = "";
+            if (acpi == null || !acpi.CanWrite) { message = "EC writes are locked."; return FanLinkState.Unknown; }
+            int c0, g0, duty;
+            FanMode mode;
+            bool cb;
+            if (!acpi.TryReadFanLiveState(out c0, out g0, out duty, out mode, out cb)) { message = "Could not read the fans."; return FanLinkState.Unknown; }
+            if (cb) { message = "Turn off Cooler Boost first, then check again."; return FanLinkState.Unknown; }
+            FanTables before;
+            if (!acpi.TryReadFanTables(out before)) { message = "Could not read the fan tables."; return FanLinkState.Unknown; }
+
+            int c1 = c0, g1 = g0;
+            CheckRunning = true;
+            try
+            {
+                FanApplyResult r = acpi.ApplyCustomFanSpeeds(Flat(20), Flat(100));
+                if (!r.Ok) { message = r.Message; return FanLinkState.Unknown; }
+                for (int s = CheckSeconds; s > 0; s--)
+                {
+                    if (secondsLeft != null) { try { secondsLeft(s); } catch { } }
+                    Thread.Sleep(1000);
+                }
+                int d2; FanMode m2; bool cb2;
+                acpi.TryReadFanLiveState(out c1, out g1, out d2, out m2, out cb2);
+            }
+            finally
+            {
+                CheckRunning = false;
+                // Put everything back exactly as it was.
+                if (mode == FanMode.Advanced) acpi.ApplyCustomFanSpeeds(before.CpuSpeeds, before.GpuSpeeds);
+                else acpi.RestoreAutoFanMode(mode == FanMode.Silent ? FanMode.Silent : FanMode.Auto);
+            }
+
+            FanLinkState st = Classify(c0, g0, c1, g1);
+            message = string.Format("CPU fan {0}→{1} rpm, GPU fan {2}→{3} rpm. ", c0, c1, g0, g1) +
+                      (st == FanLinkState.Separate ? "Your fans can be set separately."
+                       : st == FanLinkState.Linked ? "Your fans are linked by the firmware, so one slider controls both."
+                       : "The GPU fan barely sped up. Try again when the laptop is cool and quiet.");
+            return st;
+        }
+
+        public static int[] Flat(int v)
+        {
+            int[] r = new int[7];
+            for (int i = 0; i < 7; i++) r[i] = v;
+            return r;
+        }
+
+        public static bool IsFlat(int[] a)
+        {
+            if (a == null || a.Length != 7) return true;
+            for (int i = 1; i < 7; i++) if (a[i] != a[0]) return false;
+            return true;
+        }
+
+        /// <summary>Speed the EC uses at temp t: slot 0 below T0, slot i (1..6) from T(i-1) up.</summary>
+        public static int StepDuty(int[] speeds, int[] temps, int t)
+        {
+            int idx = 0;
+            for (int i = 0; i < 6; i++) if (t >= temps[i]) idx = i + 1;
+            return speeds[idx];
+        }
+    }
+
+    /// <summary>
+    /// "Both fans follow the hotter chip" (separate fans + custom curve only): every 2 s, works out what each curve wants
+    /// for its own chip and raises the other fan's curve to at least that speed. Only writes when the floor changes.
+    /// If M-Helper stops, the tables keep a floor no higher than what the hotter chip needed; the EC still ramps up with temps.
+    /// </summary>
+    internal sealed class FanFollowHotter : IDisposable
+    {
+        private readonly MsiAcpi _acpi;
+        private readonly AppSettings _settings;
+        private System.Threading.Timer _timer;
+        private int _busy;
+        private int _lastFloor = -1;
+        private int _lowerTicks;
+        private int[] _cpuTemps, _gpuTemps;
+        private int[] _lastCpu, _lastGpu;
+        private int _n;
+
+        public FanFollowHotter(MsiAcpi acpi, AppSettings settings) { _acpi = acpi; _settings = settings; }
+
+        public bool Running { get { return _timer != null; } }
+
+        private bool Wanted(out CustomFanSettings fs)
+        {
+            fs = _settings.GetCustomFanSettings();
+            return _acpi != null && _acpi.CanWrite &&
+                   _settings.GetExtraBool(FanLink.KeyFollowHotter, false) &&
+                   FanLink.Get(_settings, _acpi) == FanLinkState.Separate &&
+                   fs.Enabled && fs.CpuSpeeds != null && fs.GpuSpeeds != null &&
+                   !(FanLink.IsFlat(fs.CpuSpeeds) && FanLink.IsFlat(fs.GpuSpeeds));
+        }
+
+        /// <summary>Start or stop to match the settings. Safe to call often.</summary>
+        public void Update()
+        {
+            CustomFanSettings fs;
+            bool want = Wanted(out fs);
+            if (want && _timer == null)
+            {
+                _lastFloor = -1; _cpuTemps = null; _gpuTemps = null;
+                _timer = new System.Threading.Timer(delegate { Tick(); }, null, 500, 2000);
+            }
+            else if (!want && _timer != null)
+            {
+                Stop(true);
+            }
+        }
+
+        private void Stop(bool restoreBase)
+        {
+            System.Threading.Timer t = _timer;
+            _timer = null;
+            if (t != null) t.Dispose();
+            if (restoreBase && _lastFloor > 0)
+            {
+                CustomFanSettings fs = _settings.GetCustomFanSettings();
+                try
+                {
+                    if (fs.Enabled && fs.CpuSpeeds != null && fs.GpuSpeeds != null) _acpi.ApplyCustomFanSpeeds(fs.CpuSpeeds, fs.GpuSpeeds);
+                }
+                catch { }
+            }
+            _lastFloor = -1;
+        }
+
+        private void Tick()
+        {
+            if (Interlocked.CompareExchange(ref _busy, 1, 0) != 0) return;
+            try
+            {
+                CustomFanSettings fs;
+                if (_timer == null || FanLink.CheckRunning || !Wanted(out fs)) return;
+                int c, g, d; FanMode m; bool cb;
+                if (!_acpi.TryReadFanLiveState(out c, out g, out d, out m, out cb) || cb || m != FanMode.Advanced) return;
+                if (_cpuTemps == null)
+                {
+                    FanTables t;
+                    if (!_acpi.TryReadFanTables(out t)) return;
+                    _cpuTemps = t.CpuTemps; _gpuTemps = t.GpuTemps;
+                }
+                byte? ct = _acpi.ReadEc(MsiAcpi.RegCpuTemp), gt = _acpi.ReadEc(MsiAcpi.RegGpuTemp);
+                if (!ct.HasValue || !gt.HasValue || ct.Value == 0 || ct.Value > 120 || gt.Value > 120) return;
+
+                int floor = Math.Max(FanLink.StepDuty(fs.CpuSpeeds, _cpuTemps, ct.Value),
+                                     FanLink.StepDuty(fs.GpuSpeeds, _gpuTemps, gt.Value));
+                if (floor == _lastFloor)
+                {
+                    _lowerTicks = 0;
+                    // Every ~10 s make sure nothing (wake, mode change) replaced our tables.
+                    if (++_n % 5 != 0 || TablesMatch()) return;
+                    _lastFloor = -1;
+                }
+                if (_lastFloor >= 0 && floor < _lastFloor && ++_lowerTicks < 3) return;   // slow down only after ~6 s
+                _lowerTicks = 0;
+
+                int[] cpu = new int[7], gpu = new int[7];
+                for (int i = 0; i < 7; i++)
+                {
+                    cpu[i] = Math.Max(fs.CpuSpeeds[i], floor);
+                    gpu[i] = Math.Max(fs.GpuSpeeds[i], floor);
+                }
+                FanApplyResult r = _acpi.ApplyCustomFanSpeeds(cpu, gpu);
+                if (r.Ok) { _lastFloor = floor; _lastCpu = r.AppliedCpuSpeeds; _lastGpu = r.AppliedGpuSpeeds; }
+            }
+            catch { }
+            finally { Interlocked.Exchange(ref _busy, 0); }
+        }
+
+        private bool TablesMatch()
+        {
+            if (_lastCpu == null || _lastGpu == null) return true;
+            FanTables t;
+            if (!_acpi.TryReadFanTables(out t)) return true;
+            for (int i = 0; i < 7; i++)
+                if (t.CpuSpeeds[i] != _lastCpu[i] || t.GpuSpeeds[i] != _lastGpu[i]) return false;
+            return true;
+        }
+
+        public void Dispose() { Stop(true); }
+    }
+}

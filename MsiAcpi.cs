@@ -248,6 +248,7 @@ namespace MHelper.Hardware
         public const byte RegCpuFanLiveDuty = 0x71;
         public const byte RegCpuFanSpeedsBase = 0x72; // 7 bytes (0x72..0x78)
         public const byte RegGpuTemp = 0x80;
+        public const byte RegGpuFanLiveDuty = 0x89;
         public const byte RegGpuFanTempsBase = 0x82;  // 6 bytes (0x82..0x87)
         public const byte RegGpuFanSpeedsBase = 0x8A; // 7 bytes (0x8A..0x90)
         public const byte RegCoolerBoost = 0x98;      // bit 7 (0x80)

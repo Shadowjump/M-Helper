@@ -84,6 +84,18 @@ namespace MHelper
         private int _liveCpuRpm = -1;
         private int _liveGpuRpm = -1;
         private int _liveDutyPct = -1;
+        private int _liveGpuDutyPct = -1;
+
+        // Separate fans (two sliders) vs linked (one slider): see FanLink.
+        private FanLinkState _fanLink = FanLinkState.Unknown;
+        private readonly System.Collections.Generic.List<Control> _fanSingleCtrls = new System.Collections.Generic.List<Control>();
+        private readonly System.Collections.Generic.List<Control> _fanSepCtrls = new System.Collections.Generic.List<Control>();
+        private ModernSlider _sldFanCpu, _sldFanGpu;
+        private Label _lblFanCpuVal, _lblFanGpuVal;
+        private CheckBox _chkFanLock, _chkCurveLock, _chkFollowHot;
+        private Button _btnFanCheck;
+        private bool _fanCheckRunning;
+        private int _fanInnerX, _fanInnerW;
         private FanMode _liveFanMode = FanMode.Unknown;
         private bool _liveCoolerBoost;
         private int _rpmReadInFlight;
@@ -722,13 +734,17 @@ namespace MHelper
                     UseMnemonic = false
                 };
 
-                UpdateManualFanLabels();
                 _pnlFanManual.Controls.AddRange(new Control[]
                 {
                     lblFanMan, _lblFanManualVal, _sldFanManual,
                     lblTick0, lblTick100, lblTick150,
                     _lblCpuRpmLive, _lblGpuRpmLive
                 });
+                _fanSingleCtrls.AddRange(new Control[] { lblFanMan, _lblFanManualVal, _sldFanManual, lblTick0, lblTick100, lblTick150, _lblCpuRpmLive, _lblGpuRpmLive });
+                _fanInnerX = innerX; _fanInnerW = innerW;
+                _fanLink = FanLink.Get(_settings, _acpi);
+                BuildSeparateFanControls(fanTableOk ? tables : null, canEditFans);
+                UpdateManualFanLabels();
 
                 _pnlFanCurve = new Panel
                 {
@@ -759,7 +775,10 @@ namespace MHelper
                     _pnlFanCurve.Controls.Add(new Label { Text = gpuHeader, ForeColor = TextMuted, Font = UiFonts.Regular80, Location = new Point(cx, S(62)), Size = new Size(colW - S(4), S(17)), TextAlign = ContentAlignment.MiddleCenter, UseMnemonic = false });
                     _gpuNum[i] = CreateFanInput(cx, S(80), colW - S(6), gpuSpeed, canEditFans);
                     _pnlFanCurve.Controls.Add(_gpuNum[i]);
+                    int k = i;
+                    _cpuNum[i].ValueChanged += delegate { if (_chkCurveLock != null && _chkCurveLock.Visible && _chkCurveLock.Checked) _gpuNum[k].Value = _cpuNum[k].Value; };
                 }
+                BuildCurveLinkControls(canEditFans);
 
                 _btnApplyFans = CreateButton("Apply Custom Curves", cpad, S(186), S(268), S(30));
                 _btnApplyFans.BackColor = AccentBlue;
@@ -830,6 +849,13 @@ namespace MHelper
 
                 cardFan.Controls.AddRange(new Control[] { _btnFanTabManual, _btnFanTabCurve, _pnlFanManual, _pnlFanCurve, _btnApplyFans, _btnResetAuto, _lblFanResult });
                 SetFanTab(true);
+                ApplyFanLinkLayout();
+                // First time on this laptop: find out by itself whether the fans can be set separately.
+                if (_fanLink == FanLinkState.Unknown && canEditFans && !_liveCoolerBoost &&
+                    _settings.GetExtra(FanLink.KeyLinkTried, "") != FanLink.FwId(_acpi))
+                {
+                    Shown += delegate { RunFanCheck(true); };
+                }
 
                 if (_acpi != null)
                 {
@@ -1401,6 +1427,11 @@ namespace MHelper
                         : string.Format("Manual: {0}%", val);
                 }
             }
+            if (_fanLink == FanLinkState.Separate && _sldFanCpu != null)
+            {
+                UpdateSepFanLabel(_sldFanCpu, _lblFanCpuVal, "CPU fan", _liveDutyPct, _liveCpuRpm, AccentBlue);
+                UpdateSepFanLabel(_sldFanGpu, _lblFanGpuVal, "GPU fan", _liveGpuDutyPct, _liveGpuRpm, AccentGreen);
+            }
             if (_btnResetAuto != null)
             {
                 bool autoActive = _liveFanMode == FanMode.Auto && !_liveCoolerBoost;
@@ -1431,6 +1462,8 @@ namespace MHelper
                     bool cb;
                     if (_acpi.TryReadFanLiveState(out c, out g, out duty, out fm, out cb) && !IsDisposed && IsHandleCreated)
                     {
+                        byte? gd = _fanLink == FanLinkState.Separate ? _acpi.ReadEc(MsiAcpi.RegGpuFanLiveDuty) : null;
+                        int gduty = gd.HasValue ? gd.Value : -1;
                         try
                         {
                             BeginInvoke((Action)(() =>
@@ -1439,6 +1472,7 @@ namespace MHelper
                                 _liveCpuRpm = c;
                                 _liveGpuRpm = g;
                                 _liveDutyPct = duty;
+                                _liveGpuDutyPct = gduty;
                                 _liveFanMode = fm;
                                 _liveCoolerBoost = cb;
                                 UpdateManualFanLabels();
@@ -1511,14 +1545,14 @@ namespace MHelper
                 return;
             }
 
-            int pct = _sldFanManual.Value;
-            int[] cpu = new int[7];
-            int[] gpu = new int[7];
-            for (int i = 0; i < 7; i++)
-            {
-                cpu[i] = pct;
-                gpu[i] = pct;
-            }
+            if (_fanCheckRunning) return;
+            bool sep = _fanLink == FanLinkState.Separate && _sldFanCpu != null;
+            int cpuPct = sep ? _sldFanCpu.Value : _sldFanManual.Value;
+            int gpuPct = sep ? _sldFanGpu.Value : _sldFanManual.Value;
+            int pct = Math.Max(cpuPct, gpuPct);
+            string what = cpuPct == gpuPct ? cpuPct + "%" : "CPU " + cpuPct + "% / GPU " + gpuPct + "%";
+            int[] cpu = FanLink.Flat(cpuPct);
+            int[] gpu = FanLink.Flat(gpuPct);
 
             FanApplyResult res = _acpi.ApplyCustomFanSpeeds(cpu, gpu);
             if (res.Ok)
@@ -1538,21 +1572,22 @@ namespace MHelper
 
                 _liveFanMode = FanMode.Advanced;
                 _liveCoolerBoost = false;
-                _liveDutyPct = pct;
+                _liveDutyPct = cpuPct;
+                _liveGpuDutyPct = gpuPct;
                 UpdateManualFanLabels();
                 if (!saved)
                 {
-                    _lblFanResult.Text = string.Format("Fans set to {0}%, but save failed: {1}", pct, saveErr);
+                    _lblFanResult.Text = string.Format("Fans set to {0}, but save failed: {1}", what, saveErr);
                     _lblFanResult.ForeColor = AccentAmber;
                 }
                 else
                 {
                     if (pct < 60)
-                        _lblFanResult.Text = string.Format("Fans set to {0}% & saved (will still speed up if temps get high).", pct);
+                        _lblFanResult.Text = string.Format("Fans set to {0} & saved (will still speed up if temps get high).", what);
                     else if (pct <= 100)
-                        _lblFanResult.Text = string.Format("Fans set to {0}% & saved (auto-restored on startup/wake).", pct);
+                        _lblFanResult.Text = string.Format("Fans set to {0} & saved (auto-restored on startup/wake).", what);
                     else
-                        _lblFanResult.Text = string.Format("Fans set to {0}% & saved (high-speed range — switch to Extreme if capped).", pct);
+                        _lblFanResult.Text = string.Format("Fans set to {0} & saved (high-speed range — switch to Extreme if capped).", what);
                     _lblFanResult.ForeColor = AccentGreen;
                 }
                 RefreshFanRpmsAsync();
@@ -1567,7 +1602,7 @@ namespace MHelper
 
         private void ApplyFanCurves()
         {
-            if (_lblFanResult == null) return;
+            if (_lblFanResult == null || _fanCheckRunning) return;
             if (_acpi == null || !_acpi.CanWrite)
             {
                 _lblFanResult.Text = "EC writes are locked.";
@@ -1620,6 +1655,205 @@ namespace MHelper
                 _lblFanResult.Text = res.Message;
                 _lblFanResult.ForeColor = AccentAmber;
             }
+        }
+
+        // ---- separate fans: two sliders + lock, curve lock, follow the hotter chip, fan check ----
+
+        private void BuildSeparateFanControls(FanTables tables, bool canEdit)
+        {
+            int x = _fanInnerX, iw = _fanInnerW, pw = _pnlFanManual.Width;
+            int c0 = tables != null ? Math.Max(0, Math.Min(MsiAcpi.MaxFanSpeedPct, tables.CpuSpeeds[0])) : 50;
+            int g0 = tables != null ? Math.Max(0, Math.Min(MsiAcpi.MaxFanSpeedPct, tables.GpuSpeeds[0])) : 50;
+            bool locked = _settings.GetExtraBool(FanLink.KeyLock, true);
+            if (locked) g0 = c0 = Math.Max(c0, g0);
+
+            var lblCpu = new Label { Text = "CPU fan", ForeColor = AccentBlue, Font = UiFonts.Semibold85, Location = new Point(x, S(4)), AutoSize = true, UseMnemonic = false };
+            _lblFanCpuVal = new Label { ForeColor = AccentBlue, Font = UiFonts.Semibold85, TextAlign = ContentAlignment.TopRight, Location = new Point(pw - x - S(260), S(4)), Size = new Size(S(260), S(18)), UseMnemonic = false };
+            _sldFanCpu = new ModernSlider(0, MsiAcpi.MaxFanSpeedPct, c0, 5, AccentBlue) { BackColor = BgCard, Enabled = canEdit, Location = new Point(x - S(4), S(22)), Size = new Size(iw + S(8), S(26)) };
+            var lblGpu = new Label { Text = "GPU fan", ForeColor = AccentGreen, Font = UiFonts.Semibold85, Location = new Point(x, S(52)), AutoSize = true, UseMnemonic = false };
+            _lblFanGpuVal = new Label { ForeColor = AccentGreen, Font = UiFonts.Semibold85, TextAlign = ContentAlignment.TopRight, Location = new Point(pw - x - S(260), S(52)), Size = new Size(S(260), S(18)), UseMnemonic = false };
+            _sldFanGpu = new ModernSlider(0, MsiAcpi.MaxFanSpeedPct, g0, 5, AccentGreen) { BackColor = BgCard, Enabled = canEdit, Location = new Point(x - S(4), S(70)), Size = new Size(iw + S(8), S(26)) };
+            _chkFanLock = new CheckBox { Text = "Lock both fans to the same speed", ForeColor = TextPrimary, Font = UiFonts.Regular80, Location = new Point(x, S(100)), AutoSize = true, Checked = locked, Enabled = canEdit, UseMnemonic = false };
+
+            _sldFanCpu.ValueChanged += delegate { OnSepSliderMoved(_sldFanCpu, _sldFanGpu); };
+            _sldFanGpu.ValueChanged += delegate { OnSepSliderMoved(_sldFanGpu, _sldFanCpu); };
+            _sldFanCpu.ValueCommitted += delegate { ApplyManualFanSpeed(); };
+            _sldFanGpu.ValueCommitted += delegate { ApplyManualFanSpeed(); };
+            _chkFanLock.CheckedChanged += delegate
+            {
+                _settings.SetExtra(FanLink.KeyLock, _chkFanLock.Checked);
+                string e; _settings.Save(out e);
+                if (_chkFanLock.Checked && _sldFanCpu.Value != _sldFanGpu.Value)
+                {
+                    int v = Math.Max(_sldFanCpu.Value, _sldFanGpu.Value);
+                    _sldFanCpu.SetValueSilently(v); _sldFanGpu.SetValueSilently(v);
+                    if (_liveFanMode == FanMode.Advanced) ApplyManualFanSpeed();
+                }
+            };
+
+            _btnFanCheck = CreateButton("Check fans", 0, 0, S(120), S(22));
+            _btnFanCheck.Font = UiFonts.Regular80;
+            _btnFanCheck.Enabled = canEdit;
+            _btnFanCheck.Click += delegate { RunFanCheck(false); };
+            _toolTip.SetToolTip(_btnFanCheck,
+                "Checks whether this laptop can run the CPU and GPU fans at different speeds (about " + FanLink.CheckSeconds + " s).\n" +
+                "The GPU fan gets louder for a moment, then everything goes back to how it was.");
+            _toolTip.SetToolTip(_chkFanLock, "Moving one slider moves the other, e.g. 70% for both.");
+
+            _fanSepCtrls.AddRange(new Control[] { lblCpu, _lblFanCpuVal, _sldFanCpu, lblGpu, _lblFanGpuVal, _sldFanGpu, _chkFanLock });
+            _pnlFanManual.Controls.AddRange(_fanSepCtrls.ToArray());
+            _pnlFanManual.Controls.Add(_btnFanCheck);
+            _btnFanCheck.BringToFront();
+        }
+
+        private void BuildCurveLinkControls(bool canEdit)
+        {
+            int x = _fanInnerX;
+            _chkCurveLock = new CheckBox { Text = "Same curve for both fans", ForeColor = TextPrimary, Font = UiFonts.Regular80, Location = new Point(x, S(104)), AutoSize = true, Enabled = canEdit, Checked = _settings.GetExtraBool(FanLink.KeyCurveLock, false), UseMnemonic = false };
+            _chkFollowHot = new CheckBox { Text = "Both fans follow the hotter chip", ForeColor = TextPrimary, Font = UiFonts.Regular80, AutoSize = true, Enabled = canEdit, Checked = _settings.GetExtraBool(FanLink.KeyFollowHotter, false), UseMnemonic = false };
+            _chkFollowHot.Location = new Point(_pnlFanCurve.Width - x - _chkFollowHot.PreferredSize.Width, S(104));
+            _toolTip.SetToolTip(_chkCurveLock, "The GPU fan uses the same speeds as the CPU fan (each still reacts to its own chip's temperature).");
+            _toolTip.SetToolTip(_chkFollowHot,
+                "When one chip gets hot, both fans speed up together, so the CPU and GPU fans never drift far apart.\n" +
+                "Works with the custom curve after you click Apply. M-Helper checks every 2 s.");
+            _chkCurveLock.CheckedChanged += delegate
+            {
+                _settings.SetExtra(FanLink.KeyCurveLock, _chkCurveLock.Checked);
+                string e; _settings.Save(out e);
+                ApplyCurveLock();
+            };
+            _chkFollowHot.CheckedChanged += delegate
+            {
+                _settings.SetExtra(FanLink.KeyFollowHotter, _chkFollowHot.Checked);
+                string e; _settings.Save(out e);
+                if (_lblFanResult != null)
+                {
+                    _lblFanResult.Text = _chkFollowHot.Checked
+                        ? (_settings.GetCustomFanSettings().Enabled ? "Both fans now follow the hotter chip." : "Click Apply Custom Curves to start following the hotter chip.")
+                        : "Each fan follows its own chip again.";
+                    _lblFanResult.ForeColor = AccentGreen;
+                }
+                if (_onChanged != null) _onChanged();
+            };
+            _pnlFanCurve.Controls.AddRange(new Control[] { _chkCurveLock, _chkFollowHot });
+        }
+
+        private void ApplyCurveLock()
+        {
+            bool on = _fanLink == FanLinkState.Separate && _chkCurveLock != null && _chkCurveLock.Checked;
+            for (int i = 0; i < 7; i++)
+            {
+                if (_gpuNum[i] == null) continue;
+                if (on) _gpuNum[i].Value = _cpuNum[i].Value;
+                _gpuNum[i].Enabled = !on && _fanTableOk && _acpi != null && _acpi.CanWrite;
+            }
+        }
+
+        private void OnSepSliderMoved(ModernSlider moved, ModernSlider other)
+        {
+            if (_chkFanLock != null && _chkFanLock.Checked && other.Value != moved.Value) other.SetValueSilently(moved.Value);
+            if (moved.IsDragging && _lblFanResult != null)
+            {
+                _lblFanResult.Text = _chkFanLock.Checked
+                    ? string.Format("Release slider to set both fans to {0}%...", moved.Value)
+                    : string.Format("Release slider to set CPU {0}% / GPU {1}%...", _sldFanCpu.Value, _sldFanGpu.Value);
+                _lblFanResult.ForeColor = moved.Value > 100 ? AccentAmber : AccentBlue;
+            }
+            UpdateManualFanLabels();
+        }
+
+        private void UpdateSepFanLabel(ModernSlider sld, Label lbl, string name, int duty, int rpm, Color baseColor)
+        {
+            string rpmText = rpm >= 0 ? " · " + rpm + " RPM" : "";
+            bool dragging = _sldFanCpu.IsDragging || _sldFanGpu.IsDragging;
+            if (dragging || _liveFanMode == FanMode.Advanced)
+            {
+                int v = sld.Value;
+                Color accent = v >= 135 ? AccentRed : (v > 100 ? AccentAmber : baseColor);
+                sld.SetAccentColor(accent);
+                lbl.ForeColor = accent;
+                lbl.Text = (v > 100 ? "Manual " + v + "% (Boost)" : "Manual " + v + "%") + rpmText;
+            }
+            else if (_liveCoolerBoost)
+            {
+                sld.SetValueSilently(MsiAcpi.MaxFanSpeedPct);
+                sld.SetAccentColor(AccentRed);
+                lbl.ForeColor = AccentRed;
+                lbl.Text = "Cooler Boost" + rpmText;
+            }
+            else
+            {
+                string m = _liveFanMode == FanMode.Silent ? "Silent" : "Auto";
+                if (duty > 0) { sld.SetValueSilently(Math.Min(MsiAcpi.MaxFanSpeedPct, duty)); m += " (" + duty + "%)"; }
+                sld.SetAccentColor(baseColor);
+                lbl.ForeColor = baseColor;
+                lbl.Text = m + rpmText;
+            }
+        }
+
+        // Shows two sliders when the fans are separate, one when linked / not checked yet.
+        private void ApplyFanLinkLayout()
+        {
+            if (_pnlFanManual == null || _btnFanCheck == null) return;
+            bool sep = _fanLink == FanLinkState.Separate;
+            foreach (Control c in _fanSingleCtrls) c.Visible = !sep;
+            foreach (Control c in _fanSepCtrls) c.Visible = sep;
+            int pw = _pnlFanManual.Width;
+            _btnFanCheck.Text = _fanLink == FanLinkState.Unknown ? "Check fans" : "Check again";
+            _btnFanCheck.Location = sep
+                ? new Point(pw - _fanInnerX - _btnFanCheck.Width, S(97))
+                : new Point(_fanInnerX + S(150), S(5));
+            _btnFanCheck.BringToFront();
+            if (_chkCurveLock != null) { _chkCurveLock.Visible = sep; _chkFollowHot.Visible = sep; }
+            ApplyCurveLock();
+            UpdateManualFanLabels();
+        }
+
+        private void RunFanCheck(bool automatic)
+        {
+            if (_fanCheckRunning || _acpi == null || !_acpi.CanWrite) return;
+            _fanCheckRunning = true;
+            _settings.SetExtra(FanLink.KeyLinkTried, FanLink.FwId(_acpi));
+            _btnFanCheck.Enabled = false;
+            _sldFanManual.Enabled = false;
+            if (_sldFanCpu != null) { _sldFanCpu.Enabled = false; _sldFanGpu.Enabled = false; }
+            string intro = automatic ? "First run: checking whether your fans can be set separately" : "Checking the fans";
+            _lblFanResult.Text = intro + "... (" + FanLink.CheckSeconds + " s, the GPU fan gets louder for a moment)";
+            _lblFanResult.ForeColor = AccentBlue;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string msg;
+                FanLinkState st = FanLinkState.Unknown;
+                try
+                {
+                    st = FanLink.Check(_acpi, s =>
+                    {
+                        if (IsDisposed || !IsHandleCreated) return;
+                        try { BeginInvoke((Action)(() => { if (!IsDisposed) _lblFanResult.Text = intro + "... " + s + " s left (the GPU fan gets louder for a moment)"; })); } catch { }
+                    }, out msg);
+                }
+                catch (Exception ex) { msg = "Fan check failed: " + ex.Message; }
+                if (IsDisposed || !IsHandleCreated) { if (st != FanLinkState.Unknown) { FanLink.Set(_settings, _acpi, st); string e0; _settings.Save(out e0); } _fanCheckRunning = false; return; }
+                try
+                {
+                    BeginInvoke((Action)(() =>
+                    {
+                        _fanCheckRunning = false;
+                        if (st != FanLinkState.Unknown) { FanLink.Set(_settings, _acpi, st); _fanLink = st; }
+                        string e; _settings.Save(out e);
+                        bool can = _fanTableOk && _acpi.CanWrite;
+                        _btnFanCheck.Enabled = can;
+                        _sldFanManual.Enabled = can;
+                        if (_sldFanCpu != null) { _sldFanCpu.Enabled = can; _sldFanGpu.Enabled = can; }
+                        ApplyFanLinkLayout();
+                        _lblFanResult.Text = msg;
+                        _lblFanResult.ForeColor = st == FanLinkState.Unknown ? AccentAmber : AccentGreen;
+                        RefreshFanRpmsAsync();
+                        if (_onChanged != null) _onChanged();
+                    }));
+                }
+                catch { _fanCheckRunning = false; }
+            });
         }
 
         private Panel CreateCard(int x, int y, int w, int h, string heading)
