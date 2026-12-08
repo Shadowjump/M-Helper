@@ -1,13 +1,13 @@
 # M-Helper
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-[![Release](https://img.shields.io/badge/Release-v1.0.5-E11D48)](https://github.com/Shadowjump/M-Helper/releases/latest)
+[![Release](https://img.shields.io/badge/Release-v1.0.10-E11D48)](https://github.com/Shadowjump/M-Helper/releases/latest)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D4)](https://github.com/Shadowjump/M-Helper)
 [![HVCI Compatible](https://img.shields.io/badge/HVCI%20%2F%20Core%20Isolation-Compatible-10B981)](SECURITY.md)
 
-**M-Helper** is a tiny (**~235 KB** EXE), zero-bloat system tray replacement for **MSI Center** and **Universal x86 Tuning Utility (UXTU)** on MSI WMI v2 laptops with AMD Ryzen or Intel CPUs.
+**M-Helper** is a tiny (**~490 KB** EXE), zero-bloat system tray replacement for **MSI Center** and **Universal x86 Tuning Utility (UXTU)** on MSI WMI v2 laptops with AMD Ryzen or Intel CPUs.
 
-Inspired by **[G-Helper](https://github.com/seerge/g-helper)** (for ASUS laptops), M-Helper puts performance modes, fan control & custom EC fan curves, GPU MUX switching, battery charge limits, native USB HID keyboard RGB lighting, MSI Fn hotkeys (mic mute, mode key…) without MSI Center, Ryzen Curve Optimizer / TDP tuning or Intel PL1 / PL2 power, temp limits & undervolt, and an MSI Center service killer into one fast, native dark popup — **without ever waking your discrete NVIDIA GPU in the background**.
+Inspired by **[G-Helper](https://github.com/seerge/g-helper)** (for ASUS laptops), M-Helper puts performance modes, fan control & custom EC fan curves, GPU MUX switching, battery charge limits, native USB HID keyboard RGB lighting, MSI Fn hotkeys (mic mute, mode key…) without MSI Center, Ryzen Curve Optimizer / TDP tuning or Intel PL1 / PL2 power, temp limits & undervolt, a RivaTuner-style in-game overlay, a Game mode, and an MSI Center service killer into one fast, native dark popup — **without ever waking your discrete NVIDIA GPU in the background**.
 
 ---
 
@@ -15,7 +15,7 @@ Inspired by **[G-Helper](https://github.com/seerge/g-helper)** (for ASUS laptops
 
 | Metric | MSI Center (+ UXTU) | M-Helper (`--tray` Idle) |
 | :--- | :--- | :--- |
-| **Disk Footprint** | ~1.5 GB+ | **~290 KB total** (`M-Helper.exe` + PawnIO modules) |
+| **Disk Footprint** | ~1.5 GB+ | **~560 KB total** (`M-Helper.exe` + PawnIO modules) |
 | **Background Processes** | **9 processes** (`DCv2`, `NVChecker`, `MSI.CentralServer`, 4 services…) | **1 process** (0 extra background services) |
 | **Private RAM** | **~500 MB** | **~27 MB** (~18× lighter) |
 | **Idle CPU Usage** | Continuous polling | **0.0% CPU** (telemetry timer stops completely when tray popup closes) |
@@ -34,6 +34,10 @@ Inspired by **[G-Helper](https://github.com/seerge/g-helper)** (for ASUS laptops
 | :---: | :---: | :---: |
 | ![Fans + Power](screenshots/mhelper_fanspower.png) | ![Keyboard RGB](screenshots/mhelper_rgb.png) | ![Extra Settings](screenshots/mhelper_extra.png) |
 
+| In-Game Overlay (fonts + live preview) | Game Mode: detected games |
+| :---: | :---: |
+| ![Overlay](screenshots/mhelper_overlay.png) | ![Games](screenshots/mhelper_games.png) |
+
 ---
 
 ## Features
@@ -41,6 +45,7 @@ Inspired by **[G-Helper](https://github.com/seerge/g-helper)** (for ASUS laptops
 - **In-Game Overlay (RivaTuner-style)**
   - Outlined text inside the game window: CPU usage / temp / watts, GPU temp / watts / VRAM, FPS + graphics API (DX12 / DX11 / Vulkan / OpenGL).
   - Show / hide with a hotkey you pick (click the hotkey button, press your combo).
+  - Three fonts (Default, Orbitron, Tomorrow) with a live preview; crisp letters with a smooth black outline.
   - FPS from Windows' own DXGI kernel events (ETW), with no injection into games. CPU watts from Windows' built-in RAPL energy meter. The NVIDIA GPU is only read while a game runs and the GPU is awake.
 - **GPU Tuning (NVIDIA):** core and memory clock offsets plus a max-clock limit, with its own button.
 - **Automation:** separate fan curve and CPU limits per performance mode, plus automatic mode and refresh-rate switching on battery / plugged in (both optional).
