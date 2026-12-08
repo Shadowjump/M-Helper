@@ -269,6 +269,8 @@ namespace MHelper
             return g.MeasureString(t, f, PointF.Empty, StringFormat.GenericTypographic).Width;
         }
 
+        private const float OutlineW = 1.25f;   // black outline outside the letters, in pixels
+
         /// <summary>Draws the rows inside area (the game's client area): outlined text, no panel unless a background is set.</summary>
         public void Render(List<List<OvlSeg>> rows, OvlConfig cfg, Rectangle area)
         {
@@ -285,7 +287,7 @@ namespace MHelper
             float big = _font.Size;
             float gap = big * 0.55f, thin = big * 0.12f, lineH = big * 1.22f;
             float aBig = Ascent(_font), aSmall = Ascent(_small);
-            int outlinePx = 1;   // 1 px black stroke: thicker fills the small digits
+            int outlinePx = (int)Math.Ceiling(OutlineW);
             int pad = (cfg.Opacity > 0 ? (int)Math.Round(6 * _scale) : 0) + outlinePx + 1;
 
             // positions: label column, then value+unit groups
@@ -343,13 +345,19 @@ namespace MHelper
                         using (SolidBrush bg = new SolidBrush(Color.FromArgb((int)Math.Round(cfg.Opacity * 2.55), 0, 0, 0)))
                             g.FillPath(bg, gp);
                     }
-                    StringFormat sf = StringFormat.GenericTypographic;
-                    g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-                    // 1 px black outline: the text stamped in black around each glyph, then the sharp coloured text on top.
-                    using (SolidBrush black = new SolidBrush(Color.Black))
+                    // Smooth outline like RivaTuner: text drawn as shapes at 3x size (black round-joined stroke, then the
+                    // coloured fill), then shrunk with high-quality filtering so edges stay clean at small sizes.
+                    const int SS = 3;
+                    float stroke = OutlineW * SS * 2;   // the stroke is centred on the edge: half of it shows outside
+                    using (Bitmap big3 = new Bitmap(w * SS, h * SS, PixelFormat.Format32bppPArgb))
                     {
-                        for (int pass = 0; pass < 2; pass++)
+                        using (Graphics g3 = Graphics.FromImage(big3))
+                        using (StringFormat sf = (StringFormat)StringFormat.GenericTypographic.Clone())
+                        using (Pen pen = new Pen(Color.Black, stroke) { LineJoin = LineJoin.Round })
                         {
+                            g3.Clear(Color.Transparent);
+                            g3.SmoothingMode = SmoothingMode.AntiAlias;
+                            g3.PixelOffsetMode = PixelOffsetMode.HighQuality;
                             for (int ri = 0; ri < rows.Count; ri++)
                             {
                                 float rowTop = pad + ri * lineH;
@@ -357,22 +365,21 @@ namespace MHelper
                                 {
                                     OvlSeg sg = rows[ri][si];
                                     Font f = sg.Kind == 2 ? _small : _font;
-                                    float tx = (float)Math.Round(pad + xs[ri][si]);
-                                    float ty = (float)Math.Round(rowTop + (sg.Kind == 2 ? aBig - aSmall : 0));
-                                    if (pass == 0)
+                                    float tx = pad + xs[ri][si];
+                                    float ty = rowTop + (sg.Kind == 2 ? aBig - aSmall : 0);
+                                    using (GraphicsPath gp = new GraphicsPath())
                                     {
-                                        for (int dy = -outlinePx; dy <= outlinePx; dy++)
-                                            for (int dx = -outlinePx; dx <= outlinePx; dx++)
-                                                if ((dx != 0 || dy != 0) && dx * dx + dy * dy <= outlinePx * outlinePx + 1)
-                                                    g.DrawString(sg.Text, f, black, tx + dx, ty + dy, sf);
-                                    }
-                                    else
-                                    {
-                                        using (SolidBrush fg = new SolidBrush(sg.Col)) g.DrawString(sg.Text, f, fg, tx, ty, sf);
+                                        gp.AddString(sg.Text, f.FontFamily, (int)f.Style, f.Size * SS, new PointF(tx * SS, ty * SS), sf);
+                                        g3.DrawPath(pen, gp);
+                                        using (SolidBrush fg = new SolidBrush(sg.Col)) g3.FillPath(fg, gp);
                                     }
                                 }
                             }
                         }
+                        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                        g.CompositingQuality = CompositingQuality.HighQuality;
+                        g.DrawImage(big3, new Rectangle(0, 0, w, h), 0, 0, w * SS, h * SS, GraphicsUnit.Pixel);
                     }
                 }
                 IntPtr scr = GetDC(IntPtr.Zero);

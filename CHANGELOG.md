@@ -8,7 +8,8 @@
   fullscreen. Ends 3 s after exit, on unplug (`Game.OnlyAc`), when Never'd or disabled. Per-mode swap + battery/AC switching
   paused while a game holds settings. Switches serialized (`_switchGate`, `_switchPending`); no learn while start switch runs.
 - ETW session shared (`OvlEtwFps.Shared` Acquire/Drain/Release) and now restarts itself if stopped from outside (a 2nd copy).
-- Overlay outline 2 px → 1 px (owner: digits crowded).
+- Overlay outline: now drawn as text shapes at 3x (black round-joined stroke 1.25 px outside + fill), shrunk with
+  bicubic filtering: smooth like RivaTuner, no black bleeding (owner found the stamped 2 px / 1 px outline "photoshop-y").
 - Tested here: settings capture/restore/crash recovery (19 checks, temp ini); detection with GlTest via test hook
   `GameWatcher.ForegroundOverride` (windowed ignored, Always → start at 10 s, end 3 s after exit, Never blocks);
   real app end to end on owner's A18: Extreme→Balanced + CO -25→-10 during game, back to Extreme / -25 after. Owner ini restored.
