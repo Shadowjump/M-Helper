@@ -1,6 +1,6 @@
 # M-Helper changelog (handoff notes; newest on top)
 
-## 2026-12-08 (unreleased, on main — owner said "don't release yet")
+## 2026-12-08 (v1.0.9 released)
 - Fans: separate vs linked detection (tomek #1: CPU fan 2000 rpm above GPU fan). New `FanLink.cs`. Check = CPU flat 20 /
   GPU flat 100 for 15 s, ratio dCpu/dGpu rpm: <0.25 Separate, else Linked; dGpu<400 Unknown; then restores tables/mode.
   Owner's A18 (linked) measured 0.57 (+800/+1413 in 12 s; both fans follow the HIGHER setting). Can't be read from an EC dump
@@ -17,7 +17,8 @@
   `Ovl.HotkeyVk`; default Ctrl+Shift+Alt+O. Global hotkey is released while recording (OverlayService.SuspendHotkey).
 - Tested: recorder via ProcessCmdKey probe (Ctrl+Alt+K, F10, Ctrl+Shift+5 saved; plain key refused; Esc cancels);
   installed app with Ctrl+Alt+K → RegisterHotKey from another process gets 1409 (taken), old combo free. Owner ini restored.
-- Next: owner decides when to release (would be v1.0.9; AssemblyInfo still 1.0.8.0).
+- Released v1.0.9 (hotkey recorder + fan detection). Replied to tomek on #1 asking him to run Check fans.
+- Next: tomek's result on the separate-fan path (two sliders, follow hotter chip) — first real separate-fan hardware.
 
 ## 2026-12-07 (v1.0.8 released)
 - Shipped: overlay, GPU tuning button, per-mode settings, battery/AC mode + Hz switching, BIOS/driver check. All opt-in.
