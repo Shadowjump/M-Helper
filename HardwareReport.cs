@@ -155,8 +155,8 @@ namespace MHelper
             return sb.ToString();
         }
 
-        /// <summary>Shows a Save dialog, writes the report, then offers to open the GitHub issue form.</summary>
-        public static void SaveWithDialog(IWin32Window owner, MsiAcpi acpi, string acpiError, RyzenSmuController smu, IntelMsrController intel, KeyboardRgbController rgb)
+        /// <summary>Shows a Save dialog, writes the report, then offers to open the GitHub issue form. False if cancelled or not written.</summary>
+        public static bool SaveWithDialog(IWin32Window owner, MsiAcpi acpi, string acpiError, RyzenSmuController smu, IntelMsrController intel, KeyboardRgbController rgb)
         {
             string model = SafeFileToken(QueryFirst("SELECT Model FROM Win32_ComputerSystem", "Model"));
             using (var dlg = new SaveFileDialog())
@@ -166,7 +166,7 @@ namespace MHelper
                 dlg.FileName = "M-Helper-report" + (model.Length > 0 ? "-" + model : "") + ".txt";
                 dlg.InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
                 dlg.OverwritePrompt = true;
-                if (dlg.ShowDialog(owner) != DialogResult.OK) return;
+                if (dlg.ShowDialog(owner) != DialogResult.OK) return false;
 
                 string text;
                 Cursor old = Cursor.Current;
@@ -182,7 +182,7 @@ namespace MHelper
                 {
                     MessageBox.Show(owner, L.F("Could not save the report:\n{0}", ex.Message), "M-Helper",
                         MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    return;
+                    return false;
                 }
 
                 bool copied = false;
@@ -200,6 +200,7 @@ namespace MHelper
                     try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
                     catch { }
                 }
+                return true;
             }
         }
 
@@ -248,7 +249,8 @@ namespace MHelper
             // What M-Helper was asked to keep vs what the registers hold now: a mismatch means something reset them.
             try
             {
-                IntelSnapshotSettings s = AppSettings.Load().GetIntelSnapshot();
+                IntelSnapshotSettings s;
+                using (AppSettings cfg = AppSettings.LoadReadOnly()) s = cfg.GetIntelSnapshot();   // no crash-guard recovery, no save
                 w.WriteLine("  M-Helper saved settings : PL1={0} | PL2={1} | Temp={2} | Undervolt={3} | Auto-apply={4}",
                     s.Pl1Enabled ? s.Pl1Watts + "W" : "off", s.Pl2Enabled ? s.Pl2Watts + "W" : "off",
                     s.TempEnabled ? s.TempLimitC + "C" : "off", s.UvEnabled ? (s.UvLinked ? s.UvMv + "mV" : s.UvMv + "/" + s.UvCacheMv + "mV") : "off",

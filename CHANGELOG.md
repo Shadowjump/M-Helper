@@ -1,5 +1,16 @@
 # M-Helper changelog (handoff notes; newest on top)
 
+## 2026-12-09 (v1.0.14 released: all 48 audit findings fixed)
+- Audit of v1.0.13: 6 read-only reviewers, every file read in full → 48 findings (2 high, 16 medium, 30 low) in `AUDIT_FINDINGS_2026-12-09.md` (status per finding at the top of that file).
+- Fixed by 5 parallel fixers (one owner per file) on `fix/audit-2026-12-09`, merged to main; every diff reviewed in the main session; builds with /warnaserror. Released as v1.0.14 (tag push → Actions).
+- High 1: `EcSnapshot.ShiftMode/FanMode` default to `Unknown`; `NoteShiftMode` only accepts the four real modes. High 2: crash guard is disarmed only when nothing reached the hardware (`RyzenApplyResult/IntelApplyResult.AnythingApplied`).
+- New APIs to know: `MsiAcpi.WriteCustomFanTables` (tables only, Advanced mode only; used by the follower's Stop), `RestoreAutoFanMode(mode, cpu, gpu)`, `FanLink.IsManualSpeed`, `AppSettings.LoadReadOnly()`, `IntelApplyResult.EffectivePl2W`, `MainForm.ExitAppWhenFree` (restart paths), `GpuTuning.KeyLimitActive`, `OvlWindow.SystemScale()`, extras `Game.CrashHadUv/CrashHadCo`. ini numbers are invariant-culture (`TryParseIniInt`).
+- Behaviour changes: Overlay category off = overlay off; new overlay hotkeys need Ctrl/Alt for non-F-keys; FPS window ~2 s with 200 ms ETW flush (shared session, GameMode gets it too); Intel TCC lock = bit 31 and no pre-check (read-back decides).
+- Deliberately kept: #18 `RestoreAutoFanMode` still falls back to the built-in A18 table when the stock table was never captured (skipping the write would leave the custom table live under Auto). Real fix = save the captured stock table per EC firmware.
+- Tested on the A18 (dev build, live ini, restored after): start, `--report` (ini hash unchanged), popup at 100% and 150% text, Fans + Power opens, End key on the fan slider → 150% applied, Switch Back to Auto, overlay over Blender steady 22-24 fps. NOT tested: Intel paths, separate-fan paths (A18 is linked), follow-hotter, the scrolling popup (fits on this screen), updater hand-over with a sub-window open, GPU clock limit, game mode, keyboard RGB failure path.
+- 1 new UI string in `TRANSLATIONS_TODO.md` (overlay hotkey hint).
+- Next: watch issues for regressions from 1.0.14; translate the 2 open strings.
+
 ## 2026-12-09 (v1.0.13 released: overlay ignores shell flyouts, tray "&&" typo)
 - Released v1.0.13 (AssemblyInfo 1.0.13.0, README badge, `.github/release-notes/v1.0.13.md`; tag push → Actions publishes).
 

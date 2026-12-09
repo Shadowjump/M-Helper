@@ -21,6 +21,7 @@ namespace MHelper
         private readonly float _dpi;
         private readonly CheckedListBox _list;
         private bool _loading;
+        private readonly HashSet<string> _fromAlways = new HashSet<string>();   // entries that were in the Always list this session
 
         private int S(int px) { return (int)Math.Round(px * _dpi); }
 
@@ -103,6 +104,7 @@ namespace MHelper
             _list.Items.Clear();
             List<string> never = GameWatcher.GetList(_settings, GameWatcher.KeyNever);
             var all = new List<string>(GameWatcher.GetList(_settings, GameWatcher.KeyAlways));
+            foreach (string x in all) _fromAlways.Add(x);
             foreach (string x in GameWatcher.GetList(_settings, GameWatcher.KeySeen)) if (!all.Contains(x)) all.Add(x);
             foreach (string x in never) if (!all.Contains(x)) all.Add(x);
             foreach (string x in all) _list.Items.Add(x, !never.Contains(x));
@@ -117,7 +119,11 @@ namespace MHelper
             string exe = _list.Items[e.Index].ToString();
             List<string> never = GameWatcher.GetList(_settings, GameWatcher.KeyNever);
             List<string> always = GameWatcher.GetList(_settings, GameWatcher.KeyAlways);
-            if (e.NewValue == CheckState.Checked) never.Remove(exe);
+            if (e.NewValue == CheckState.Checked)
+            {
+                never.Remove(exe);
+                if (_fromAlways.Contains(exe) && !always.Contains(exe)) always.Add(exe);   // a manually added game un-ticked and re-ticked
+            }
             else { if (!never.Contains(exe)) never.Add(exe); always.Remove(exe); }
             GameWatcher.SetList(_settings, GameWatcher.KeyNever, never);
             GameWatcher.SetList(_settings, GameWatcher.KeyAlways, always);

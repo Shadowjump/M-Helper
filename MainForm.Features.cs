@@ -50,6 +50,13 @@ namespace MHelper
             _overlay.ApplySettings();
         }
 
+        /// <summary>Overlay category off = overlay off (stopped, hotkey released); its saved settings are kept.</summary>
+        private void UpdateOverlay()
+        {
+            if (!ShowOverlayButton) DisposeOverlay();
+            else if (_overlay == null) InitOverlay();
+        }
+
         private void DisposeOverlay()
         {
             if (_overlay != null) { try { _overlay.Dispose(); } catch { } _overlay = null; }

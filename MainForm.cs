@@ -743,7 +743,10 @@ namespace MHelper
         private static readonly string AllHiddenStatusText = L.T("All categories hidden — click '⚙ Settings' to enable modules.");
 
         private int _refreshInFlight;
+        private int _refreshAgain;        // a refresh was asked for while one was running: run another after it
         private int _pendingGpuMuxRead;
+        private bool _compactBtnRow;      // button row uses the short labels (set by ApplyCategoryLayout)
+        private int _layoutHeight;        // client height the layout needs (the popup scrolls if the screen is smaller)
         private int _lastDeactivateTicks;
         private bool _allowClose;
         private bool _cleanedUp;
@@ -1577,50 +1580,65 @@ namespace MHelper
                         SetStatus(err, true);
                         return;
                     }
-                    try
+                    // The new instance waits only 20 s for this one to exit: start it once nothing blocks the exit.
+                    // ExitNow then marks a clean shutdown so the 60 s CPU-tuning guard does not fire on the restart.
+                    ExitAppWhenFree(() =>
                     {
-                        // Not a crash: don't let the 60 s CPU-tuning guard fire on the restart.
-                        _settings.MarkCleanShutdown();
-                        Process.Start(new ProcessStartInfo(newExe, Updater.RestartArg)
+                        try
                         {
-                            UseShellExecute = false,
-                            WorkingDirectory = Path.GetDirectoryName(newExe)
-                        });
-                    }
-                    catch (Exception ex)
-                    {
-                        SetUpdateLink(L.N("Up to date"), false);
-                        SetStatus(L.F("Updated to {0}, but could not restart ({1}). Quit and start M-Helper again.", tag, ex.Message), true);
-                        return;
-                    }
-                    ExitApp();
+                            Process.Start(new ProcessStartInfo(newExe, Updater.RestartArg)
+                            {
+                                UseShellExecute = false,
+                                WorkingDirectory = Path.GetDirectoryName(newExe)
+                            });
+                            return true;
+                        }
+                        catch (Exception ex)
+                        {
+                            SetUpdateLink(L.N("Up to date"), false);
+                            SetStatus(L.F("Updated to {0}, but could not restart ({1}). Quit and start M-Helper again.", tag, ex.Message), true);
+                            return false;
+                        }
+                    });
                 });
             });
         }
 
-        /// <summary>The UI language is read once at startup: offer to restart M-Helper now. True = restarting.</summary>
+        /// <summary>The UI language is read once at startup: offer to restart M-Helper now. True = closed (restarting).</summary>
         private bool OfferLanguageRestart()
         {
-            DialogResult r = MessageBox.Show(this,
-                L.T("The new language is used after M-Helper restarts. Restart now?"),
-                "M-Helper", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-            if (r != DialogResult.Yes) return false;
+            DialogResult r;
+            _modalOpen = true;
             try
             {
-                // Same path as the self-updater: the new instance waits for this one to exit, then opens its window.
-                Process.Start(new ProcessStartInfo(Application.ExecutablePath, Program.RelaunchArg)
-                {
-                    UseShellExecute = false,
-                    WorkingDirectory = Path.GetDirectoryName(Application.ExecutablePath)
-                });
+                r = MessageBox.Show(this,
+                    L.T("The new language is used after M-Helper restarts. Restart now?"),
+                    "M-Helper", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             }
-            catch (Exception ex)
+            finally
             {
-                SetStatus(L.F("Could not restart ({0}). Quit and start M-Helper again.", ex.Message), true);
-                return false;
+                _modalOpen = false;
             }
-            ExitApp();
-            return true;
+            if (r != DialogResult.Yes) return false;
+            // Same path as the self-updater: the new instance waits (20 s at most) for this one to exit, then opens its window.
+            // False while the exit waits for a GPU handshake: the caller applies the new settings meanwhile.
+            return ExitAppWhenFree(() =>
+            {
+                try
+                {
+                    Process.Start(new ProcessStartInfo(Application.ExecutablePath, Program.RelaunchArg)
+                    {
+                        UseShellExecute = false,
+                        WorkingDirectory = Path.GetDirectoryName(Application.ExecutablePath)
+                    });
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    SetStatus(L.F("Could not restart ({0}). Quit and start M-Helper again.", ex.Message), true);
+                    return false;
+                }
+            });
         }
 
         internal void ToggleFontSize()
@@ -1650,6 +1668,7 @@ namespace MHelper
 
             _toolTip.RemoveAll();
 
+            ResetScroll();   // BuildUi places controls from the top of an unscrolled window
             SuspendLayout();
             try
             {
@@ -1710,7 +1729,9 @@ namespace MHelper
         {
             UiCategorySettings c = _settings.GetCategories();
             int pad = S(14);
-            int innerW = ClientSize.Width - (pad * 2);
+            int formW = S(392);   // not ClientSize.Width: a scroll bar (see FitToWorkArea) changes that
+            int innerW = formW - (pad * 2);
+            ResetScroll();
 
             SuspendLayout();
             try
@@ -1784,6 +1805,7 @@ namespace MHelper
                 if (showEx) activeBtns.Add(_btnExtra);
 
                 bool compactRow = activeBtns.Count == 3 || activeBtns.Count >= 5;
+                _compactBtnRow = compactRow;   // the refresh relabels Fans + Power with the same rule
                 _btnGpu.Font = _btnOverlay.Font = compactRow ? UiFonts.Semibold83 : UiFonts.Semibold85;
                 if (showFp)
                 {
@@ -1844,10 +1866,11 @@ namespace MHelper
                 y += S(22);
 
                 _chkStartup.Location = new Point(pad, y + S(3));
-                _btnExit.Location = new Point(ClientSize.Width - pad - S(68), y);
+                _btnExit.Location = new Point(formW - pad - S(68), y);
                 LayoutUpdateLink(y);
 
-                ClientSize = new Size(ClientSize.Width, y + S(38));
+                _layoutHeight = y + S(38);
+                ClientSize = new Size(formW, _layoutHeight);
             }
             finally
             {
@@ -2321,6 +2344,7 @@ namespace MHelper
             Rectangle wa = scr.WorkingArea;
             Rectangle bounds = scr.Bounds;
             int margin = S(12);
+            FitToWorkArea(wa.Height - margin * 2);
 
             int x = (wa.Left > bounds.Left)
                 ? wa.Left + margin
@@ -2334,6 +2358,32 @@ namespace MHelper
             Location = new Point(x, y);
         }
 
+        // Large text on a small screen: the layout can be taller than the work area. Cap the height and let
+        // the popup scroll so the bottom rows (status, Run on Startup, update link, Quit) stay reachable.
+        private void FitToWorkArea(int maxH)
+        {
+            if (_layoutHeight <= 0) return;
+            if (_layoutHeight > maxH && maxH > S(200))
+            {
+                AutoScrollMargin = new Size(0, S(8));
+                AutoScroll = true;
+                // Window wider by the scroll bar so the client area (and the layout) keeps its width.
+                Size = new Size(S(392) + SystemInformation.VerticalScrollBarWidth, maxH);
+            }
+            else if (AutoScroll)
+            {
+                ResetScroll();
+                ClientSize = new Size(S(392), _layoutHeight);
+            }
+        }
+
+        private void ResetScroll()
+        {
+            if (!AutoScroll) return;
+            AutoScrollPosition = Point.Empty;
+            AutoScroll = false;
+        }
+
         private void SetStatus(string msg, bool warn)
         {
             _lblStatusMsg.Text = msg;
@@ -2345,7 +2395,10 @@ namespace MHelper
             if (includeGpuMux)
                 Interlocked.Exchange(ref _pendingGpuMuxRead, 1);
 
+            // Flag first, then try: a running refresh may have read the EC before the caller's change.
+            Interlocked.Exchange(ref _refreshAgain, 1);
             if (Interlocked.CompareExchange(ref _refreshInFlight, 1, 0) != 0) return;
+            Interlocked.Exchange(ref _refreshAgain, 0);   // this run reads after the request
 
             ThreadPool.QueueUserWorkItem(delegate
             {
@@ -2372,7 +2425,8 @@ namespace MHelper
                 finally
                 {
                     Interlocked.Exchange(ref _refreshInFlight, 0);
-                    if (Interlocked.CompareExchange(ref _pendingGpuMuxRead, 0, 0) == 1 && !IsDisposed)
+                    bool again = Interlocked.Exchange(ref _refreshAgain, 0) == 1;
+                    if ((again || Interlocked.CompareExchange(ref _pendingGpuMuxRead, 0, 0) == 1) && !IsDisposed)
                     {
                         RefreshHardwareStateAsync(false);
                     }
@@ -2426,11 +2480,12 @@ namespace MHelper
 
                 if (cats.ShowFansCooling || cats.ShowCustomFanCurves)
                 {
-                    _lastCustomFanActive = s.FanMode == FanMode.Advanced && !s.CoolerBoost;
+                    // Keep the last known state when the fan-mode read was skipped or failed (0 / Unknown).
+                    if (s.FanMode == FanMode.Auto || s.FanMode == FanMode.Silent || s.FanMode == FanMode.Advanced)
+                        _lastCustomFanActive = s.FanMode == FanMode.Advanced && !s.CoolerBoost;
                     if (cats.AnyFansPower)
                     {
-                        bool compactRow = cats.ShowKeyboardRgb && cats.AnyExtra;
-                        _btnFansPower.Text = GetFansPowerButtonLabel(cats, _lastCustomFanActive, compactRow);
+                        _btnFansPower.Text = GetFansPowerButtonLabel(cats, _lastCustomFanActive, _compactBtnRow);
                         StyleButton(_btnFansPower, cats.ShowCustomFanCurves && _lastCustomFanActive, AccentBlue);
                     }
                 }
@@ -2868,9 +2923,10 @@ namespace MHelper
 
                             if (err != null)
                             {
+                                bool wasModal = _modalOpen;   // a sub-window opened during the handshake may still be up
                                 _modalOpen = true;
                                 try { MessageBox.Show(this, err, L.T("GPU MUX Switch Failed"), MessageBoxButtons.OK, MessageBoxIcon.Error); }
-                                finally { _modalOpen = false; }
+                                finally { _modalOpen = wasModal; }
                                 SetStatus(err, true);
                                 RefreshHardwareStateAsync(true);
                                 return;
@@ -2917,8 +2973,51 @@ namespace MHelper
                 }
                 if (_modalOpen) return;
             }
+            // User-requested quit: not a crash, even within 60 s of a CPU apply.
+            try { _settings.MarkCleanShutdown(); } catch { }
             _allowClose = true;
             Close();
+        }
+
+        private System.Windows.Forms.Timer _exitWaitTimer;
+
+        /// <summary>
+        /// Restart paths (self-update, language): closes the open sub-window and waits for it and for a GPU handshake
+        /// to finish, then runs beforeExit (starts the new instance; false = stay open) and quits.
+        /// True = closed right now.
+        /// </summary>
+        private bool ExitAppWhenFree(Func<bool> beforeExit)
+        {
+            if (_exitWaitTimer != null) return false;   // already waiting
+            if (!_modalOpen && !_gpuSwitchInProgress) return ExitNow(beforeExit);
+
+            _exitWaitTimer = new System.Windows.Forms.Timer { Interval = 200 };
+            _exitWaitTimer.Tick += delegate
+            {
+                if (IsDisposed) { _exitWaitTimer.Stop(); return; }
+                if (_modalOpen || _gpuSwitchInProgress)
+                {
+                    // Retried: a busy window refuses to close until its work is done.
+                    if (_activeModal != null && !_activeModal.IsDisposed) { try { _activeModal.Close(); } catch { } }
+                    return;
+                }
+                _exitWaitTimer.Stop();
+                _exitWaitTimer.Dispose();
+                _exitWaitTimer = null;
+                ExitNow(beforeExit);
+            };
+            if (_activeModal != null && !_activeModal.IsDisposed) { try { _activeModal.Close(); } catch { } }
+            _exitWaitTimer.Start();
+            return false;
+        }
+
+        private bool ExitNow(Func<bool> beforeExit)
+        {
+            if (beforeExit != null && !beforeExit()) return false;
+            try { _settings.MarkCleanShutdown(); } catch { }
+            _allowClose = true;
+            Close();
+            return true;
         }
 
         private static string QueryModelName()

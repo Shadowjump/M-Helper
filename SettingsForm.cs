@@ -84,7 +84,13 @@ namespace MHelper
             Font = UiFonts.DialogBody;
             DoubleBuffered = true;
             KeyPreview = true;
-            KeyDown += (s, e) => { if (e.KeyCode == Keys.Escape) Close(); };
+            KeyDown += (s, e) =>
+            {
+                if (e.KeyCode != Keys.Escape) return;
+                var cb = ActiveControl as ComboBox;
+                if (cb != null && cb.DroppedDown) return;   // Esc only closes the open list
+                Close();
+            };
             ClientSize = new Size(S(468), S(588));
 
             BuildUi();
@@ -418,6 +424,15 @@ namespace MHelper
         private void SelectHz(ComboBox c, int hz)
         {
             int i = _hzValues.IndexOf(hz);
+            if (i < 0 && hz > 0)
+            {
+                // Saved rate this screen doesn't list now (lid closed, other screen): keep it as its own entry, else Save writes 0.
+                _hzValues.Add(hz);
+                string name = L.F("Screen: {0} Hz", hz);
+                _cmbBatHz.Items.Add(name);
+                _cmbAcHz.Items.Add(name);
+                i = _hzValues.Count - 1;
+            }
             c.SelectedIndex = i >= 0 ? i : 0;
         }
 

@@ -47,10 +47,15 @@ namespace MHelper
         private const int Hdr = 20, PstateSize = 456, ClkBase = 8, ClkSize = 44;
         private const int NotPowered = -220, NeedsAdmin = -137, NotSupported = -104;
 
+        public const string KeyLimitActive = "Gpu.LimitActive";   // a clock limit M-Helper set may still be in the driver
+
         private static readonly object Gate = new object();
         private static bool _inited;
+        private static int _initTick;                 // Environment.TickCount of the last init attempt
+        private const int InitRetryMs = 30000;        // failed / lost NVAPI setup is retried at most this often
         private static IntPtr _gpu;
         private static string _name = "";
+        private static bool _limitActive;             // -lgc sent this session and not yet reset
 
         private static T Fn<T>(uint id) where T : class
         {
@@ -64,11 +69,14 @@ namespace MHelper
             return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), file);
         }
 
-        // Lazy one-time init: finds the laptop NVIDIA GPU. Does not touch pstates, so it does not wake the GPU.
+        // Lazy init: finds the laptop NVIDIA GPU. Does not touch pstates, so it does not wake the GPU.
+        // A failed (or, after a driver error, lost) setup is retried at most every InitRetryMs.
         private static bool EnsureInit()
         {
-            if (_inited) return _gpu != IntPtr.Zero;
+            if (_gpu != IntPtr.Zero) return true;
+            if (_inited && unchecked(Environment.TickCount - _initTick) < InitRetryMs) return false;
             _inited = true;
+            _initTick = Environment.TickCount;
             try
             {
                 if (!File.Exists(Sys32("nvapi64.dll"))) return false;
@@ -110,6 +118,9 @@ namespace MHelper
         {
             int ps;
             rc = Fn<D_Int>(ID_CurPstate)(_gpu, out ps);
+            // API not initialized / device not found / invalid or invalidated handle / not a GPU handle (e.g. after a
+            // driver update): drop the handle so EnsureInit sets NVAPI up again (rate-limited).
+            if (rc == -4 || rc == -6 || rc == -8 || rc == -10 || rc == -101) _gpu = IntPtr.Zero;
             return rc != NotPowered;
         }
 
@@ -291,7 +302,8 @@ namespace MHelper
                     string exe = FindSmi();
                     if (exe == null) { error = L.T("nvidia-smi not found."); return false; }
                     string args;
-                    if (maxMhz.HasValue && maxMhz.Value > 0)
+                    bool setLimit = maxMhz.HasValue && maxMhz.Value > 0;
+                    if (setLimit)
                     {
                         int v = Math.Max(LimitMin, Math.Min(LimitMax, maxMhz.Value));
                         args = "-lgc 0," + v.ToString(CultureInfo.InvariantCulture);
@@ -302,17 +314,25 @@ namespace MHelper
                         CreateNoWindow = true, UseShellExecute = false, WindowStyle = ProcessWindowStyle.Hidden,
                         RedirectStandardOutput = true, RedirectStandardError = true
                     };
+                    bool wasActive = _limitActive;
                     using (Process p = Process.Start(psi))
                     {
-                        string o = p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd();
+                        if (setLimit) _limitActive = true;   // a timed-out -lgc may still have set the limit
+                        // Both pipes are drained in the background, so the timeout below is real and a full pipe cannot block.
+                        System.Threading.Tasks.Task<string> so = p.StandardOutput.ReadToEndAsync();
+                        System.Threading.Tasks.Task<string> se = p.StandardError.ReadToEndAsync();
                         if (!p.WaitForExit(20000)) { try { p.Kill(); } catch { } error = L.T("nvidia-smi timed out."); return false; }
                         if (p.ExitCode != 0)
                         {
-                            o = o.Trim();
+                            string o = "";
+                            if (System.Threading.Tasks.Task.WaitAll(new System.Threading.Tasks.Task[] { so, se }, 2000))
+                                o = (so.Result + se.Result).Trim();
                             error = o.Length > 0 ? L.F("nvidia-smi failed: {0}", o.Split('\n')[0].Trim()) : L.T("nvidia-smi failed.");
+                            if (setLimit) _limitActive = wasActive;   // -lgc refused: nothing new was set
                             return false;
                         }
                     }
+                    if (!setLimit) _limitActive = false;
                     return true;
                 }
                 catch (Exception ex) { error = ex.Message; return false; }
@@ -343,7 +363,21 @@ namespace MHelper
                 string err;
                 Apply(settings.GetExtraInt(KeyCore, 0), settings.GetExtraInt(KeyMem, 0), out err);
                 int limit = settings.GetExtraInt(KeyLimit, 0);
+                bool wasActive = settings.GetExtraBool(KeyLimitActive, false);
+                bool active;
+                lock (Gate)
+                {
+                    if (wasActive) _limitActive = true;   // set by an earlier session, not reset yet
+                    active = _limitActive;
+                }
                 if (limit > 0) SetClockLimit(limit, out err);
+                else if (active) SetClockLimit(null, out err);   // the limit was removed: -rgc (only when one was set)
+                lock (Gate) { active = _limitActive; }
+                if (active != wasActive)
+                {
+                    settings.SetExtra(KeyLimitActive, active ? "True" : null);
+                    settings.Save(out err);
+                }
             }
             catch { }
         }

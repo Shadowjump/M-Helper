@@ -207,7 +207,7 @@ namespace MHelper
             }
 
             // 4. Swap: current -> *.old (a running exe may be renamed), *.new -> current. Roll back on failure.
-            var swapped = new List<string>();
+            var swapped = new List<string>();   // files moved to *.old in this run (rolled back even if *.new -> cur then failed)
             try
             {
                 foreach (string name in staged)
@@ -215,9 +215,8 @@ namespace MHelper
                     string cur = Path.Combine(dir, name);
                     string old = cur + ".old";
                     if (File.Exists(old)) File.Delete(old);
-                    if (File.Exists(cur)) File.Move(cur, old);
+                    if (File.Exists(cur)) { File.Move(cur, old); swapped.Add(name); }
                     File.Move(cur + ".new", cur);
-                    swapped.Add(name);
                 }
             }
             catch (Exception ex)

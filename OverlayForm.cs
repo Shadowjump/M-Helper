@@ -193,7 +193,7 @@ namespace MHelper
             _sliderOpacity.ValueCommitted += delegate { CommitSave(L.F("Background {0} %.", _sliderOpacity.Value)); };
             c2.Controls.AddRange(new Control[] { _sliderFont, _lblFont, _sliderOpacity, _lblOpacity });
             // Live preview, drawn by the same painter as the in-game overlay.
-            _prevPainter = new OvlPainter { Scale = _dpi };
+            _prevPainter = new OvlPainter { Scale = OvlWindow.SystemScale() };   // same size as the real overlay (no large-text factor)
             _preview = new PictureBox { Location = new Point(cpad, S(136)), Size = new Size(inner, S(90)), BackColor = Color.FromArgb(70, 84, 104) };
             _preview.Paint += PaintPreview;
             c2.Controls.Add(_preview);
@@ -299,9 +299,10 @@ namespace MHelper
                     return true;   // wait for the real key
                 if (key == Keys.Escape && mods == Keys.None) { StopRecording(null); return true; }
                 bool fKey = key >= Keys.F1 && key <= Keys.F24;
-                if (mods == Keys.None && !fKey)
+                // Shift+letter would swallow that capital letter in every app: non-F-keys need Ctrl or Alt.
+                if (!fKey && (mods & (Keys.Control | Keys.Alt)) == Keys.None)
                 {
-                    ShowStatus(L.T("Add Ctrl, Alt or Shift (only F-keys work alone)."), true);
+                    ShowStatus(L.T("Add Ctrl or Alt (only F-keys work alone or with Shift)."), true);
                     return true;
                 }
                 int m = ((mods & Keys.Alt) != 0 ? 1 : 0) | ((mods & Keys.Control) != 0 ? 2 : 0) | ((mods & Keys.Shift) != 0 ? 4 : 0);

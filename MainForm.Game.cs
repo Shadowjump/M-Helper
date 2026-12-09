@@ -178,7 +178,7 @@ namespace MHelper
 
                 ShiftMode target = ParseShift(_settings.GetExtra(AppSettings.GameSavedPrefix + "Shift", ""));
                 bool tcb = _settings.GetExtraBool(AppSettings.GameSavedPrefix + "CoolerBoost", false);
-                SwitchProfile(before, cur, target, cb, tcb, fanWasOn, () => CheckPowerSource(true));
+                SwitchProfile(before, cur, target, cb, tcb, fanWasOn, CatchUpPowerSource);
                 ShowOsd(true, target != ShiftMode.Unknown ? L.F("Game closed: back to {0}", GameShiftLabel(target.ToString())) : L.T("Game closed"), AccentGreen);
                 if (_activeModal is FansPowerForm) { try { _activeModal.Close(); } catch { } }
             }
@@ -248,13 +248,20 @@ namespace MHelper
         {
             _settings.SetExtra("Game.Recovered", null);
             bool cpuCrash = _settings.GetExtraBool("Game.CpuCrash", false);
+            // UV / CO the game had on: the crash guard may already have reset them in the game profile.
+            bool crashHadUv = _settings.GetExtraBool("Game.CrashHadUv", false);
+            bool crashHadCo = _settings.GetExtraBool("Game.CrashHadCo", false);
+            _settings.SetExtra("Game.CrashHadUv", null);
+            _settings.SetExtra("Game.CrashHadCo", null);
             string e; _settings.Save(out e);
             if (_acpi == null || !_acpi.CanWrite) return;
             CpuTuneState before = CpuOfPrefix(AppSettings.GameProfilePrefix);
+            if (crashHadUv) before.Uv = true;
+            if (crashHadCo) before.Co = true;
             bool fanWasOn = _settings.GetExtraBool(AppSettings.GameProfilePrefix + "CustomFanEnabled", false);
             ShiftMode target = ParseShift(_settings.GetExtra(AppSettings.GameSavedPrefix + "Shift", ""));
             bool tcb = _settings.GetExtraBool(AppSettings.GameSavedPrefix + "CoolerBoost", false);
-            SwitchProfile(before, ReadShiftNow(), target, ReadCoolerBoostNow(), tcb, fanWasOn, () => CheckPowerSource(true));
+            SwitchProfile(before, ReadShiftNow(), target, ReadCoolerBoostNow(), tcb, fanWasOn, CatchUpPowerSource);
             if (cpuCrash) SetStatus(L.T("PC crashed during a game: the game profile's CPU tuning was turned off."), true);
         }
 

@@ -99,6 +99,9 @@ namespace MHelper
         private FanMode _liveFanMode = FanMode.Unknown;
         private bool _liveCoolerBoost;
         private int _rpmReadInFlight;
+        private int _fanApplyGen;        // bumped by every fan write: a fan reading started before it is dropped
+        private bool _fanKeyInput;       // wheel / arrow keys on a fan slider: treat the change like a drag
+        private int _fanLayout = -1;     // -1 not laid out yet, 0 one slider, 1 two sliders
         private int _fanCardW;
         private int _fanCpad;
         private readonly ToolTip _toolTip = new ToolTip { AutoPopDelay = 25000, InitialDelay = 120, ReshowDelay = 50, ShowAlways = true };
@@ -678,6 +681,7 @@ namespace MHelper
                     }
                 };
                 _sldFanManual.ValueCommitted += delegate { ApplyManualFanSpeed(); };
+                HookFanSliderInput(_sldFanManual);
 
                 var lblTick0 = new Label
                 {
@@ -750,6 +754,10 @@ namespace MHelper
                     Visible = false
                 };
 
+                // "Both fans follow the hotter chip" raises the live tables above the saved curve: edit the saved one.
+                CustomFanSettings savedFans = _settings.GetCustomFanSettings();
+                bool showSaved = savedFans.Enabled && _settings.GetExtraBool(FanLink.KeyFollowHotter, false);
+
                 int leftLabelW = S(64);
                 int colW = (w - leftLabelW - cpad) / 7;
                 var lblCpuRow = new Label { Text = L.T("CPU %"), ForeColor = AccentBlue, Font = UiFonts.Semibold85, Location = new Point(innerX, S(25)), AutoSize = true, UseMnemonic = false };
@@ -761,8 +769,8 @@ namespace MHelper
                     int cx = leftLabelW - 1 + i * colW;
                     string cpuHeader = fanTableOk ? (i == 0 ? ("<" + tables.CpuTemps[0] + "°") : (tables.CpuTemps[i - 1] + "°")) : "--°";
                     string gpuHeader = fanTableOk ? (i == 0 ? ("<" + tables.GpuTemps[0] + "°") : (tables.GpuTemps[i - 1] + "°")) : "--°";
-                    int cpuSpeed = fanTableOk ? tables.CpuSpeeds[i] : MsiAcpi.MinSafeFanFloor[i];
-                    int gpuSpeed = fanTableOk ? tables.GpuSpeeds[i] : MsiAcpi.MinSafeFanFloor[i];
+                    int cpuSpeed = showSaved ? savedFans.CpuSpeeds[i] : (fanTableOk ? tables.CpuSpeeds[i] : MsiAcpi.MinSafeFanFloor[i]);
+                    int gpuSpeed = showSaved ? savedFans.GpuSpeeds[i] : (fanTableOk ? tables.GpuSpeeds[i] : MsiAcpi.MinSafeFanFloor[i]);
 
                     _pnlFanCurve.Controls.Add(new Label { Text = cpuHeader, ForeColor = TextMuted, Font = UiFonts.Regular80, Location = new Point(cx, S(4)), Size = new Size(colW - S(4), S(17)), TextAlign = ContentAlignment.MiddleCenter, UseMnemonic = false });
                     _cpuNum[i] = CreateFanInput(cx, S(22), colW - S(6), cpuSpeed, canEditFans);
@@ -772,7 +780,8 @@ namespace MHelper
                     _gpuNum[i] = CreateFanInput(cx, S(80), colW - S(6), gpuSpeed, canEditFans);
                     _pnlFanCurve.Controls.Add(_gpuNum[i]);
                     int k = i;
-                    _cpuNum[i].ValueChanged += delegate { if (_chkCurveLock != null && _chkCurveLock.Visible && _chkCurveLock.Checked) _gpuNum[k].Value = _cpuNum[k].Value; };
+                    // Not _chkCurveLock.Visible: that is false while the curve tab is hidden, so refills skipped the copy.
+                    _cpuNum[i].ValueChanged += delegate { if (_fanLink == FanLinkState.Separate && _chkCurveLock != null && _chkCurveLock.Checked) _gpuNum[k].Value = _cpuNum[k].Value; };
                 }
                 BuildCurveLinkControls(canEditFans);
 
@@ -786,9 +795,22 @@ namespace MHelper
                 _btnResetAuto.Enabled = _acpi != null && _acpi.CanWrite;
                 _btnResetAuto.Click += delegate
                 {
+                    if (_fanCheckRunning) return;
                     if (_acpi != null && _acpi.CanWrite)
                     {
+                        _fanApplyGen++;
+                        // Stop "follow the hotter chip" first (MainForm's UpdateFanFollow waits for a running tick),
+                        // or a tick could write its raised tables after Auto is restored.
+                        CustomFanSettings fanBefore = _settings.GetCustomFanSettings();
+                        bool followerStopped = fanBefore.Enabled && _settings.GetExtraBool(FanLink.KeyFollowHotter, false);
+                        if (followerStopped)
+                        {
+                            _settings.ClearCustomFanAutoApply();
+                            if (_onChanged != null) _onChanged();
+                        }
                         bool autoOk = _acpi.RestoreAutoFanMode(FanMode.Auto);
+                        if (!autoOk && followerStopped)
+                            _settings.UpdateCustomFanSettings(true, fanBefore.CpuSpeeds, fanBefore.GpuSpeeds);
                         if (autoOk)
                         {
                             _settings.ClearCustomFanAutoApply();
@@ -803,6 +825,7 @@ namespace MHelper
                                     _cpuNum[i].Value = Math.Max(0, Math.Min(MsiAcpi.MaxFanSpeedPct, restoredTables.CpuSpeeds[i]));
                                     _gpuNum[i].Value = Math.Max(0, Math.Min(MsiAcpi.MaxFanSpeedPct, restoredTables.GpuSpeeds[i]));
                                 }
+                                ApplyCurveLock();
                             }
                             int c, g, d;
                             FanMode m;
@@ -1226,6 +1249,15 @@ namespace MHelper
                 uvChecked = false;
             }
 
+            // PL2 below PL1 is raised to PL1 by the CPU: show and remember the PL2 actually written, or the live
+            // poll reports "Something changed your limits again".
+            if (res.EffectivePl2W.HasValue && _chkTdp.Checked)
+            {
+                _sldTdp.SetValueSilently(res.EffectivePl2W.Value);
+                _lblTdpVal.Text = _sldTdp.Value + " W";
+                _intelWantPl2 = res.EffectivePl2W;
+            }
+
             bool enableAuto = _chkAutoApply.Checked && res.Ok;
             if (_chkAutoApply.Checked && !res.Ok)
             {
@@ -1265,7 +1297,7 @@ namespace MHelper
             {
                 if (res.PowerLimitsChanged && saved) _lblRyzenResult.Text += " " + L.T(IntelApplyResult.HwinfoHint);
                 _intelWantPl1 = _chkCo.Checked ? (int?)_sldCo.Value : null;
-                _intelWantPl2 = _chkTdp.Checked ? (int?)_sldTdp.Value : null;
+                _intelWantPl2 = _chkTdp.Checked ? (res.EffectivePl2W ?? (int?)_sldTdp.Value) : null;
                 _intelWantTemp = _chkTemp.Checked ? (int?)_sldTemp.Value : null;
                 _intelResetShown = false;
             }
@@ -1402,7 +1434,7 @@ namespace MHelper
         {
             if (_lblFanManualVal != null && _sldFanManual != null)
             {
-                if (_sldFanManual.IsDragging)
+                if (_sldFanManual.IsDragging || _fanKeyInput)
                 {
                     int val = _sldFanManual.Value;
                     Color accent = val >= 135 ? AccentRed : (val > 100 ? AccentAmber : AccentBlue);
@@ -1475,6 +1507,7 @@ namespace MHelper
         {
             if (_acpi == null || IsDisposed || !IsHandleCreated) return;
             if (Interlocked.CompareExchange(ref _rpmReadInFlight, 1, 0) != 0) return;
+            int gen = _fanApplyGen;
 
             ThreadPool.QueueUserWorkItem(delegate
             {
@@ -1491,7 +1524,8 @@ namespace MHelper
                         {
                             BeginInvoke((Action)(() =>
                             {
-                                if (IsDisposed) return;
+                                // A fan write happened after this read started: it may show the old state.
+                                if (IsDisposed || gen != _fanApplyGen) return;
                                 _liveCpuRpm = c;
                                 _liveGpuRpm = g;
                                 _liveDutyPct = duty;
@@ -1527,6 +1561,7 @@ namespace MHelper
                     StyleButton(_btnApplyFans, true, AccentBlue);
                 }
             }
+            if (!manualMode) ApplyCurveLock();
             if (_btnResetAuto != null)
             {
                 if (manualMode)
@@ -1577,11 +1612,14 @@ namespace MHelper
             int[] cpu = FanLink.Flat(cpuPct);
             int[] gpu = FanLink.Flat(gpuPct);
 
+            _fanApplyGen++;
             FanApplyResult res = _acpi.ApplyCustomFanSpeeds(cpu, gpu);
             if (res.Ok)
             {
-                FanTables verified;
-                int[] shownCpu = _acpi.TryReadFanTables(out verified) ? verified.CpuSpeeds : res.AppliedCpuSpeeds;
+                // With "follow the hotter chip" on, the read-back may already hold raised values: show what was applied.
+                FanTables verified = null;
+                bool follow = _settings.GetExtraBool(FanLink.KeyFollowHotter, false);
+                int[] shownCpu = !follow && _acpi.TryReadFanTables(out verified) ? verified.CpuSpeeds : res.AppliedCpuSpeeds;
                 int[] shownGpu = verified != null ? verified.GpuSpeeds : res.AppliedGpuSpeeds;
 
                 for (int i = 0; i < 7; i++)
@@ -1589,6 +1627,7 @@ namespace MHelper
                     _cpuNum[i].Value = Math.Max(0, Math.Min(MsiAcpi.MaxFanSpeedPct, shownCpu[i]));
                     _gpuNum[i].Value = Math.Max(0, Math.Min(MsiAcpi.MaxFanSpeedPct, shownGpu[i]));
                 }
+                ApplyCurveLock();
                 _settings.UpdateCustomFanSettings(true, res.AppliedCpuSpeeds, res.AppliedGpuSpeeds);
                 string saveErr;
                 bool saved = _settings.Save(out saveErr);
@@ -1633,19 +1672,24 @@ namespace MHelper
                 return;
             }
 
+            // "Same curve for both fans": the GPU uses the CPU values whatever the GPU boxes hold.
+            bool curveLock = _fanLink == FanLinkState.Separate && _chkCurveLock != null && _chkCurveLock.Checked;
             int[] cpu = new int[7];
             int[] gpu = new int[7];
             for (int i = 0; i < 7; i++)
             {
                 cpu[i] = (int)_cpuNum[i].Value;
-                gpu[i] = (int)_gpuNum[i].Value;
+                gpu[i] = curveLock ? cpu[i] : (int)_gpuNum[i].Value;
             }
 
+            _fanApplyGen++;
             FanApplyResult res = _acpi.ApplyCustomFanSpeeds(cpu, gpu);
             if (res.Ok)
             {
-                FanTables verified;
-                int[] shownCpu = _acpi.TryReadFanTables(out verified) ? verified.CpuSpeeds : res.AppliedCpuSpeeds;
+                // With "follow the hotter chip" on, the read-back may already hold raised values: show what was applied.
+                FanTables verified = null;
+                bool follow = _settings.GetExtraBool(FanLink.KeyFollowHotter, false);
+                int[] shownCpu = !follow && _acpi.TryReadFanTables(out verified) ? verified.CpuSpeeds : res.AppliedCpuSpeeds;
                 int[] shownGpu = verified != null ? verified.GpuSpeeds : res.AppliedGpuSpeeds;
 
                 for (int i = 0; i < 7; i++)
@@ -1653,6 +1697,7 @@ namespace MHelper
                     _cpuNum[i].Value = Math.Max(0, Math.Min(MsiAcpi.MaxFanSpeedPct, shownCpu[i]));
                     _gpuNum[i].Value = Math.Max(0, Math.Min(MsiAcpi.MaxFanSpeedPct, shownGpu[i]));
                 }
+                ApplyCurveLock();
                 _settings.UpdateCustomFanSettings(true, res.AppliedCpuSpeeds, res.AppliedGpuSpeeds);
                 string saveErr;
                 bool saved = _settings.Save(out saveErr);
@@ -1702,6 +1747,8 @@ namespace MHelper
             _sldFanGpu.ValueChanged += delegate { OnSepSliderMoved(_sldFanGpu, _sldFanCpu); };
             _sldFanCpu.ValueCommitted += delegate { ApplyManualFanSpeed(); };
             _sldFanGpu.ValueCommitted += delegate { ApplyManualFanSpeed(); };
+            HookFanSliderInput(_sldFanCpu);
+            HookFanSliderInput(_sldFanGpu);
             _chkFanLock.CheckedChanged += delegate
             {
                 _settings.SetExtra(FanLink.KeyLock, _chkFanLock.Checked);
@@ -1770,6 +1817,22 @@ namespace MHelper
             }
         }
 
+        // Wheel and arrow/Home/End keys move a slider without IsDragging, so the label refresh snapped it back to the
+        // live speed before ValueCommitted applied it. ModernSlider raises these events before it moves: flag the
+        // change as user input until this message is handled. Programmatic refreshes never set the flag.
+        private void HookFanSliderInput(ModernSlider s)
+        {
+            s.MouseWheel += delegate { MarkFanKeyInput(); };
+            s.KeyDown += delegate { MarkFanKeyInput(); };
+        }
+
+        private void MarkFanKeyInput()
+        {
+            _fanKeyInput = true;
+            try { BeginInvoke((Action)(() => { _fanKeyInput = false; })); }
+            catch { _fanKeyInput = false; }
+        }
+
         private void OnSepSliderMoved(ModernSlider moved, ModernSlider other)
         {
             if (_chkFanLock != null && _chkFanLock.Checked && other.Value != moved.Value) other.SetValueSilently(moved.Value);
@@ -1786,21 +1849,22 @@ namespace MHelper
         private void UpdateSepFanLabel(ModernSlider sld, Label lbl, string name, int duty, int rpm, Color baseColor)
         {
             string rpmText = rpm >= 0 ? " · " + rpm + " RPM" : "";
-            bool dragging = _sldFanCpu.IsDragging || _sldFanGpu.IsDragging;
-            if (dragging || _liveFanMode == FanMode.Advanced)
+            bool dragging = _sldFanCpu.IsDragging || _sldFanGpu.IsDragging || _fanKeyInput;
+            // Same order as the one-slider label: dragging, then Cooler Boost, then the fan mode.
+            if (!dragging && _liveCoolerBoost)
+            {
+                sld.SetValueSilently(MsiAcpi.MaxFanSpeedPct);
+                sld.SetAccentColor(AccentRed);
+                lbl.ForeColor = AccentRed;
+                lbl.Text = L.T("Cooler Boost") + rpmText;
+            }
+            else if (dragging || _liveFanMode == FanMode.Advanced)
             {
                 int v = sld.Value;
                 Color accent = v >= 135 ? AccentRed : (v > 100 ? AccentAmber : baseColor);
                 sld.SetAccentColor(accent);
                 lbl.ForeColor = accent;
                 lbl.Text = (v > 100 ? L.F("Manual {0}% (Boost)", v) : L.F("Manual {0}%", v)) + rpmText;
-            }
-            else if (_liveCoolerBoost)
-            {
-                sld.SetValueSilently(MsiAcpi.MaxFanSpeedPct);
-                sld.SetAccentColor(AccentRed);
-                lbl.ForeColor = AccentRed;
-                lbl.Text = L.T("Cooler Boost") + rpmText;
             }
             else
             {
@@ -1818,6 +1882,14 @@ namespace MHelper
         {
             if (_pnlFanManual == null || _btnFanCheck == null) return;
             bool sep = _fanLink == FanLinkState.Separate;
+            int layout = sep ? 1 : 0;
+            if (_fanLayout >= 0 && _fanLayout != layout && _sldFanManual != null && _sldFanCpu != null)
+            {
+                // Switched after Check fans: the newly shown sliders start from the ones that were shown.
+                if (sep) { _sldFanCpu.SetValueSilently(_sldFanManual.Value); _sldFanGpu.SetValueSilently(_sldFanManual.Value); }
+                else _sldFanManual.SetValueSilently(Math.Max(_sldFanCpu.Value, _sldFanGpu.Value));
+            }
+            _fanLayout = layout;
             foreach (Control c in _fanSingleCtrls) c.Visible = !sep;
             foreach (Control c in _fanSepCtrls) c.Visible = sep;
             int pw = _pnlFanManual.Width;
@@ -1875,6 +1947,7 @@ namespace MHelper
             _fanCheckRunning = true;
             _settings.SetExtra(FanLink.KeyLinkTried, FanLink.FwId(_acpi));
             _btnFanCheck.Enabled = false;
+            if (_btnResetAuto != null) _btnResetAuto.Enabled = false;   // Auto now would spoil the measurement
             _sldFanManual.Enabled = false;
             if (_sldFanCpu != null) { _sldFanCpu.Enabled = false; _sldFanGpu.Enabled = false; }
             string intro = automatic ? L.T("First run: checking whether your fans can be set separately") : L.T("Checking the fans");
@@ -1899,6 +1972,8 @@ namespace MHelper
                     BeginInvoke((Action)(() =>
                     {
                         _fanCheckRunning = false;
+                        _fanApplyGen++;   // a reading taken during the check shows its test speeds
+                        if (_btnResetAuto != null) _btnResetAuto.Enabled = _acpi.CanWrite;
                         if (st != FanLinkState.Unknown) { FanLink.Set(_settings, _acpi, st); _fanLink = st; }
                         string e; _settings.Save(out e);
                         bool can = _fanTableOk && _acpi.CanWrite;

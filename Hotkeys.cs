@@ -179,13 +179,20 @@ namespace MHelper
         {
             if (_thread != null) return true;
             var ready = new System.Threading.ManualResetEvent(false);
-            bool ok = false;
+            object gate = new object();
+            bool ok = false, gaveUp = false;
             var t = new System.Threading.Thread(() =>
             {
-                _threadId = GetCurrentThreadId();
-                _hook = SetWindowsHookEx(WH_KEYBOARD_LL, _proc, GetModuleHandle(null), 0);
-                ok = _hook != IntPtr.Zero;
-                ready.Set();
+                IntPtr h = SetWindowsHookEx(WH_KEYBOARD_LL, _proc, GetModuleHandle(null), 0);
+                lock (gate)
+                {
+                    // Install() already timed out and closed the event: remove the late hook and exit.
+                    if (gaveUp) { if (h != IntPtr.Zero) UnhookWindowsHookEx(h); return; }
+                    _threadId = GetCurrentThreadId();
+                    _hook = h;
+                    ok = h != IntPtr.Zero;
+                    ready.Set();
+                }
                 if (!ok) return;
                 NativeMsg msg;
                 while (GetMessage(out msg, IntPtr.Zero, 0, 0) > 0) { }
@@ -197,6 +204,7 @@ namespace MHelper
             t.Name = "M-Helper hotkeys";
             t.Start();
             ready.WaitOne(3000);
+            lock (gate) { gaveUp = !ok; }   // after this the thread never touches 'ready' again
             ready.Close();
             if (!ok) return false;
             _thread = t;

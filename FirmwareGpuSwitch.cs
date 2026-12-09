@@ -172,9 +172,9 @@ namespace MHelper.Hardware
 
                 if (!acked)
                 {
-                    acpi.WriteEcBits(MsiAcpi.RegGpuSwitchRequest, 0x03, 0x00, true);
+                    bool cleared = acpi.WriteEcBits(MsiAcpi.RegGpuSwitchRequest, 0x03, 0x00, true);
                     bool restored = Restore(data, attrs);
-                    return restored
+                    return restored && cleared
                         ? L.T("EC did not acknowledge GPU MUX switch (0xD1 bit 1 timeout); restored original UEFI variable.")
                         : L.T("EC did not acknowledge GPU MUX switch and UEFI rollback failed. Do not shut down yet.");
                 }
@@ -182,9 +182,9 @@ namespace MHelper.Hardware
                 // EC handshake step 3: commit BIOS status 0xBE bits 0..1 = 0x02 (preserving upper bits)
                 if (!acpi.WriteEcBits(MsiAcpi.RegBiosStatus, 0x03, 0x02, true))
                 {
-                    acpi.WriteEcBits(MsiAcpi.RegGpuSwitchRequest, 0x03, 0x00, true);
+                    bool cleared = acpi.WriteEcBits(MsiAcpi.RegGpuSwitchRequest, 0x03, 0x00, true);
                     bool restored = Restore(data, attrs);
-                    return restored
+                    return restored && cleared   // a failed 0xD1 clear leaves the EC request pending: not "restored"
                         ? L.T("EC failed to commit BIOS MUX status (0xBE); restored original UEFI variable.")
                         : L.T("EC failed to commit BIOS MUX status (0xBE) and UEFI rollback failed.");
                 }
@@ -201,8 +201,9 @@ namespace MHelper.Hardware
                 int hiberboot = 0;
                 using (var kPower = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Power"))
                 {
-                    if (kPower != null && kPower.GetValue("HibernateEnabled") != null)
-                        hibEnabled = Convert.ToInt32(kPower.GetValue("HibernateEnabled"));
+                    object v = kPower != null ? (kPower.GetValue("HibernateEnabled") ?? kPower.GetValue("HibernateEnabledDefault")) : null;
+                    if (v != null)
+                        hibEnabled = Convert.ToInt32(v);
                 }
                 using (var kSession = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Session Manager\Power"))
                 {

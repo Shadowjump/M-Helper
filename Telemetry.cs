@@ -94,7 +94,8 @@ namespace MHelper
             Marshal.WriteInt32(p, 0, TotalSize);              // WNODE_HEADER.BufferSize
             Marshal.WriteInt32(p, 44, 0x00020000);            // WNODE_FLAG_TRACED_GUID
             Marshal.WriteInt32(p, 40, 1);                     // ClientContext = QPC
-            Marshal.WriteInt32(p, 64, 0x100 | 0x10000000);    // REAL_TIME | NO_PER_PROCESSOR_BUFFERING
+            Marshal.WriteInt32(p, 64, 0x100 | 0x10000000 | 0x10);   // REAL_TIME | NO_PER_PROCESSOR_BUFFERING | USE_MS_FLUSH_TIMER
+            Marshal.WriteInt32(p, 68, 200);                   // FlushTimer: 200 ms batches instead of the ~1 s default
             Marshal.WriteInt32(p, 116, NameOff);              // LoggerNameOffset
             return p;
         }
@@ -138,6 +139,12 @@ namespace MHelper
                 {
                     rc = StartTraceW(out _session, SessionName, props);
                     if (rc == 183) { StopByName(); rc = StartTraceW(out _session, SessionName, props); }
+                    if (rc == 87)   // ms flush timer rejected: fall back to the default flush
+                    {
+                        Marshal.WriteInt32(props, 64, 0x100 | 0x10000000);
+                        Marshal.WriteInt32(props, 68, 0);
+                        rc = StartTraceW(out _session, SessionName, props);
+                    }
                 }
                 finally { Marshal.FreeHGlobal(props); }
                 if (rc != 0) { Error = rc == 5 ? L.F("ETW session failed ({0}): run as administrator", rc) : L.F("ETW session failed ({0})", rc); return false; }
@@ -437,9 +444,13 @@ namespace MHelper
 
         private sealed class Entry { public string Api; public DateTime Next; }
         private readonly Dictionary<uint, Entry> _cache = new Dictionary<uint, Entry>();
+        private int _cacheAt;
 
         public string Get(uint pid)
         {
+            // Windows reuses process ids: forget results after 30 s (same as GameWatcher).
+            int nowTick = Environment.TickCount;
+            if (_cache.Count == 0 || unchecked(nowTick - _cacheAt) > 30000) { _cache.Clear(); _cacheAt = nowTick; }
             Entry e;
             DateTime now = DateTime.UtcNow;
             if (_cache.TryGetValue(pid, out e) && (e.Api.Length > 0 || now < e.Next)) return e.Api;
@@ -501,6 +512,7 @@ namespace MHelper
         private readonly OvlApiDetector _api = new OvlApiDetector();
         private readonly Queue<Win> _win = new Queue<Win>();
         private readonly Dictionary<uint, string> _names = new Dictionary<uint, string>();
+        private int _namesAt;
         private OvlCpuMeter _cpu;
         private Stopwatch _sw;
         private double _last;
@@ -538,6 +550,9 @@ namespace MHelper
 
         private string NameOf(uint pid)
         {
+            // Windows reuses process ids: forget names after 30 s (same as GameWatcher).
+            int nowTick = Environment.TickCount;
+            if (_names.Count == 0 || unchecked(nowTick - _namesAt) > 30000) { _names.Clear(); _namesAt = nowTick; }
             string n;
             if (_names.TryGetValue(pid, out n)) return n;
             n = "";
@@ -567,7 +582,8 @@ namespace MHelper
             _win.Enqueue(new Win { Dt = dt, Counts = _etw.Drain(_etwId) });
             double span = 0;
             foreach (Win w in _win) span += w.Dt;
-            while (_win.Count > 1 && span - _win.Peek().Dt >= 0.95) span -= _win.Dequeue().Dt;
+            // ~2 s window: one late/early ETW batch moves the reading by ~10%, not to 0 or double
+            while (_win.Count > 1 && span - _win.Peek().Dt >= 1.95) span -= _win.Dequeue().Dt;
             Dictionary<uint, int> tot = new Dictionary<uint, int>();
             foreach (Win w in _win)
                 foreach (KeyValuePair<uint, int> kv in w.Counts)
@@ -605,8 +621,8 @@ namespace MHelper
 
             if (_cpu != null) { s.CpuPercent = _cpu.Read(); s.CpuPowerW = _cpu.PowerW; }
 
-            // GPU: only with a game running AND the dGPU awake (D0)
-            if (game != 0 && _gpu.PowerState() == 1)
+            // GPU: only with a game in front (the overlay draws nothing for a background presenter) AND the dGPU awake (D0)
+            if (game != 0 && game == fg && _gpu.PowerState() == 1)
             {
                 int? t; double? p, v;
                 if (_gpu.Read(out t, out p, out v)) { s.GpuTempC = t; s.GpuPowerW = p; s.VramGB = v; }

@@ -210,8 +210,8 @@ namespace MHelper
                     if (args.Length == 1)
                     {
                         Application.EnableVisualStyles();
-                        HardwareReport.SaveWithDialog(null, acpi, err, smu, intel, rgb);
-                        return 0;
+                        bool saved = HardwareReport.SaveWithDialog(null, acpi, err, smu, intel, rgb);
+                        return saved ? 0 : 1;   // 1 = cancelled or not written
                     }
                     Console.Error.WriteLine("ERROR: Usage: M-Helper.exe --report [<file.txt>]");
                     return 2;

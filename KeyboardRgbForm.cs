@@ -428,41 +428,57 @@ namespace MHelper
         {
             var arr = new int[_effectColors.Count];
             for (int i = 0; i < arr.Length; i++) arr[i] = _effectColors[i].ToArgb() & 0xFFFFFF;
+            int[] oldArr = _settings.GetRgbSettings().EffectColors;
             _settings.UpdateRgbEffectColors(arr);
             KeyboardRgbMode next = _mode == KeyboardRgbMode.Cycle ? KeyboardRgbMode.Cycle : KeyboardRgbMode.Wave;
-            ApplyState(next, _color, _brightness > 0 ? _brightness : 100, _speed);
+            if (!ApplyState(next, _color, _brightness > 0 ? _brightness : 100, _speed))
+            {
+                // The keyboard did not take them: put the previous effect colours back.
+                _settings.UpdateRgbEffectColors(oldArr);
+                _effectColors.Clear();
+                if (oldArr != null)
+                    foreach (int c in oldArr)
+                        _effectColors.Add(Color.FromArgb((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF));
+                RefreshUi();
+            }
         }
 
-        private void ApplyState(KeyboardRgbMode mode, Color color, int brightness, KeyboardRgbSpeed speed)
+        // True when the keyboard accepted the new state (even if saving the settings then failed).
+        private bool ApplyState(KeyboardRgbMode mode, Color color, int brightness, KeyboardRgbSpeed speed)
         {
-            _brightness = Math.Max(0, Math.Min(100, brightness));
-            _mode = _brightness <= 0 ? KeyboardRgbMode.Off : mode;
-            _color = color;
-            _speed = speed;
-            RefreshUi();
+            int newBrightness = Math.Max(0, Math.Min(100, brightness));
+            KeyboardRgbMode newMode = newBrightness <= 0 ? KeyboardRgbMode.Off : mode;
 
             if (_rgb == null || !_rgb.IsSupported)
             {
+                RefreshUi();
                 SetStatus(L.T("No MysticLight USB keyboard detected."), true);
-                return;
+                return false;
             }
 
+            // Keep and save the new state only once the keyboard took it; on failure RefreshUi puts the old one back.
             string hwErr;
-            bool ok = _rgb.Apply(_mode, _color, _brightness, _speed, true, _effectColors.ToArray(), out hwErr);
+            bool ok = _rgb.Apply(newMode, color, newBrightness, speed, true, _effectColors.ToArray(), out hwErr);
+            if (!ok)
+            {
+                RefreshUi();
+                SetStatus(L.F("RGB error: {0}", hwErr), true);
+                return false;
+            }
+
+            _brightness = newBrightness;
+            _mode = newMode;
+            _color = color;
+            _speed = speed;
+            RefreshUi();
             _settings.UpdateRgbPreferences(_mode, _color.ToArgb() & 0xFFFFFF, _brightness, _speed);
             string saveErr;
             bool saved = _settings.Save(out saveErr);
 
-            if (!ok)
-            {
-                SetStatus(L.F("RGB error: {0}", hwErr), true);
-                return;
-            }
-
             if (!saved)
             {
                 SetStatus(L.F("Applied to keyboard, but settings save failed: {0}", saveErr), true);
-                return;
+                return true;
             }
 
             string done;
@@ -479,6 +495,7 @@ namespace MHelper
             SetStatus(done, false);
 
             if (_onChanged != null) _onChanged();
+            return true;
         }
 
         private void RefreshUi()

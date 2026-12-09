@@ -222,8 +222,15 @@ namespace MHelper
             StartPosition = FormStartPosition.Manual;
             Location = new Point(-32000, -32000);
             Size = new Size(1, 1);
-            try { uint d = GetDpiForSystem(); if (d >= 96 && d <= 480) _scale = d / 96f; } catch { }
+            _scale = SystemScale();
             _painter.Scale = _scale;
+        }
+
+        /// <summary>Overlay scale: system DPI only (no large-text factor). The settings preview uses it too.</summary>
+        internal static float SystemScale()
+        {
+            try { uint d = GetDpiForSystem(); if (d >= 96 && d <= 480) return d / 96f; } catch { }
+            return 1f;
         }
 
         // New settings: forget the grown width so the text block can shrink again.
@@ -596,6 +603,8 @@ namespace MHelper
                 OvlConfig c = OvlConfig.Read(_settings);
                 _cfg = c;
                 UpdateHotkey(c.Enabled && c.Hotkey);
+                // No working hotkey to bring it back -> never stay hidden.
+                if (!c.Hotkey || _hkError.Length > 0) _visible = true;
                 if (!c.Enabled) { _visible = true; StopRun(); return; }
                 if (!_visible) { StopRun(); return; }
                 bool wasRunning = _running;

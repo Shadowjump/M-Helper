@@ -21,6 +21,8 @@ namespace MHelper.Hardware
     {
         public bool Ok;
         public string Summary;
+        /// <summary>At least one SMU command may have changed the hardware (also when Ok is false: partial apply).</summary>
+        public bool AnythingApplied;
     }
 
     public enum RyzenCpuKind
@@ -575,6 +577,7 @@ namespace MHelper.Hardware
                 var notes = new StringBuilder();
                 bool anyOk = false;
                 bool anyFail = false;
+                bool anyWritten = false;   // crash guard: also counts single commands of a failed group
 
                 if (coAllCore.HasValue)
                 {
@@ -586,6 +589,7 @@ namespace MHelper.Hardware
                     {
                         st = SendCommandLocked(Mp1AddrMsg, Mp1AddrRsp, Mp1AddrArg, CmdMp1SetCoAll, arg);
                     }
+                    if (MayHaveApplied(st)) anyWritten = true;
 
                     if (st == 1)
                     {
@@ -606,6 +610,7 @@ namespace MHelper.Hardware
                     byte stFast = SendCommandLocked(Mp1AddrMsg, Mp1AddrRsp, Mp1AddrArg, CmdMp1FastLimit, mw);
                     byte stSlow = SendCommandLocked(Mp1AddrMsg, Mp1AddrRsp, Mp1AddrArg, CmdMp1SlowLimit, mw);
                     byte stPpt = SendCommandLocked(RsmuAddrMsg, RsmuAddrRsp, RsmuAddrArg, CmdRsmuPptLimit, mw);
+                    if (MayHaveApplied(stStapm) || MayHaveApplied(stFast) || MayHaveApplied(stSlow) || MayHaveApplied(stPpt)) anyWritten = true;
 
                     bool stapmAcceptable = stStapm == 1 || (_cpuKind == RyzenCpuKind.DesktopAm5 && stStapm == 0xFE);
                     bool allTdpOk = stapmAcceptable && stFast == 1 && stSlow == 1 && stPpt == 1;
@@ -627,6 +632,7 @@ namespace MHelper.Hardware
                     uint tc = (uint)tempLimitC.Value;
                     byte stTctl = SendCommandLocked(Mp1AddrMsg, Mp1AddrRsp, Mp1AddrArg, CmdMp1TctlTemp, tc);
                     byte stChtc = SendCommandLocked(RsmuAddrMsg, RsmuAddrRsp, RsmuAddrArg, CmdRsmuChtcTemp, tc);
+                    if (MayHaveApplied(stTctl) || MayHaveApplied(stChtc)) anyWritten = true;
 
                     if (stTctl == 1 && stChtc == 1)
                     {
@@ -643,9 +649,16 @@ namespace MHelper.Hardware
                 return new RyzenApplyResult
                 {
                     Ok = anyOk && !anyFail,
-                    Summary = notes.ToString().Trim()
+                    Summary = notes.ToString().Trim(),
+                    AnythingApplied = anyWritten || anyOk
                 };
             }
+        }
+
+        // 1 = accepted; 0xFF = failed or no answer (a timed-out command may still run). 0xFC-0xFE = rejected, nothing changed.
+        private static bool MayHaveApplied(byte st)
+        {
+            return st == 1 || st == 0xFF;
         }
 
         private byte SendCommandLocked(uint msgAddr, uint rspAddr, uint argAddr, uint cmd, uint arg0)

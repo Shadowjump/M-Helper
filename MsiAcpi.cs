@@ -219,8 +219,8 @@ namespace MHelper.Hardware
         public int CpuFanRpm;
         public int GpuFanRpm;
         public int ChargeLimitPct;
-        public ShiftMode ShiftMode;
-        public FanMode FanMode;
+        public ShiftMode ShiftMode = ShiftMode.Unknown;   // stays Unknown when the read is skipped or fails (not 0)
+        public FanMode FanMode = FanMode.Unknown;
         public bool CoolerBoost;
         public bool GpuSwitchSupportedByEc;
         public bool WebcamEnabled;
@@ -929,6 +929,28 @@ namespace MHelper.Hardware
             }, new FanApplyResult { Ok = false, Message = L.T("Timed out acquiring EC hardware lock.") });
         }
 
+        /// <summary>
+        /// Writes only the 14 (sanitized) fan speed slots; Cooler Boost and the fan mode are left alone.
+        /// Writes nothing unless the EC is in Advanced mode, so Auto/Silent tables are never replaced by a custom curve.
+        /// </summary>
+        public bool WriteCustomFanTables(int[] cpuSpeeds, int[] gpuSpeeds)
+        {
+            if (!CanWrite || cpuSpeeds == null || gpuSpeeds == null || cpuSpeeds.Length != 7 || gpuSpeeds.Length != 7) return false;
+            int[] cpu = SanitizeFanSpeeds(cpuSpeeds);
+            int[] gpu = SanitizeFanSpeeds(gpuSpeeds);
+            return RunBatchLocked(delegate
+            {
+                byte? mode = ReadEcLocked(RegFanMode);
+                if (!mode.HasValue || mode.Value != (byte)FanMode.Advanced) return false;
+                for (int i = 0; i < 7; i++)
+                {
+                    if (!WriteEcLocked((byte)(RegCpuFanSpeedsBase + i), (byte)cpu[i]) ||
+                        !WriteEcLocked((byte)(RegGpuFanSpeedsBase + i), (byte)gpu[i])) return false;
+                }
+                return true;
+            }, false);
+        }
+
         public static int[] SanitizeFanSpeeds(int[] raw)
         {
             int[] res = new int[7];
@@ -972,10 +994,18 @@ namespace MHelper.Hardware
             }, false);
         }
 
-        public bool RestoreAutoFanMode(FanMode targetMode = FanMode.Auto)
+        /// <summary>
+        /// Clears Cooler Boost, writes the speed tables, then switches to Auto/Silent. Tables: cpuSpeeds/gpuSpeeds if given
+        /// (read from this EC earlier, written as-is), else the stock Auto tables captured this session, else the
+        /// built-in A18 defaults (every slot at or above MinSafeFanFloor; kept: skipping the write would leave the custom
+        /// table live under Auto, and the next stock capture would take it as stock).
+        /// </summary>
+        public bool RestoreAutoFanMode(FanMode targetMode = FanMode.Auto, int[] cpuSpeeds = null, int[] gpuSpeeds = null)
         {
             if (!CanWrite) return false;
             if (targetMode != FanMode.Auto && targetMode != FanMode.Silent) return false;
+            bool given = cpuSpeeds != null && gpuSpeeds != null;
+            if (given && (cpuSpeeds.Length != 7 || gpuSpeeds.Length != 7)) return false;
 
             return RunBatchLocked(delegate
             {
@@ -987,8 +1017,8 @@ namespace MHelper.Hardware
 
                 for (int i = 0; i < 7; i++)
                 {
-                    byte cpuVal = _stockAutoCpu != null ? _stockAutoCpu[i] : (byte)DefaultAutoCpuSpeeds[i];
-                    byte gpuVal = _stockAutoGpu != null ? _stockAutoGpu[i] : (byte)DefaultAutoGpuSpeeds[i];
+                    byte cpuVal = given ? (byte)cpuSpeeds[i] : _stockAutoCpu != null ? _stockAutoCpu[i] : (byte)DefaultAutoCpuSpeeds[i];
+                    byte gpuVal = given ? (byte)gpuSpeeds[i] : _stockAutoGpu != null ? _stockAutoGpu[i] : (byte)DefaultAutoGpuSpeeds[i];
                     if (!WriteEcLocked((byte)(RegCpuFanSpeedsBase + i), cpuVal) ||
                         !WriteEcLocked((byte)(RegGpuFanSpeedsBase + i), gpuVal))
                     {

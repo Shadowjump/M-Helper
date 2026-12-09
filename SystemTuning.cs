@@ -453,6 +453,12 @@ namespace MHelper.Hardware
             string act;
             if (!_extra.TryGetValue("Game.Active", out act) || act != "True") return;
             bool hadEveryday = _extra.ContainsKey(GameSavedPrefix + "Saved");
+            // Record before the flags below are cleared: MainForm resets a still-applied game undervolt / CO from these.
+            string gv;
+            bool hadUv = _intelUvEnabled || (_extra.TryGetValue(GameProfilePrefix + "IntelUvEnabled", out gv) && string.Equals(gv, "True", StringComparison.OrdinalIgnoreCase));
+            bool hadCo = _ryzenCoEnabled || (_extra.TryGetValue(GameProfilePrefix + "RyzenCoEnabled", out gv) && string.Equals(gv, "True", StringComparison.OrdinalIgnoreCase));
+            _extra["Game.CrashHadUv"] = hadUv ? "True" : "False";
+            _extra["Game.CrashHadCo"] = hadCo ? "True" : "False";
             if (_ryzenApplyPending || _intelApplyPending)
             {
                 _ryzenApplyPending = false;
@@ -702,7 +708,18 @@ namespace MHelper.Hardware
             return LoadFrom(null);
         }
 
+        /// <summary>Same as Load() but without crash-guard / game recovery and never saves: for read-only users (hardware report).</summary>
+        public static AppSettings LoadReadOnly()
+        {
+            return LoadFrom(null, true);
+        }
+
         public static AppSettings LoadFrom(string explicitPath)
+        {
+            return LoadFrom(explicitPath, false);
+        }
+
+        private static AppSettings LoadFrom(string explicitPath, bool readOnly)
         {
             var s = new AppSettings(explicitPath);
             try
@@ -764,7 +781,7 @@ namespace MHelper.Hardware
                     if (k.StartsWith("MsiSvcStart_", StringComparison.Ordinal))
                     {
                         string svcName = k.Substring("MsiSvcStart_".Length);
-                        if (SystemTuning.IsKnownMsiServiceName(svcName) && int.TryParse(v, out iv) && (iv == 2 || iv == 3))
+                        if (SystemTuning.IsKnownMsiServiceName(svcName) && TryParseIniInt(v, out iv) && (iv == 2 || iv == 3))
                             s._msiServiceOriginalStart[svcName] = iv;
                         continue;
                     }
@@ -781,6 +798,8 @@ namespace MHelper.Hardware
                 {
                     s._customFanEnabled = false;
                 }
+
+                if (readOnly) return s;
 
                 bool gameRecovered = false;
                 lock (s._gate)
@@ -815,6 +834,18 @@ namespace MHelper.Hardware
             return s;
         }
 
+        // ini numbers are invariant; the current-culture retry only reads files written by older versions.
+        private static bool TryParseIniInt(string v, out int iv)
+        {
+            return int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out iv) ||
+                   int.TryParse(v, NumberStyles.Integer, CultureInfo.CurrentCulture, out iv);
+        }
+
+        private static string IniInt(int v)
+        {
+            return v.ToString(CultureInfo.InvariantCulture);
+        }
+
         private static void ParseKey(AppSettings s, string k, string v)
         {
             int iv;
@@ -825,43 +856,43 @@ namespace MHelper.Hardware
                 case "RyzenApplyPending": if (bool.TryParse(v, out bv)) s._ryzenApplyPending = bv; break;
                 case "RyzenCoEnabled": if (bool.TryParse(v, out bv)) s._ryzenCoEnabled = bv; break;
                 case "RyzenCoAllCore":
-                    if (int.TryParse(v, out iv))
+                    if (TryParseIniInt(v, out iv))
                         s._ryzenCoAllCore = Math.Max(RyzenSmuController.MinCo, Math.Min(RyzenSmuController.MaxCo, iv));
                     break;
                 case "RyzenTdpEnabled": if (bool.TryParse(v, out bv)) s._ryzenTdpEnabled = bv; break;
                 case "RyzenTdpWatts":
-                    if (int.TryParse(v, out iv))
+                    if (TryParseIniInt(v, out iv))
                         s._ryzenTdpWatts = Math.Max(RyzenSmuController.MinTdpW, Math.Min(RyzenSmuController.MaxTdpW, iv));
                     break;
                 case "RyzenTempEnabled": if (bool.TryParse(v, out bv)) s._ryzenTempEnabled = bv; break;
                 case "RyzenTempLimitC":
-                    if (int.TryParse(v, out iv))
+                    if (TryParseIniInt(v, out iv))
                         s._ryzenTempLimitC = Math.Max(RyzenSmuController.MinTempC, Math.Min(RyzenSmuController.MaxTempC, iv));
                     break;
                 case "IntelAutoApplyOnStartup": if (bool.TryParse(v, out bv)) s._intelAutoApplyOnStartup = bv; break;
                 case "IntelApplyPending": if (bool.TryParse(v, out bv)) s._intelApplyPending = bv; break;
                 case "IntelPl1Enabled": if (bool.TryParse(v, out bv)) s._intelPl1Enabled = bv; break;
                 case "IntelPl1Watts":
-                    if (int.TryParse(v, out iv))
+                    if (TryParseIniInt(v, out iv))
                         s._intelPl1Watts = Math.Max(IntelMsrController.MinPl1W, Math.Min(IntelMsrController.MaxPl1W, iv));
                     break;
                 case "IntelPl2Enabled": if (bool.TryParse(v, out bv)) s._intelPl2Enabled = bv; break;
                 case "IntelPl2Watts":
-                    if (int.TryParse(v, out iv))
+                    if (TryParseIniInt(v, out iv))
                         s._intelPl2Watts = Math.Max(IntelMsrController.MinPl2W, Math.Min(IntelMsrController.MaxPl2W, iv));
                     break;
                 case "IntelTempEnabled": if (bool.TryParse(v, out bv)) s._intelTempEnabled = bv; break;
                 case "IntelTempLimitC":
-                    if (int.TryParse(v, out iv))
+                    if (TryParseIniInt(v, out iv))
                         s._intelTempLimitC = Math.Max(IntelMsrController.MinTempC, Math.Min(IntelMsrController.MaxTempC, iv));
                     break;
                 case "IntelUvEnabled": if (bool.TryParse(v, out bv)) s._intelUvEnabled = bv; break;
                 case "IntelUvMv":
-                    if (int.TryParse(v, out iv))
+                    if (TryParseIniInt(v, out iv))
                         s._intelUvMv = Math.Max(IntelMsrController.MinUvMv, Math.Min(IntelMsrController.MaxUvMv, iv));
                     break;
                 case "IntelUvCacheMv":
-                    if (int.TryParse(v, out iv))
+                    if (TryParseIniInt(v, out iv))
                         s._intelUvCacheMv = Math.Max(IntelMsrController.MinUvMv, Math.Min(IntelMsrController.MaxUvMv, iv));
                     break;
                 case "IntelUvLinked": if (bool.TryParse(v, out bv)) s._intelUvLinked = bv; break;
@@ -872,7 +903,7 @@ namespace MHelper.Hardware
                 case "CatBatteryLimit": if (bool.TryParse(v, out bv)) s._categories.ShowBatteryLimit = bv; break;
                 case "CatKeyboardRgb": if (bool.TryParse(v, out bv)) s._categories.ShowKeyboardRgb = bv; break;
                 case "RgbMode":
-                    if (int.TryParse(v, out iv))
+                    if (TryParseIniInt(v, out iv))
                         s._rgbMode = (KeyboardRgbMode)Math.Max(0, Math.Min(4, iv));
                     break;
                 case "RgbColor":
@@ -880,11 +911,11 @@ namespace MHelper.Hardware
                         s._rgbColor = iv & 0xFFFFFF;
                     break;
                 case "RgbBrightness":
-                    if (int.TryParse(v, out iv))
+                    if (TryParseIniInt(v, out iv))
                         s._rgbBrightness = Math.Max(0, Math.Min(100, iv));
                     break;
                 case "RgbSpeed":
-                    if (int.TryParse(v, out iv))
+                    if (TryParseIniInt(v, out iv))
                         s._rgbSpeed = (KeyboardRgbSpeed)Math.Max(0, Math.Min(2, iv));
                     break;
                 case "RgbEffectColors":
@@ -936,22 +967,22 @@ namespace MHelper.Hardware
             sb.AppendLine("RyzenAutoApplyOnStartup=" + _ryzenAutoApplyOnStartup);
             sb.AppendLine("RyzenApplyPending=" + _ryzenApplyPending);
             sb.AppendLine("RyzenCoEnabled=" + _ryzenCoEnabled);
-            sb.AppendLine("RyzenCoAllCore=" + _ryzenCoAllCore);
+            sb.AppendLine("RyzenCoAllCore=" + IniInt(_ryzenCoAllCore));
             sb.AppendLine("RyzenTdpEnabled=" + _ryzenTdpEnabled);
-            sb.AppendLine("RyzenTdpWatts=" + _ryzenTdpWatts);
+            sb.AppendLine("RyzenTdpWatts=" + IniInt(_ryzenTdpWatts));
             sb.AppendLine("RyzenTempEnabled=" + _ryzenTempEnabled);
-            sb.AppendLine("RyzenTempLimitC=" + _ryzenTempLimitC);
+            sb.AppendLine("RyzenTempLimitC=" + IniInt(_ryzenTempLimitC));
             sb.AppendLine("IntelAutoApplyOnStartup=" + _intelAutoApplyOnStartup);
             sb.AppendLine("IntelApplyPending=" + _intelApplyPending);
             sb.AppendLine("IntelPl1Enabled=" + _intelPl1Enabled);
-            sb.AppendLine("IntelPl1Watts=" + _intelPl1Watts);
+            sb.AppendLine("IntelPl1Watts=" + IniInt(_intelPl1Watts));
             sb.AppendLine("IntelPl2Enabled=" + _intelPl2Enabled);
-            sb.AppendLine("IntelPl2Watts=" + _intelPl2Watts);
+            sb.AppendLine("IntelPl2Watts=" + IniInt(_intelPl2Watts));
             sb.AppendLine("IntelTempEnabled=" + _intelTempEnabled);
-            sb.AppendLine("IntelTempLimitC=" + _intelTempLimitC);
+            sb.AppendLine("IntelTempLimitC=" + IniInt(_intelTempLimitC));
             sb.AppendLine("IntelUvEnabled=" + _intelUvEnabled);
-            sb.AppendLine("IntelUvMv=" + _intelUvMv);
-            sb.AppendLine("IntelUvCacheMv=" + (_intelUvLinked ? _intelUvMv : _intelUvCacheMv));
+            sb.AppendLine("IntelUvMv=" + IniInt(_intelUvMv));
+            sb.AppendLine("IntelUvCacheMv=" + IniInt(_intelUvLinked ? _intelUvMv : _intelUvCacheMv));
             sb.AppendLine("IntelUvLinked=" + _intelUvLinked);
             sb.AppendLine("CatLiveTelemetry=" + _categories.ShowLiveTelemetry);
             sb.AppendLine("CatPerformanceModes=" + _categories.ShowPerformanceModes);
@@ -959,10 +990,10 @@ namespace MHelper.Hardware
             sb.AppendLine("CatGpuMux=" + _categories.ShowGpuMux);
             sb.AppendLine("CatBatteryLimit=" + _categories.ShowBatteryLimit);
             sb.AppendLine("CatKeyboardRgb=" + _categories.ShowKeyboardRgb);
-            sb.AppendLine("RgbMode=" + (int)_rgbMode);
+            sb.AppendLine("RgbMode=" + IniInt((int)_rgbMode));
             sb.AppendLine("RgbColor=" + _rgbColor.ToString("X6", CultureInfo.InvariantCulture));
-            sb.AppendLine("RgbBrightness=" + _rgbBrightness);
-            sb.AppendLine("RgbSpeed=" + (int)_rgbSpeed);
+            sb.AppendLine("RgbBrightness=" + IniInt(_rgbBrightness));
+            sb.AppendLine("RgbSpeed=" + IniInt((int)_rgbSpeed));
             {
                 var parts = new List<string>();
                 foreach (int c in _rgbEffectColors) parts.Add(c.ToString("X6", CultureInfo.InvariantCulture));
@@ -988,7 +1019,7 @@ namespace MHelper.Hardware
                 sb.AppendLine("CustomFanGpu=" + FormatFanCurve(_customFanGpuSpeeds));
             foreach (KeyValuePair<string, int> kv in _msiServiceOriginalStart)
             {
-                sb.AppendLine("MsiSvcStart_" + kv.Key + "=" + kv.Value);
+                sb.AppendLine("MsiSvcStart_" + kv.Key + "=" + IniInt(kv.Value));
             }
             foreach (KeyValuePair<string, string> kv in _extra)
             {
@@ -1062,12 +1093,14 @@ namespace MHelper.Hardware
                 return new RyzenApplyResult { Ok = false, Summary = L.T("SMU controller unavailable.") };
 
             string saveErr;
+            bool wasPending;
             lock (_gate)
             {
+                wasPending = _ryzenApplyPending;
                 _ryzenApplyPending = true;
                 if (!SaveLocked(out saveErr))
                 {
-                    _ryzenApplyPending = false;
+                    _ryzenApplyPending = wasPending;
                     return new RyzenApplyResult
                     {
                         Ok = false,
@@ -1080,15 +1113,16 @@ namespace MHelper.Hardware
 
             lock (_gate)
             {
-                if (!res.Ok)
+                // Disarm only when nothing reached the hardware; a partial apply stays guarded. An earlier
+                // apply's pending flag and timer are left alone (the timer clears the flag when it fires).
+                if (!res.Ok && !res.AnythingApplied)
                 {
-                    _ryzenApplyPending = false;
-                    if (_stabilityTimer != null)
+                    if (!wasPending)
                     {
-                        _stabilityTimer.Change(Timeout.Infinite, Timeout.Infinite);
+                        _ryzenApplyPending = false;
+                        string ignoreErr;
+                        SaveLocked(out ignoreErr);
                     }
-                    string ignoreErr;
-                    SaveLocked(out ignoreErr);
                     return res;
                 }
 
@@ -1114,12 +1148,14 @@ namespace MHelper.Hardware
                 return new IntelApplyResult { Ok = false, Summary = L.T("Intel MSR controller unavailable.") };
 
             string saveErr;
+            bool wasPending;
             lock (_gate)
             {
+                wasPending = _intelApplyPending;
                 _intelApplyPending = true;
                 if (!SaveLocked(out saveErr))
                 {
-                    _intelApplyPending = false;
+                    _intelApplyPending = wasPending;
                     return new IntelApplyResult
                     {
                         Ok = false,
@@ -1132,15 +1168,15 @@ namespace MHelper.Hardware
 
             lock (_gate)
             {
-                if (!res.Ok)
+                // Same rule as the Ryzen path: only a result where nothing was written may disarm the guard.
+                if (!res.Ok && !res.AnythingApplied)
                 {
-                    _intelApplyPending = false;
-                    if (_stabilityTimer != null && !_ryzenApplyPending)
+                    if (!wasPending)
                     {
-                        _stabilityTimer.Change(Timeout.Infinite, Timeout.Infinite);
+                        _intelApplyPending = false;
+                        string ignoreErr;
+                        SaveLocked(out ignoreErr);
                     }
-                    string ignoreErr;
-                    SaveLocked(out ignoreErr);
                     return res;
                 }
 
@@ -1164,12 +1200,13 @@ namespace MHelper.Hardware
         /// Windows is restarting / shutting down / signing out normally. A clean shutdown proves the
         /// CPU tuning applied at startup did not crash the PC, so the 60 s crash guard must not fire on
         /// the next boot. Crashes, power loss and hard resets never get here, so they are still caught.
+        /// Also used on a normal Quit / restart; works before or after Dispose. Call it after any exit-time CPU apply.
         /// </summary>
         public void MarkCleanShutdown()
         {
             lock (_gate)
             {
-                if (_disposed || (!_ryzenApplyPending && !_intelApplyPending)) return;
+                if (!_ryzenApplyPending && !_intelApplyPending) return;
                 _ryzenApplyPending = false;
                 _intelApplyPending = false;
                 if (_stabilityTimer != null)

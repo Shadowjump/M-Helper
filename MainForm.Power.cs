@@ -15,6 +15,7 @@ namespace MHelper
         private int _lastAc = -1;              // -1 unknown, 0 battery, 1 plugged in
         private int _modeWatchBusy;
         private FanFollowHotter _fanFollow;
+        private bool _powerModeDeferred;       // a battery / plugged-in mode was skipped while a game held the settings
 
         internal const string KeyAutoEnabled = "Auto.Enabled";
         internal const string KeyAutoBatMode = "Auto.BatMode";
@@ -28,8 +29,7 @@ namespace MHelper
             _modeWatch.Tick += delegate { PollShiftMode(); };
             if (_acpi != null) _fanFollow = new FanFollowHotter(_acpi, _settings);
             InitGameMode();
-            UpdatePowerFeatures();
-            InitOverlay();
+            UpdatePowerFeatures();   // also starts the overlay (if its category is on)
 
             // Startup: put the laptop in the state chosen for the current power source.
             var t = new System.Windows.Forms.Timer { Interval = 1500 };
@@ -43,6 +43,7 @@ namespace MHelper
             UpdateFanFollow();
             UpdateGameMode();
             if (_modeWatch == null) return;
+            UpdateOverlay();
             bool need = _settings.PerModeEnabled && _acpi != null && _acpi.CanWrite;
             if (need && !_modeWatch.Enabled) { _lastShift = ShiftMode.Unknown; PollShiftMode(); _modeWatch.Start(); }
             else if (!need && _modeWatch.Enabled) _modeWatch.Stop();
@@ -98,7 +99,8 @@ namespace MHelper
         /// <summary>Seen the current performance mode (UI thread). On a change, swaps the per-mode settings.</summary>
         private void NoteShiftMode(ShiftMode now)
         {
-            if (now == ShiftMode.Unknown) return;
+            // Only real modes: a skipped / failed read can arrive as 0 or Unknown and would swap profiles back and forth.
+            if (now != ShiftMode.Eco && now != ShiftMode.Balanced && now != ShiftMode.Sport && now != ShiftMode.Extreme) return;
             ShiftMode old = _lastShift;
             _lastShift = now;
             if (old == ShiftMode.Unknown || old == now) return;
@@ -181,6 +183,15 @@ namespace MHelper
             ApplyPowerSource(ac == 1, !force);
         }
 
+        /// <summary>Game profile released: apply the battery / plugged-in mode only if one was skipped meanwhile
+        /// (else a mode the user picked by hand before the game would be overridden).</summary>
+        private void CatchUpPowerSource()
+        {
+            if (!_powerModeDeferred) return;
+            _powerModeDeferred = false;
+            CheckPowerSource(true);
+        }
+
         // Display name of a performance mode on the battery / plugged-in OSD (English = the enum name).
         private static string PowerSourceModeName(ShiftMode m)
         {
@@ -203,7 +214,11 @@ namespace MHelper
             if (modeName == "Eco") mode = ShiftMode.Eco;
             else if (modeName == "Balanced") mode = ShiftMode.Balanced;
             else if (modeName == "Extreme") mode = ShiftMode.Extreme;
-            if (GameHoldsSettings) mode = ShiftMode.Unknown;   // the game profile's mode wins until the game closes
+            if (GameHoldsSettings && mode != ShiftMode.Unknown)
+            {
+                mode = ShiftMode.Unknown;   // the game profile's mode wins until the game closes
+                _powerModeDeferred = true;  // caught up when the game ends (CatchUpPowerSource)
+            }
             if (mode != ShiftMode.Unknown && _acpi != null && _acpi.CanWrite) ApplyShiftMode(mode);
 
             bool osd = announce && _settings.GetHotkeySettings().ShowOsd;

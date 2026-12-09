@@ -32,6 +32,7 @@ namespace MHelper
         private bool _loading;
         private bool _busyServices;
         private int _refreshInFlight;
+        private bool _refreshAgain;
 
         private int S(int px) { return (int)Math.Round(px * _dpi); }
 
@@ -257,10 +258,13 @@ namespace MHelper
 
         private void RefreshStateAsync()
         {
-            if (Interlocked.CompareExchange(ref _refreshInFlight, 1, 0) != 0) return;
+            // A refresh asked for while one runs (e.g. a second toggle) runs after it; the older result may be stale.
+            if (Interlocked.CompareExchange(ref _refreshInFlight, 1, 0) != 0) { _refreshAgain = true; return; }
+            _refreshAgain = false;
 
             ThreadPool.QueueUserWorkItem(delegate
             {
+                bool posted = false;
                 try
                 {
                     ExtraSwitchState sw = (_cats.ShowHardwareSwitches && _acpi != null)
@@ -276,7 +280,10 @@ namespace MHelper
                         {
                             BeginInvoke((Action)(() =>
                             {
+                                // Cleared here, on the UI thread, so a request made before this runs is never lost.
+                                Interlocked.Exchange(ref _refreshInFlight, 0);
                                 if (IsDisposed) return;
+                                if (_refreshAgain) { RefreshStateAsync(); return; }
                                 _loading = true;
                                 try
                                 {
@@ -311,13 +318,14 @@ namespace MHelper
                                     _loading = false;
                                 }
                             }));
+                            posted = true;
                         }
                         catch { }
                     }
                 }
                 finally
                 {
-                    Interlocked.Exchange(ref _refreshInFlight, 0);
+                    if (!posted) Interlocked.Exchange(ref _refreshInFlight, 0);
                 }
             });
         }

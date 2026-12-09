@@ -75,12 +75,14 @@ namespace MHelper
             int c0, g0, duty;
             FanMode mode;
             bool cb;
-            if (!acpi.TryReadFanLiveState(out c0, out g0, out duty, out mode, out cb)) { message = L.T("Could not read the fans."); return FanLinkState.Unknown; }
+            // Unknown mode: there would be nothing safe to restore afterwards.
+            if (!acpi.TryReadFanLiveState(out c0, out g0, out duty, out mode, out cb) || mode == FanMode.Unknown) { message = L.T("Could not read the fans."); return FanLinkState.Unknown; }
             if (cb) { message = L.T("Turn off Cooler Boost first, then check again."); return FanLinkState.Unknown; }
             FanTables before;
             if (!acpi.TryReadFanTables(out before)) { message = L.T("Could not read the fan tables."); return FanLinkState.Unknown; }
 
             int c1 = c0, g1 = g0;
+            bool restoreOk = false;
             CheckRunning = true;
             try
             {
@@ -96,11 +98,24 @@ namespace MHelper
             }
             finally
             {
+                // Put everything back exactly as it was (the tables read above, not stock/default tables).
+                // CheckRunning stays set until then so a follower tick cannot write in between.
+                string restoreErr = L.T("Failed to switch back to automatic fan control.");
+                try
+                {
+                    if (mode == FanMode.Advanced)
+                    {
+                        // Not the apply's own Message: its "original curve restored" would mean the 20/100 test tables.
+                        restoreErr = L.T("Failed to apply custom fan curve and rollback was incomplete — click 'Switch Back to Auto'.");
+                        restoreOk = acpi.ApplyCustomFanSpeeds(before.CpuSpeeds, before.GpuSpeeds).Ok;
+                    }
+                    else restoreOk = acpi.RestoreAutoFanMode(mode, before.CpuSpeeds, before.GpuSpeeds);
+                }
+                catch { }
                 CheckRunning = false;
-                // Put everything back exactly as it was.
-                if (mode == FanMode.Advanced) acpi.ApplyCustomFanSpeeds(before.CpuSpeeds, before.GpuSpeeds);
-                else acpi.RestoreAutoFanMode(mode == FanMode.Silent ? FanMode.Silent : FanMode.Auto);
+                if (!restoreOk) message = restoreErr;
             }
+            if (!restoreOk) return FanLinkState.Unknown;
 
             FanLinkState st = Classify(c0, g0, c1, g1);
             message = L.F("CPU fan {0}→{1} rpm, GPU fan {2}→{3} rpm. {4}", c0, c1, g0, g1,
@@ -121,6 +136,17 @@ namespace MHelper
         {
             if (a == null || a.Length != 7) return true;
             for (int i = 1; i < 7; i++) if (a[i] != a[0]) return false;
+            return true;
+        }
+
+        /// <summary>
+        /// A manual speed as saved: Flat(p) after the safety floor, i.e. a[i] == Max(a[0], MinSafeFanFloor[i])
+        /// (30% is saved as 30,30,30,30,40,50,60). A drawn curve of exactly that shape also counts.
+        /// </summary>
+        public static bool IsManualSpeed(int[] a)
+        {
+            if (IsFlat(a)) return true;
+            for (int i = 1; i < 7; i++) if (a[i] != Math.Max(a[0], MsiAcpi.MinSafeFanFloor[i])) return false;
             return true;
         }
 
@@ -183,7 +209,7 @@ namespace MHelper
                    _settings.GetExtraBool(FanLink.KeyFollowHotter, false) &&
                    FanLink.Get(_settings, _acpi) == FanLinkState.Separate &&
                    fs.Enabled && fs.CpuSpeeds != null && fs.GpuSpeeds != null &&
-                   !(FanLink.IsFlat(fs.CpuSpeeds) && FanLink.IsFlat(fs.GpuSpeeds));
+                   !(FanLink.IsManualSpeed(fs.CpuSpeeds) && FanLink.IsManualSpeed(fs.GpuSpeeds));
         }
 
         /// <summary>Start or stop to match the settings. Safe to call often.</summary>
@@ -215,7 +241,8 @@ namespace MHelper
                 CustomFanSettings fs = _settings.GetCustomFanSettings();
                 try
                 {
-                    if (fs.Enabled && fs.CpuSpeeds != null && fs.GpuSpeeds != null) _acpi.ApplyCustomFanSpeeds(fs.CpuSpeeds, fs.GpuSpeeds);
+                    // Tables only: must not turn Cooler Boost off or change the fan mode (writes nothing outside Advanced).
+                    if (fs.Enabled && fs.CpuSpeeds != null && fs.GpuSpeeds != null) _acpi.WriteCustomFanTables(fs.CpuSpeeds, fs.GpuSpeeds);
                 }
                 catch { }
             }

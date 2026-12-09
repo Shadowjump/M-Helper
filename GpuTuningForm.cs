@@ -270,8 +270,8 @@ namespace MHelper
             {
                 string e1, e2 = null;
                 bool ok1 = GpuTuning.Apply(core, mem, out e1);
-                bool ok2 = true;
-                if (ok1) ok2 = GpuTuning.SetClockLimit(limit, out e2);
+                // Always set or clear the limit (null = -rgc), even if the offsets failed: else a removed cap stays on.
+                bool ok2 = GpuTuning.SetClockLimit(limit, out e2);
                 string msg; bool warn;
                 if (!ok1 && GpuTuning.IsAsleepError(e1))
                 {
@@ -279,7 +279,7 @@ namespace MHelper
                                   : L.T("Saved, but the GPU is asleep. Turn on \"Apply on startup\" so it applies when a game starts.");
                     warn = true;
                 }
-                else if (!ok1) { msg = e1; warn = true; }
+                else if (!ok1) { msg = (!ok2 && e2 != e1) ? e1 + " " + ErrText(e2) : e1; warn = true; }
                 else if (!ok2) { msg = L.F("Offsets applied. Clock limit: {0}", ErrText(e2)); warn = true; }
                 else
                 {

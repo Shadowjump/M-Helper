@@ -18,6 +18,10 @@ namespace MHelper.Hardware
         public bool PowerLimitsChanged;
         /// <summary>Undervolt was requested but the CPU/BIOS refused it. Not counted as a failure when other options applied.</summary>
         public bool UndervoltBlocked;
+        /// <summary>At least one MSR / OC-mailbox write may have changed the hardware (also when Ok is false: partial apply).</summary>
+        public bool AnythingApplied;
+        /// <summary>PL2 in watts actually written and verified (may be higher than requested: PL2 is raised to match PL1). Null when PL2 was not written.</summary>
+        public int? EffectivePl2W;
 
         /// <summary>HWiNFO reads PL1/PL2 "Static" only when it starts, so it keeps showing the old values (verified on an i5-1035G1).
         /// English here; translate where shown: L.T(IntelApplyResult.HwinfoHint).</summary>
@@ -463,7 +467,7 @@ namespace MHelper.Hardware
 
                 int tjMax = (int)((r1a2 >> 16) & 0xFFu);
                 int tccOff = (int)((r1a2 >> 24) & 0x3Fu);
-                bool tccLocked = ((r1a2 >> 30) & 1UL) != 0;
+                bool tccLocked = ((r1a2 >> 31) & 1UL) != 0;   // lock bit 31, as Linux intel_tcc checks
 
                 return new IntelMsrDiagnostics
                 {
@@ -494,6 +498,8 @@ namespace MHelper.Hardware
         private uint _lastEnergyRaw;
         private long _lastEnergyTicks;
         private bool _haveEnergySample;
+        private double _lastPowerW;
+        private bool _lastPowerOk;   // _lastPowerW is a valid reading from the current baseline
 
         /// <summary>
         /// Measures CPU package power from the RAPL energy counter between two calls (call every 1-2 s;
@@ -525,14 +531,26 @@ namespace MHelper.Hardware
                 if (_haveEnergySample)
                 {
                     double secs = (now - _lastEnergyTicks) / (double)Stopwatch.Frequency;
-                    if (secs < 0.2) return false; // too soon; keep the older baseline
-                    uint delta = unchecked(raw - _lastEnergyRaw); // 32-bit counter wraps
-                    packageWatts = delta * energyUnitJ / secs;
-                    ok = packageWatts >= 0 && packageWatts < 1000;
+                    if (secs < 0.2)
+                    {
+                        // Too soon (another caller just sampled): keep the baseline, give that caller's result.
+                        packageWatts = _lastPowerOk ? _lastPowerW : 0;
+                        return _lastPowerOk;
+                    }
+                    // Over 60 s the 32-bit counter may have wrapped more than once: just take a new baseline.
+                    if (secs <= 60)
+                    {
+                        uint delta = unchecked(raw - _lastEnergyRaw); // one 32-bit wrap is handled
+                        packageWatts = delta * energyUnitJ / secs;
+                        ok = packageWatts >= 0 && packageWatts < 1000;
+                        if (!ok) packageWatts = 0;
+                    }
                 }
                 _lastEnergyRaw = raw;
                 _lastEnergyTicks = now;
                 _haveEnergySample = true;
+                _lastPowerW = packageWatts;
+                _lastPowerOk = ok;
                 return ok;
             }
         }
@@ -648,6 +666,8 @@ namespace MHelper.Hardware
                 var failures = new List<string>();
                 bool biosFailure = false;   // a failure caused by a BIOS lock: add the unlock hint once
                 bool plChanged = false;
+                bool anyWritten = false;    // crash guard: a write went through, even if its read-back then failed
+                int? effectivePl2 = null;
 
                 // --- 1. PL1 / PL2 Power Limits (MSR 0x610) ---
                 if (pl1Watts.HasValue || pl2Watts.HasValue)
@@ -674,9 +694,10 @@ namespace MHelper.Hardware
                         int targetPl2 = pl2Watts.HasValue ? Math.Max(MinPl2W, Math.Min(MaxPl2W, pl2Watts.Value)) : curPl2;
 
                         // PL2 (burst) must never be below PL1 (sustained): raise PL2 to match, even when only PL1 was set.
+                        // Capped at MaxPl2W: an unrequested firmware PL1 (can be 0x7FFF = 4095 W) is not clamped above.
                         if (targetPl2 < targetPl1)
                         {
-                            targetPl2 = targetPl1;
+                            targetPl2 = Math.Min(targetPl1, MaxPl2W);
                             pl2Watts = targetPl2;
                         }
 
@@ -699,6 +720,7 @@ namespace MHelper.Hardware
                         }
                         else
                         {
+                            anyWritten = true;
                             ulong verify610;
                             if (!ReadMsrLocked(MsrPkgPowerLimit, out verify610))
                             {
@@ -724,6 +746,7 @@ namespace MHelper.Hardware
                                             ? L.FI("PL2 {0}W (laptop power mode caps it at {1:F0}W)", targetPl2, m2)
                                             : string.Format(CultureInfo.InvariantCulture, "PL2 {0}W", targetPl2));
                                     plChanged = pl1Watts.HasValue || pl2Watts.HasValue;
+                                    if (pl2Watts.HasValue) effectivePl2 = targetPl2;
                                 }
                                 else
                                 {
@@ -746,22 +769,18 @@ namespace MHelper.Hardware
                     else
                     {
                         int tjMax = (int)((r1a2 >> 16) & 0xFFu);
-                        bool tccLocked = ((r1a2 >> 30) & 1UL) != 0;
                         if (tjMax < 70 || tjMax > 120)
                         {
                             failures.Add(L.F("Unexpected TjMax ({0}°C) in MSR 0x1A2; temp limit skipped for safety.", tjMax));
                         }
-                        else if (tccLocked)
-                        {
-                            failures.Add(L.T("Temp limit is locked by the BIOS."));
-                            biosFailure = true;
-                        }
                         else
                         {
+                            // No lock-bit pre-check (its position varies by source): a locked MSR rejects the write or
+                            // ignores it, and the read-back below reports "locked". Only bits 29:24 change; all other
+                            // bits are written back as read, so we never set a lock bit that was not already set.
                             int reqTemp = Math.Max(MinTempC, Math.Min(tjMax, tempLimitC.Value));
                             int offset = Math.Max(0, Math.Min(63, tjMax - reqTemp));
                             ulong next1a2 = (r1a2 & ~(0x3FUL << 24)) | ((ulong)offset << 24);
-                            next1a2 &= ~(1UL << 30); // Never set lock bit
 
                             if (!WriteMsrLocked(MsrTemperatureTarget, next1a2))
                             {
@@ -770,6 +789,7 @@ namespace MHelper.Hardware
                             }
                             else
                             {
+                                anyWritten = true;
                                 ulong verify1a2;
                                 if (!ReadMsrLocked(MsrTemperatureTarget, out verify1a2))
                                 {
@@ -804,22 +824,26 @@ namespace MHelper.Hardware
                     {
                         uvBlocked = true;
                     }
-                    else if (!WriteVoltageOffsetLocked(PlaneCore, target))
-                    {
-                        WriteVoltageOffsetLocked(PlaneCore, oldCore); // best-effort restore
-                        uvBlocked = true;
-                    }
-                    else if (!WriteVoltageOffsetLocked(PlaneCache, targetCache))
-                    {
-                        WriteVoltageOffsetLocked(PlaneCore, oldCore); // all or nothing: put core back too
-                        WriteVoltageOffsetLocked(PlaneCache, oldCache);
-                        uvBlocked = true;
-                    }
                     else
                     {
-                        applied.Add(target == targetCache
-                            ? L.FI("Undervolt {0} mV", target)
-                            : L.FI("Undervolt core {0} / cache {1} mV", target, targetCache));
+                        anyWritten = true;   // from here a failed write or a best-effort restore may still have landed
+                        if (!WriteVoltageOffsetLocked(PlaneCore, target))
+                        {
+                            WriteVoltageOffsetLocked(PlaneCore, oldCore); // best-effort restore
+                            uvBlocked = true;
+                        }
+                        else if (!WriteVoltageOffsetLocked(PlaneCache, targetCache))
+                        {
+                            WriteVoltageOffsetLocked(PlaneCore, oldCore); // all or nothing: put core back too
+                            WriteVoltageOffsetLocked(PlaneCache, oldCache);
+                            uvBlocked = true;
+                        }
+                        else
+                        {
+                            applied.Add(target == targetCache
+                                ? L.FI("Undervolt {0} mV", target)
+                                : L.FI("Undervolt core {0} / cache {1} mV", target, targetCache));
+                        }
                     }
                 }
 
@@ -828,10 +852,10 @@ namespace MHelper.Hardware
                 // A blocked undervolt is reported but does not fail PL/temp limits that did apply.
                 string uvNote = uvBlocked ? " " + L.T(UvLockedHint) : "";
                 if (failures.Count == 0 && applied.Count > 0)
-                    return new IntelApplyResult { Ok = true, Summary = string.Join(", ", applied.ToArray()) + (uvBlocked ? "." : "") + uvNote, PowerLimitsChanged = plChanged, UndervoltBlocked = uvBlocked };
+                    return new IntelApplyResult { Ok = true, Summary = string.Join(", ", applied.ToArray()) + (uvBlocked ? "." : "") + uvNote, PowerLimitsChanged = plChanged, UndervoltBlocked = uvBlocked, AnythingApplied = true, EffectivePl2W = effectivePl2 };
                 if (applied.Count > 0)
-                    return new IntelApplyResult { Ok = false, Summary = L.F("Partly applied ({0}). {1}", string.Join(", ", applied.ToArray()), string.Join(" ", failures.ToArray()) + biosHint + uvNote), PowerLimitsChanged = plChanged, UndervoltBlocked = uvBlocked };
-                return new IntelApplyResult { Ok = false, Summary = (string.Join(" ", failures.ToArray()) + biosHint + uvNote).Trim(), UndervoltBlocked = uvBlocked };
+                    return new IntelApplyResult { Ok = false, Summary = L.F("Partly applied ({0}). {1}", string.Join(", ", applied.ToArray()), string.Join(" ", failures.ToArray()) + biosHint + uvNote), PowerLimitsChanged = plChanged, UndervoltBlocked = uvBlocked, AnythingApplied = true, EffectivePl2W = effectivePl2 };
+                return new IntelApplyResult { Ok = false, Summary = (string.Join(" ", failures.ToArray()) + biosHint + uvNote).Trim(), UndervoltBlocked = uvBlocked, AnythingApplied = anyWritten };
             }
         }
 

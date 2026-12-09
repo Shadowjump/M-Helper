@@ -11,3 +11,9 @@ To finish one: add `"<English>": "<translation>"` to each of the 13 files in `la
 | Key (English) | Where | Context |
 |---|---|---|
 | `The download link is not secure (not HTTPS).` | `Updater.cs`, `DownloadAndInstall` | Reason shown inside "Download failed ({0})" in the main window's status line, when the GitHub download redirects to a non-HTTPS address. Very rare. One sentence, ends with a full stop. Keep "HTTPS" as is. |
+
+## Open (added in v1.0.14)
+
+| Key (English) | Where | Context |
+|---|---|---|
+| `Add Ctrl or Alt (only F-keys work alone or with Shift).` | `OverlayForm.cs`, hotkey recorder | Status line in the Overlay window when the recorded hotkey has no Ctrl/Alt and is not an F-key. Replaces `Add Ctrl, Alt or Shift (only F-keys work alone).`, which is no longer used (its rows can be removed from `lang/*.json`). |
