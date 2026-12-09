@@ -1,5 +1,18 @@
 # M-Helper changelog (handoff notes; newest on top)
 
+## 2026-12-09 (overlay showed on the tray flyout — fixed, not released)
+- Owner opened the tray overflow and the FPS overlay appeared on it (shell flyouts animate → foreground presenter ≥5 fps).
+- `Telemetry.IsIgnored`: Windows shell processes (explorer, ShellExperienceHost, StartMenu, Search, TextInputHost, LockApp, Widgets, …) never count as the game. `OverlayService.GameArea`: window client < 400×300 → no overlay.
+- Next: release with the next version.
+
+## 2026-12-09 (Stealth A16 AI+ tester: first report, test build 1.0.10.1)
+- Report received (pasted by owner). PawnIO NOT installed → `[AMD CPU power table]` skipped: no SMU fw / PM table / mailbox data yet. Strix gate stays OFF.
+- EC map is the standard layout, all values match the decoded status: 0x68 CPU 30 °C, 0x80 GPU 25 °C, 0x71/0x81 fan 0, 0xD2=0xC4 Extreme, 0xD4=0x0D Auto, 0x98=0x5A CB off, 0xD7=0xD5 limit 85 %, 0x2E=0x0B webcam on, fw string 0xA0. Write Safety OK, MUX reads (MsiDCVarData[5]=0xB0). Fans/EC/battery/MUX features should already work on this model.
+- Keyboard: SteelSeries KLC `1038:1122` MI_00 (UsagePage 0xFFC0, In/Out 65, Feature 525) + keyboard `1038:2052` MI_00 (same vendor page). Protocol unknown; still needs a USBPcap capture of SteelSeries GG.
+- KLC protocol is public (Linux patch "HID: steelseries: Add MSI Raider A18 HX A9WJG RGB support" v7, lkml 2606.0/00943; also github.com/Askannz/msi-perkeyrgb): Feature SET_REPORT, ID 0, 524 B: `0C 00 66 00` then {key,R,G,B}×102 (HID usage codes); no init/commit; layout model-specific. ALC lightbar = 1038:1161 (`buf[2]=0x06`, zones 0-5).
+- Test build 1.0.10.2 (worktree `..\M-Helper-strix`, branch `test/strix-point` @ 874f0c8, pushed; GitHub pre-release `test-stealth-a16-2` published 2026-12-09): report adds `[SteelSeries keyboard: report layout + GET_FEATURE (read-only)]` (value/button caps per report type + GET_FEATURE hex; vendor pages of 1038:1122 and 1038:2052 only); Keyboard RGB window shows a "STEELSERIES KEYBOARD TEST" card (Red/Green/Blue/White/Off → `KlcSetAll`, 525-B feature report, nothing saved) only when no Mystic Light keyboard and KLC MI_00 with 525-B feature + vendor page is found. Dump parser checked on the A18's Mystic Light (temporary build); KLC write NOT tested (no KLC here). Zip: `..\M-Helper-strix\release\M-Helper-1.0.10.2-test-stealth-a16.zip` (+ updated TEST-BUILD-README).
+- Next: tester installs PawnIO, runs the colour test, resends the report.
+
 ## 2026-12-09 (v1.0.12: 14 languages + audit pass 11)
 - Merged `feat/i18n` into main; `lang/*.json` replaced with the owner's revised set (13 files, 761 keys, 0 validator errors; wording not audited by request). `Lang.cs` + `lang/` are now part of main: wrap new UI text in `L.T(...)`.
 - New UI strings without translations go in `TRANSLATIONS_TODO.md` (1 open: updater "not HTTPS" reason).

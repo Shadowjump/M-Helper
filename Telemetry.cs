@@ -547,7 +547,14 @@ namespace MHelper
             return n;
         }
 
-        private bool IsIgnored(uint pid) { return pid == _self || NameOf(pid) == "dwm"; }
+        // Windows' own shell draws frames too (tray / Start / search flyouts animate): never treat it as a game.
+        private static readonly string[] ShellProcs =
+        {
+            "dwm", "explorer", "shellexperiencehost", "startmenuexperiencehost", "searchhost", "searchapp", "textinputhost",
+            "lockapp", "shellhost", "widgets", "widgetboard", "systemsettings", "applicationframehost", "screenclippinghost", "snippingtool"
+        };
+
+        private bool IsIgnored(uint pid) { return pid == _self || Array.IndexOf(ShellProcs, NameOf(pid)) >= 0; }
 
         public OvlSnapshot Sample()
         {

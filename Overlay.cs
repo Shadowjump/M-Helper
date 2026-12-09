@@ -678,6 +678,7 @@ namespace MHelper
                 if (fp != (uint)pid) return Rectangle.Empty;
                 RECT rc;
                 if (!GetClientRect(fw, out rc)) return Rectangle.Empty;
+                if (rc.R - rc.L < 400 || rc.B - rc.T < 300) return Rectangle.Empty;   // popups / flyouts, not a game window
                 Point o = Point.Empty;
                 if (!ClientToScreen(fw, ref o)) return Rectangle.Empty;
                 return new Rectangle(o.X, o.Y, rc.R - rc.L, rc.B - rc.T);
