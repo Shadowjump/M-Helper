@@ -1,5 +1,23 @@
 # M-Helper changelog (handoff notes; newest on top)
 
+## 2026-12-09 (EC dump tool for laptops without MSI ACPI-WMI)
+- Why: Reddit tester, Alpha 15 B5EEK (Ryzen 5800H, BIOS E158LAMS.108): M-Helper report says `MSI ACPI-WMI: NOT AVAILABLE (Not supported)`, so no EC dump. msi-ec already maps this EC firmware (`158LEMS1.1`, conf G1_2: shift 0xF2, fan mode 0xF4, charge 0xEF, cooler boost 0x98 bit 7) = different addresses from the WMI2 models M-Helper supports.
+- New `tools/ec-dumper/` (own `build.ps1`, single exe `M-Helper-EC-Dump.exe`, admin manifest, LpcACPIEC.bin from PawnIO.Modules 0.2.12 embedded + SHA-256 pinned). Read-only: system block, PNP0C14/PNP0C09 devices, `_WDG` GUID blocks parsed from DSDT/SSDT, root\WMI bind tests + class definitions (no method called), EC RAM 0x00-0xFF over ports 0x62/0x66 (RD_EC 0x80 only, `Global\Access_EC` mutex, two passes), DSDT as gzip+base64. Writes `M-Helper-EC-dump.txt` to the Desktop (~37 KB on the A18), opens Notepad. `--quiet --out <path>` for tests.
+- Tested on the A18: 256/256 bytes, identical to M-Helper's WMI dump except 6 live registers (temps/fans); DSDT blob decodes to the same SHA-256; no computer/user name in the output. NOT tested: PawnIO-missing path, a laptop without the WMI interface.
+- Published as GitHub pre-release `ec-dump-1` (not a `v*` tag, so no workflow release; "latest" stays v1.0.15).
+- Trap: `EnumSystemFirmwareTables('ACPI')` does not list the DSDT; ask `GetSystemFirmwareTable` for 'DSDT' by name.
+- Next: tester's dump → decide whether to add a direct-EC backend for the older (WMI1 / no-WMI) generation; decode DSDT with `base64 -d | gunzip`, then iasl.
+
+## 2026-12-09 (Stealth A16 AI+: report from 1.0.10.2 with PawnIO; test build 1.0.10.3 published as pre-release `test-stealth-a16-3`)
+- Report (pasted by owner as "new user"; same model/EC fw as the tester): module code name StrixPoint, SMU fw 93.4.0, PM table version 0x005D0009 (RyzenAdj knows it: size 0xD54; STAPM/fast/slow limits at 0x0/0x8/0x10). PSMU mailbox `0x3B10A20/A80/A88` confirmed (arg0 held the fw version). Strix MP1 rsp `0x3B10978` = 1 (on the A18 it reads 0) = supportive only, no command went through it yet.
+- `PM table: refresh failed (Win32 error 1359)` = SMU status 0xFD (CmdRejectedPrereq) to PSMU 0x65. PawnIO `RyzenSMU.p` maps 0xFD→STATUS_INTERNAL_ERROR, 0xFC→busy, 0xFE→invalid info class, 0xFF→unsuccessful; it sends 0x65 with arg0=3 on Strix and never retries. RyzenAdj sends arg0=0 and retries a 0xFD after 10 ms and 100 ms.
+- Same 1359 seen once on the A18 (Fire Range) on the first report run, gone on the next run → transient. A retry is the likely fix but NOT proven: no retry has recovered inside one run yet (tester readme now asks for two reports a minute apart).
+- `test/strix-point` (worktree `..\M-Helper-strix`, @ 8ca1378, pushed): `WriteDiagnostics` retries the module refresh 3× (10/100 ms), then on Strix only sends PSMU 0x65 arg0=0 up to 3× with the raw status printed; the table is printed even when not refreshed (labelled); new line `MP1 (Ryzen AI) test` = `SmuSelfTestLocked` (the gate the tuning path uses). Version 1.0.10.3, zip `..\M-Helper-strix\release\M-Helper-1.0.10.3-test-stealth-a16.zip`. Tested on the A18: report runs, table prints. Strix branches NOT tested (no Strix here).
+- EC: standard map again (Balanced 0xC1, limit 0xD0 = 80 %, fans 0 RPM at 48 °C, Write Safety OK). Keyboard: GET_FEATURE on both 1038:1122 and 1038:2052 returns only zeros; colour test (1.0.10.2, user's words via owner): all colours work, White looks like a slightly lighter blue. So the KLC write (`0C 00 66 00` + {key,R,G,B}×102, feature report) WORKS on 1038:1122 and the R,G,B order is right; the cold white is LED balance (255,255,255 unscaled), so real support needs a white-balance scale (less blue, a bit less green), ideally user-adjustable.
+- Strix gate (`StrixTuningEnabled`) still OFF. Before enabling: need the PM table (MSI's stock limits; the 54 W cap may be under stock) and `MP1 test: OK`.
+- Pre-release created through the GitHub API with the git credential token (no `gh` on this PC). Readme asks for two reports on pastebin.
+- Next: user runs 1.0.10.3, sends two pastebin links + what the colour buttons did.
+
 ## 2026-12-09 (v1.0.15 released: 0xD7=0x80 no longer locks the EC)
 - Vector 16 HX AI user (v1.0.12, EC 15M3EMS1.113, same fw as tomek's) got `Write Safety: LOCKED (0xD7=0x80, 0xD2=0xC1)`. 0xC1 = Balanced; the only failure was 0xD7=0x80 = charge limit "never set" (msi-ec). Rest of the EC map standard.
 - Ported the fix from `test/strix-point` to `MsiAcpi.cs`: sanity check accepts 0x80; snapshot shows it as 100 %. Builds clean. NOT tested on hardware (A18 has a set limit).
