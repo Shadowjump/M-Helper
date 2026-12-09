@@ -85,15 +85,15 @@ namespace MHelper
 
     internal sealed class ModernDarkColorTable : ProfessionalColorTable
     {
-        public override Color ToolStripDropDownBackground { get { return Color.FromArgb(24, 26, 31); } }
-        public override Color MenuBorder { get { return Color.FromArgb(56, 62, 74); } }
+        public override Color ToolStripDropDownBackground { get { return UiTheme.BgCard; } }
+        public override Color MenuBorder { get { return UiTheme.BorderSubtle; } }
         public override Color MenuItemBorder { get { return Color.Transparent; } }
-        public override Color MenuItemSelected { get { return Color.FromArgb(58, 64, 78); } }
-        public override Color SeparatorDark { get { return Color.FromArgb(56, 62, 74); } }
-        public override Color SeparatorLight { get { return Color.FromArgb(56, 62, 74); } }
-        public override Color ImageMarginGradientBegin { get { return Color.FromArgb(24, 26, 31); } }
-        public override Color ImageMarginGradientMiddle { get { return Color.FromArgb(24, 26, 31); } }
-        public override Color ImageMarginGradientEnd { get { return Color.FromArgb(24, 26, 31); } }
+        public override Color MenuItemSelected { get { return UiTheme.BgButtonHover; } }
+        public override Color SeparatorDark { get { return UiTheme.BorderSubtle; } }
+        public override Color SeparatorLight { get { return UiTheme.BorderSubtle; } }
+        public override Color ImageMarginGradientBegin { get { return UiTheme.BgCard; } }
+        public override Color ImageMarginGradientMiddle { get { return UiTheme.BgCard; } }
+        public override Color ImageMarginGradientEnd { get { return UiTheme.BgCard; } }
     }
 
     internal sealed class ModernDarkMenuRenderer : ToolStripProfessionalRenderer
@@ -294,9 +294,9 @@ namespace MHelper
     /// </summary>
     internal sealed class ModernSlider : Control
     {
-        private static readonly Color TrackBg = Color.FromArgb(20, 22, 27);
-        private static readonly Color TrackBorder = Color.FromArgb(56, 62, 74);
-        private static readonly Color ThumbFill = Color.FromArgb(245, 247, 250);
+        private static readonly Color TrackBg = UiTheme.BgWindow;
+        private static readonly Color TrackBorder = UiTheme.BorderSubtle;
+        private static readonly Color ThumbFill = UiTheme.TextPrimary;
 
         private int _min;
         private int _max = 100;
@@ -305,6 +305,7 @@ namespace MHelper
         private Color _accent = Color.FromArgb(59, 130, 246);
         private bool _hover;
         private bool _dragging;
+        private bool _focusFromKeyboard;
 
         public event EventHandler ValueChanged;
         public event EventHandler ValueCommitted;
@@ -321,6 +322,10 @@ namespace MHelper
             Cursor = Cursors.Hand;
             TabStop = true;
         }
+
+        protected override void OnPaintBackground(PaintEventArgs pevent) { }
+        protected override void OnGotFocus(EventArgs e) { _focusFromKeyboard = base.ShowFocusCues; Invalidate(); base.OnGotFocus(e); }
+        protected override void OnLostFocus(EventArgs e) { _focusFromKeyboard = false; Invalidate(); base.OnLostFocus(e); }
 
         public int Minimum { get { return _min; } }
         public int Maximum { get { return _max; } }
@@ -378,44 +383,62 @@ namespace MHelper
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = e.Graphics;
+            Color surface = UiTheme.GetSurfaceBg(this, BackColor);
+            g.Clear(surface);
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.Clear(BackColor);
 
             int pad = Math.Max(8, Height / 2);
             int usable = Math.Max(1, Width - pad * 2);
             int trackH = Math.Max(6, Height / 4);
-            int trackY = (Height - trackH) / 2;
+            float trackY = (Height - trackH) / 2f;
+            float trackR = trackH / 2f;
 
             double ratio = (_value - _min) / (double)(_max - _min);
-            int fillW = (int)Math.Round(ratio * usable);
-            int thumbX = pad + fillW;
-            int thumbR = Math.Max(6, (int)Math.Round(Height * 0.28));
+            float fillW = (float)(ratio * usable);
+            int thumbX = pad + (int)Math.Round(fillW);
+            int thumbR = Math.Max(6, (int)Math.Round(Height * 0.27));
 
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            var trackRect = new RectangleF(pad, trackY, usable, trackH);
+            using (GraphicsPath trackPath = UiTheme.CreateRoundedRectF(trackRect, trackR))
             using (var trackBrush = new SolidBrush(TrackBg))
-            using (var trackPen = new Pen(TrackBorder, 1f))
+            using (var trackPen = new Pen(Enabled ? TrackBorder : UiTheme.BorderDisabled, 1f))
             {
-                var trackRect = new Rectangle(pad, trackY, usable, trackH);
-                g.FillRectangle(trackBrush, trackRect);
-                g.DrawRectangle(trackPen, trackRect);
+                g.FillPath(trackBrush, trackPath);
+                if (fillW > 1f)
+                {
+                    Color fillCol = Enabled ? _accent : UiTheme.Mix(UiTheme.TextDim, surface, 0.35f);
+                    var fillRect = new RectangleF(pad, trackY, Math.Max(trackH, fillW), trackH);
+                    g.SetClip(trackPath);
+                    using (GraphicsPath fillPath = UiTheme.CreateRoundedRectF(fillRect, trackR))
+                    using (var fillBrush = new SolidBrush(fillCol))
+                    {
+                        g.FillPath(fillBrush, fillPath);
+                    }
+                    g.ResetClip();
+                }
+                g.DrawPath(trackPen, trackPath);
             }
 
-            if (fillW > 0)
+            if (Enabled && (_hover || _dragging || (_focusFromKeyboard && Focused)))
             {
-                Color fillCol = Enabled ? _accent : Color.FromArgb(90, 96, 110);
-                using (var fillBrush = new SolidBrush(fillCol))
+                int haloR = thumbR + 3;
+                var haloRect = new RectangleF(thumbX - haloR, (Height / 2f) - haloR, haloR * 2, haloR * 2);
+                using (var haloBr = new SolidBrush(Color.FromArgb(_dragging ? 56 : 38, _accent)))
                 {
-                    g.FillRectangle(fillBrush, pad, trackY, fillW, trackH);
+                    g.FillEllipse(haloBr, haloRect);
                 }
             }
 
-            var thumbRect = new Rectangle(thumbX - thumbR, (Height / 2) - thumbR, thumbR * 2, thumbR * 2);
-            Color ringCol = Enabled ? _accent : TrackBorder;
-            using (var thumbBrush = new SolidBrush(Enabled ? ThumbFill : Color.FromArgb(140, 145, 155)))
-            using (var ringPen = new Pen(ringCol, (_hover || _dragging) ? 2.2f : 1.5f))
+            var thumbRect = new RectangleF(thumbX - thumbR, (Height / 2f) - thumbR, thumbR * 2, thumbR * 2);
+            Color ringCol = Enabled ? _accent : UiTheme.BorderDisabled;
+            using (var thumbBrush = new SolidBrush(Enabled ? ThumbFill : Color.FromArgb(130, 134, 144)))
+            using (var ringPen = new Pen(ringCol, (_hover || _dragging) ? 2.1f : 1.5f))
             {
                 g.FillEllipse(thumbBrush, thumbRect);
                 g.DrawEllipse(ringPen, thumbRect);
             }
+            g.PixelOffsetMode = PixelOffsetMode.Default;
         }
 
         protected override void OnMouseEnter(EventArgs e)
@@ -435,6 +458,7 @@ namespace MHelper
         protected override void OnMouseDown(MouseEventArgs e)
         {
             base.OnMouseDown(e);
+            _focusFromKeyboard = false;
             if (!Enabled || e.Button != MouseButtons.Left) return;
             Focus();
             _dragging = true;
@@ -531,14 +555,13 @@ namespace MHelper
     /// </summary>
     internal sealed class FontSizeToggleButton : Control
     {
-        private static readonly Color FillNormal = Color.FromArgb(46, 51, 62);
-        private static readonly Color FillHover = Color.FromArgb(58, 64, 78);
-        private static readonly Color FillActive = Color.FromArgb(59, 130, 246);
-        private static readonly Color FillActiveHover = Color.FromArgb(74, 142, 250);
-        private static readonly Color BorderSubtle = Color.FromArgb(56, 62, 74);
-        private static readonly Color TextPrimary = Color.FromArgb(242, 244, 248);
-        private static readonly Color TextMuted = Color.FromArgb(148, 156, 170);
-        private static readonly Color TextOnBlueMuted = Color.FromArgb(175, 224, 240, 255);
+        private static readonly Color FillNormal = UiTheme.BgInset;
+        private static readonly Color FillHover = UiTheme.BgButtonHover;
+        private static readonly Color FillActive = UiTheme.Mix(UiTheme.BgPillActive, UiTheme.AccentBlue, 0.22f);
+        private static readonly Color FillActiveHover = UiTheme.Mix(UiTheme.BgPillActive, UiTheme.AccentBlue, 0.34f);
+        private static readonly Color BorderSubtle = UiTheme.BorderSubtle;
+        private static readonly Color TextPrimary = UiTheme.TextPrimary;
+        private static readonly Color TextMuted = UiTheme.TextMuted;
 
         private bool _isLarge;
         private bool _hover;
@@ -558,10 +581,13 @@ namespace MHelper
             }
         }
 
+        public int HeaderGlowHeight { get; set; }
+
         public FontSizeToggleButton()
         {
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
                      ControlStyles.UserPaint | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
+            BackColor = UiTheme.BgWindow;
             Cursor = Cursors.Hand;
             TabStop = false;
         }
@@ -596,26 +622,40 @@ namespace MHelper
             }
         }
 
+        protected override void OnPaintBackground(PaintEventArgs pevent) { }
+
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.SmoothingMode = SmoothingMode.None;
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
 
+            if (HeaderGlowHeight > 0 && Parent != null)
+                UiTheme.DrawHeaderGlowAt(g, Parent.ClientSize.Width, HeaderGlowHeight, Left, Top);
+            else
+                g.Clear(UiTheme.BgWindow);
+
+            g.SmoothingMode = SmoothingMode.AntiAlias;
             Color bg = _isLarge ? (_hover ? FillActiveHover : FillActive) : (_hover ? FillHover : FillNormal);
-            Color border = _isLarge ? FillActive : BorderSubtle;
+            Color border = _isLarge ? UiTheme.Mix(UiTheme.AccentBlue, bg, 0.38f) : (_hover ? BorderSubtle : Color.Empty);
 
-            var rect = new Rectangle(0, 0, Math.Max(1, Width - 1), Math.Max(1, Height - 1));
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            var rect = new RectangleF(0.5f, 0.5f, Math.Max(1f, Width - 1f), Math.Max(1f, Height - 1f));
+            using (GraphicsPath path = UiTheme.CreateRoundedRectF(rect, 8f))
             using (var bgBrush = new SolidBrush(bg))
-            using (var borderPen = new Pen(border, 1f))
             {
-                g.FillRectangle(bgBrush, rect);
-                g.DrawRectangle(borderPen, rect);
+                g.FillPath(bgBrush, path);
+                if (border != Color.Empty)
+                {
+                    using (var bpen = new Pen(border, 1f))
+                        g.DrawPath(bpen, path);
+                }
             }
+            g.PixelOffsetMode = PixelOffsetMode.Default;
 
-            float smallPx = Math.Max(8.5f, Height * 0.43f);
-            float largePx = Math.Max(12.5f, Height * 0.67f);
-            float barH = Math.Max(2f, Height * 0.085f);
+            float smallPx = Math.Max(8.5f, Height * 0.42f);
+            float largePx = Math.Max(12.0f, Height * 0.64f);
+            float barH = Math.Max(2f, Height * 0.08f);
             float bottomY = Height * 0.74f;
             float gap = Math.Max(2.5f, Width * 0.055f);
 
@@ -632,9 +672,9 @@ namespace MHelper
                 float smallX = startX;
                 float largeX = startX + szSmall.Width + gap;
 
-                Color cSmall = _isLarge ? TextOnBlueMuted : TextPrimary;
-                Color cLarge = _isLarge ? Color.White : TextMuted;
-                Color barCol = _isLarge ? Color.White : FillActive;
+                Color cSmall = _isLarge ? TextMuted : TextPrimary;
+                Color cLarge = _isLarge ? TextPrimary : TextMuted;
+                Color barCol = UiTheme.AccentBlue;
 
                 using (var bSmall = new SolidBrush(cSmall))
                 using (var bLarge = new SolidBrush(cLarge))
@@ -655,10 +695,10 @@ namespace MHelper
 
     internal sealed class InfoBadge : Control
     {
-        private static readonly Color BorderSubtle = Color.FromArgb(56, 62, 74);
-        private static readonly Color AccentBlue = Color.FromArgb(59, 130, 246);
-        private static readonly Color TextPrimary = Color.FromArgb(242, 244, 248);
-        private static readonly Color TextMuted = Color.FromArgb(156, 163, 175);
+        private static readonly Color BorderSubtle = UiTheme.BorderSubtle;
+        private static readonly Color AccentBlue = UiTheme.AccentBlue;
+        private static readonly Color TextPrimary = UiTheme.TextPrimary;
+        private static readonly Color TextMuted = UiTheme.TextMuted;
 
         private bool _hover;
 
@@ -669,6 +709,8 @@ namespace MHelper
             Cursor = Cursors.Hand;
             TabStop = false;
         }
+
+        protected override void OnPaintBackground(PaintEventArgs pevent) { }
 
         protected override void OnMouseEnter(EventArgs e)
         {
@@ -687,17 +729,20 @@ namespace MHelper
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = e.Graphics;
+            Color surface = UiTheme.GetSurfaceBg(this, BackColor);
+            g.Clear(surface);
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.Clear(BackColor);
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
 
-            var rect = new Rectangle(1, 1, Math.Max(4, Width - 3), Math.Max(4, Height - 3));
+            var rect = new RectangleF(1f, 1f, Math.Max(4f, Width - 2f), Math.Max(4f, Height - 2f));
             if (_hover)
             {
-                using (var fill = new SolidBrush(Color.FromArgb(46, 56, 74)))
+                using (var fill = new SolidBrush(UiTheme.Mix(surface, AccentBlue, 0.20f)))
                     g.FillEllipse(fill, rect);
             }
             using (var pen = new Pen(_hover ? AccentBlue : BorderSubtle, 1.3f))
                 g.DrawEllipse(pen, rect);
+            g.PixelOffsetMode = PixelOffsetMode.Default;
 
             TextRenderer.DrawText(
                 g,
@@ -711,17 +756,17 @@ namespace MHelper
 
     public sealed class MainForm : Form
     {
-        private static readonly Color BgWindow = Color.FromArgb(24, 26, 31);
-        private static readonly Color BgCard = Color.FromArgb(34, 38, 46);
-        private static readonly Color BgButton = Color.FromArgb(46, 51, 62);
-        private static readonly Color BgButtonHover = Color.FromArgb(58, 64, 78);
-        private static readonly Color BorderSubtle = Color.FromArgb(56, 62, 74);
-        private static readonly Color TextPrimary = Color.FromArgb(242, 244, 248);
-        private static readonly Color TextMuted = Color.FromArgb(156, 163, 175);
-        private static readonly Color AccentBlue = Color.FromArgb(59, 130, 246);
-        private static readonly Color AccentRed = Color.FromArgb(225, 29, 72);
-        private static readonly Color AccentGreen = Color.FromArgb(16, 185, 129);
-        private static readonly Color AccentAmber = Color.FromArgb(245, 158, 11);
+        private static readonly Color BgWindow = UiTheme.BgWindow;
+        private static readonly Color BgCard = UiTheme.BgCard;
+        private static readonly Color BgButton = UiTheme.BgButton;
+        private static readonly Color BgButtonHover = UiTheme.BgButtonHover;
+        private static readonly Color BorderSubtle = UiTheme.BorderSubtle;
+        private static readonly Color TextPrimary = UiTheme.TextPrimary;
+        private static readonly Color TextMuted = UiTheme.TextMuted;
+        private static readonly Color AccentBlue = UiTheme.AccentBlue;
+        private static readonly Color AccentRed = UiTheme.AccentRed;
+        private static readonly Color AccentGreen = UiTheme.AccentGreen;
+        private static readonly Color AccentAmber = UiTheme.AccentAmber;
 
         [DllImport("user32.dll", SetLastError = true)]
         private static extern bool DestroyIcon(IntPtr hIcon);
@@ -740,7 +785,7 @@ namespace MHelper
         private readonly ToolTip _toolTip = new ToolTip { AutoPopDelay = 25000, InitialDelay = 120, ReshowDelay = 50, ShowAlways = true };
         private float _dpi;
 
-        private const string AllHiddenStatusText = "All categories hidden — click '⚙ Settings' to enable modules.";
+        private const string AllHiddenStatusText = "All categories hidden — click 'Settings' to enable modules.";
 
         private int _refreshInFlight;
         private int _pendingGpuMuxRead;
@@ -749,17 +794,19 @@ namespace MHelper
         private bool _cleanedUp;
         private bool _modalOpen;
         private bool _gpuSwitchInProgress;
+        private bool _dgpuToggleInProgress;
         private Form _activeModal;
         private bool _suppressStartupCheck;
+        private bool? _lastPowerOnline;
 
         // Cached UEFI GPU MUX state (read on popup open & after switch, NOT every 2s tick)
         private FirmwareGpuInfo _cachedGpuInfo;
         private string _cachedGpuErr = "Reading firmware...";
+        private DgpuStatus _cachedDgpuStatus;
 
         // Header telemetry
         private Label _lblSubtitle;
-        private Label _lblTempRpm;
-        private Label _lblBatteryInfo;
+        private LiveTelemetryCard _telemetryCard;
 
         // Card containers (for dynamic category visibility & zero-gap reflow)
         private Panel _cardPerf;
@@ -767,21 +814,21 @@ namespace MHelper
         private Panel _cardGpu;
         private Panel _cardBat;
 
-        // Performance Mode buttons
-        private Button _btnEco;
-        private Button _btnBalanced;
-        private Button _btnExtreme;
+        // Performance Mode (4-segment pill + description)
+        private SegmentedPillTrack _segMode;
+        private Label _lblModeDesc;
 
         // Fan / Cooling buttons
         private Button _btnFanAuto;
         private Button _btnFanSilent;
         private Button _btnCoolerBoost;
 
-        // GPU MUX buttons
+        // GPU MUX & dGPU sleep buttons
         private Label _lblGpuStatus;
         private Button _btnGpuHybrid;
         private Button _btnGpuDiscrete;
         private Button _btnGpuIntegrated;
+        private Button _btnDgpuSleep;
 
         // Battery Limit controls
         private Label _lblBatLimit;
@@ -795,7 +842,7 @@ namespace MHelper
         private Button _btnFansPower;
         private Button _btnKeyboardRgb;
         private Button _btnExtra;
-        private CheckBox _chkStartup;
+        private DarkCheckBox _chkStartup;
         private Button _btnExit;
         private Label _lblStatusMsg;
         private Label _lnkUpdate;
@@ -831,6 +878,7 @@ namespace MHelper
 
             AutoScaleMode = AutoScaleMode.None;
             _dpi = UiDpi.GetScale(this);
+            UiTheme.ConfigureDarkToolTip(_toolTip);
 
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
@@ -950,6 +998,7 @@ namespace MHelper
             {
                 Shown += (s, e) =>
                 {
+                    ActiveControl = null;
                     PositionAboveTray();
                     RefreshHardwareStateAsync(true);
                     if (_settings.GetCategories().AnyEcPollingNeeded)
@@ -965,6 +1014,12 @@ namespace MHelper
 
         private void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
         {
+            if (e.Mode == PowerModes.StatusChange)
+            {
+                ApplyAutoAcDcProfileIfEnabled();
+                return;
+            }
+
             if (e.Mode == PowerModes.Resume)
             {
                 RyzenSnapshotSettings snap = _settings.GetSnapshot();
@@ -983,7 +1038,92 @@ namespace MHelper
                 {
                     ScheduleAutoApplyCustomFan(2500);
                 }
+                ApplyAutoAcDcProfileIfEnabled();
             }
+        }
+
+        private void ApplyAutoAcDcProfileIfEnabled()
+        {
+            if (!_settings.GetAutoAcDcEnabled()) return;
+            bool isAc = SystemInformation.PowerStatus.PowerLineStatus == PowerLineStatus.Online;
+            if (_lastPowerOnline.HasValue && _lastPowerOnline.Value == isAc) return;
+            _lastPowerOnline = isAc;
+
+            int targetModeIdx = isAc ? 1 : 3; // Balanced on AC, Battery on DC
+            ApplyModeProfileAsync(targetModeIdx, true);
+        }
+
+        private void ApplyModeProfileAsync(int modeIdx, bool alsoSetEcMode)
+        {
+            ModeTuningProfile mp = _settings.GetModeProfile(modeIdx);
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    if (IsDisposed) return;
+                    if (alsoSetEcMode && _acpi != null && _acpi.CanWrite)
+                    {
+                        switch (modeIdx)
+                        {
+                            case 0:
+                                _acpi.SetShiftMode(ShiftMode.Extreme);
+                                if (_acpi.ReadSnapshot().FanMode == FanMode.Silent) _acpi.RestoreAutoFanMode(FanMode.Auto);
+                                break;
+                            case 1:
+                                _acpi.SetShiftMode(ShiftMode.Balanced);
+                                if (_acpi.ReadSnapshot().FanMode == FanMode.Silent) _acpi.RestoreAutoFanMode(FanMode.Auto);
+                                break;
+                            case 2:
+                                _acpi.SetShiftMode(ShiftMode.Balanced);
+                                _acpi.RestoreAutoFanMode(FanMode.Silent);
+                                break;
+                            case 3:
+                                _acpi.SetShiftMode(ShiftMode.Eco);
+                                if (_acpi.ReadSnapshot().FanMode == FanMode.Silent) _acpi.RestoreAutoFanMode(FanMode.Auto);
+                                break;
+                        }
+                    }
+
+                    if (mp.Enabled)
+                    {
+                        SystemTuning.SetSpeedShiftEppPct(mp.EppPct);
+                        SystemTuning.SetCpuBoostMode(mp.BoostMode);
+                        SystemTuning.SetMaxCpuFreqMhz(mp.MaxCpuFreqMhz);
+                        if (_intel != null && _intel.IsCpuSupported)
+                        {
+                            _intel.ApplyTuning(mp.Pl1Watts, mp.Pl2Watts, mp.TempLimitC, null);
+                        }
+                    }
+
+                    string dgpuWarn = null;
+                    DgpuStatus curDgpu = DgpuSleepController.GetStatus();
+                    if (curDgpu.Found && curDgpu.IsSleeping != mp.DgpuSleep)
+                    {
+                        string dgpuErr;
+                        if (!DgpuSleepController.SetSleep(mp.DgpuSleep, out dgpuErr) && !string.IsNullOrEmpty(dgpuErr))
+                        {
+                            dgpuWarn = dgpuErr;
+                        }
+                    }
+
+                    if (!IsDisposed && IsHandleCreated)
+                    {
+                        try
+                        {
+                            BeginInvoke((Action)(() =>
+                            {
+                                if (!IsDisposed)
+                                {
+                                    if (!string.IsNullOrEmpty(dgpuWarn)) SetStatus(dgpuWarn, true);
+                                    if (Visible) RefreshHardwareStateAsync(false);
+                                }
+                            }));
+                        }
+                        catch { }
+                    }
+                }
+                catch { }
+            });
         }
 
         private void ScheduleAutoApplyCustomFan(int delayMs)
@@ -1089,8 +1229,17 @@ namespace MHelper
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
-            using (var pen = new Pen(BorderSubtle, 1))
-                e.Graphics.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
+            UiTheme.DrawHeaderGlow(e.Graphics, Width, S(104));
+        }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (keyData == Keys.Escape)
+            {
+                HidePopup();
+                return true;
+            }
+            return base.ProcessCmdKey(ref msg, keyData);
         }
 
         private const int WM_QUERYENDSESSION = 0x0011;
@@ -1157,37 +1306,45 @@ namespace MHelper
                 Text = "M-Helper",
                 Font = UiFonts.Title,
                 ForeColor = TextPrimary,
+                BackColor = Color.Transparent,
                 Location = new Point(pad, y),
                 AutoSize = true,
                 UseMnemonic = false
             };
             Controls.Add(lblTitle);
 
-            var btnClose = new Button
+            var btnClose = new PillButton
             {
                 Text = "✕",
-                FlatStyle = FlatStyle.Flat,
+                CornerRadius = 8,
+                HeaderGlowHeight = S(104),
+                InactiveFill = Color.Transparent,
+                HoverFill = BgButtonHover,
                 ForeColor = TextMuted,
-                BackColor = BgWindow,
                 Size = new Size(S(28), S(26)),
                 Location = new Point(ClientSize.Width - pad - S(28), y),
-                Cursor = Cursors.Hand,
-                TabStop = false,
-                UseMnemonic = false
+                Font = UiFonts.Semibold85
             };
-            btnClose.FlatAppearance.BorderSize = 0;
-            btnClose.FlatAppearance.MouseOverBackColor = BgCard;
             btnClose.Click += delegate { HidePopup(); };
             Controls.Add(btnClose);
 
-            var btnSettings = CreateToggleButton("⚙ Settings", btnClose.Left - S(6) - S(88), y + S(1), S(88), S(24));
-            btnSettings.Font = UiFonts.Regular82;
-            btnSettings.ForeColor = TextMuted;
+            var btnSettings = new PillButton
+            {
+                Text = "Settings",
+                ShowSettingsGearIcon = true,
+                CornerRadius = 8,
+                HeaderGlowHeight = S(104),
+                Location = new Point(btnClose.Left - S(6) - S(86), y + S(1)),
+                Size = new Size(S(86), S(24)),
+                Font = UiFonts.Regular82,
+                ForeColor = TextMuted
+            };
             btnSettings.Click += delegate { OpenSettingsDialog(); };
             Controls.Add(btnSettings);
 
             _btnTextScale = new FontSizeToggleButton
             {
+                HeaderGlowHeight = S(104),
                 Location = new Point(btnSettings.Left - S(6) - S(46), y + S(1)),
                 Size = new Size(S(46), S(24)),
                 IsLarge = UiFonts.LargeText
@@ -1209,56 +1366,53 @@ namespace MHelper
                 Text = ecTag,
                 Font = UiFonts.Regular80,
                 ForeColor = TextMuted,
+                BackColor = Color.Transparent,
                 Location = new Point(pad, y),
                 Size = new Size(innerW, S(17)),
                 UseMnemonic = false
             };
             Controls.Add(_lblSubtitle);
 
-            y += S(20);
-            _lblTempRpm = new Label
+            y += S(22);
+            _telemetryCard = new LiveTelemetryCard
             {
-                Text = "CPU --°C (-- RPM)   •   GPU --°C (-- RPM)",
-                Font = UiFonts.Semibold88,
-                ForeColor = AccentGreen,
                 Location = new Point(pad, y),
-                Size = new Size(innerW, S(19)),
-                UseMnemonic = false
+                Size = new Size(innerW, S(74))
             };
-            Controls.Add(_lblTempRpm);
+            Controls.Add(_telemetryCard);
 
-            y += S(20);
-            _lblBatteryInfo = new Label
-            {
-                Text = "Battery --%   •   -- W   •   Health --%",
-                Font = UiFonts.Regular83,
-                ForeColor = TextMuted,
-                Location = new Point(pad, y),
-                Size = new Size(innerW, S(18)),
-                UseMnemonic = false
-            };
-            Controls.Add(_lblBatteryInfo);
-
-            y += S(24);
+            y += _telemetryCard.Height + S(10);
             int cardPad = S(12);
             int gap = S(6);
             int bw3 = (innerW - (cardPad * 2) - (gap * 2)) / 3;
             int badgeX = innerW - cardPad - S(17);
             int badgeY = S(8);
 
-            // --- CARD 1: PERFORMANCE MODE ---
-            _cardPerf = CreateCard(pad, y, innerW, S(74), "PERFORMANCE MODE");
+            // --- CARD 1: MODE (open-msi-control 4-segment pill + description) ---
+            _cardPerf = CreateCard(pad, y, innerW, S(94), "MODE");
             var infoPerf = CreateInfoBadge(badgeX, badgeY,
-                "• Eco: Low power and quietest fans for battery life.\n" +
-                "• Balanced: Everyday mix of speed and acoustics (may cap max fan RPM).\n" +
-                "• Extreme: Full power limits and highest fan speeds for gaming or heavy work.");
-            _btnEco = CreateToggleButton("Eco", cardPad, S(32), bw3, S(30));
-            _btnBalanced = CreateToggleButton("Balanced", cardPad + bw3 + gap, S(32), bw3, S(30));
-            _btnExtreme = CreateToggleButton("Extreme", cardPad + (bw3 + gap) * 2, S(32), bw3, S(30));
-            _btnEco.Click += delegate { ApplyShiftMode(ShiftMode.Eco); };
-            _btnBalanced.Click += delegate { ApplyShiftMode(ShiftMode.Balanced); };
-            _btnExtreme.Click += delegate { ApplyShiftMode(ShiftMode.Extreme); };
-            _cardPerf.Controls.AddRange(new Control[] { infoPerf, _btnEco, _btnBalanced, _btnExtreme });
+                "• Extreme: Full power limits and highest fan speeds for gaming.\n" +
+                "• Balanced: Everyday mix of speed and acoustics.\n" +
+                "• Silent: Quiet operation with lower fan speeds.\n" +
+                "• Battery: Reduced power limits for longer battery life.");
+            _segMode = new SegmentedPillTrack("Extreme", "Balanced", "Silent", "Battery")
+            {
+                Location = new Point(cardPad, S(31)),
+                Size = new Size(innerW - cardPad * 2, S(32))
+            };
+            _segMode.SetSegmentAccents(AccentRed, AccentBlue, AccentGreen, AccentGreen);
+            _segMode.SegmentClicked += delegate(int idx) { ApplyUnifiedMode(idx); };
+            _lblModeDesc = new Label
+            {
+                Text = _acpi == null ? "EC unavailable — power mode controls disabled." : "Reading power mode...",
+                Font = UiFonts.Regular80,
+                ForeColor = TextMuted,
+                BackColor = BgCard,
+                Location = new Point(cardPad + S(2), S(68)),
+                Size = new Size(innerW - cardPad * 2, S(18)),
+                UseMnemonic = false
+            };
+            _cardPerf.Controls.AddRange(new Control[] { infoPerf, _segMode, _lblModeDesc });
             Controls.Add(_cardPerf);
             y += _cardPerf.Height + S(10);
 
@@ -1279,16 +1433,15 @@ namespace MHelper
             Controls.Add(_cardFan);
             y += _cardFan.Height + S(10);
 
-            // --- CARD 3: GPU MUX SWITCH ---
-            _cardGpu = CreateCard(pad, y, innerW, S(94), "GPU MODE (MUX SWITCH)");
+            // --- CARD 3: GPU MODE & dGPU SLEEP ---
+            _cardGpu = CreateCard(pad, y, innerW, S(126), "GPU MODE");
             var infoGpu = CreateInfoBadge(badgeX, badgeY,
-                "• MSHybrid: Uses integrated graphics for daily tasks and wakes the RTX GPU for games (best battery).\n" +
-                "• Discrete: Routes the screen straight to the RTX GPU for maximum gaming FPS.\n" +
-                "• Integrated: Disables the RTX GPU completely for longest battery life.\n" +
-                "• Switching GPU mode requires a full Shut Down & power on.");
+                "• dGPU Sleep (iGPU Only): Puts the discrete RTX GPU to sleep without needing a reboot or MUX switch.\n" +
+                "  Battery mode enables this by default — customize per-mode behavior in 'Fans + Power'.\n" +
+                "• MSHybrid / Discrete / Integrated: Firmware MUX switch (on supported models; requires Shut Down).");
             _lblGpuStatus = new Label
             {
-                Text = "Reading firmware...",
+                Text = "Reading GPU state...",
                 Font = UiFonts.Regular82,
                 ForeColor = TextMuted,
                 Location = new Point(cardPad, S(28)),
@@ -1298,10 +1451,12 @@ namespace MHelper
             _btnGpuHybrid = CreateToggleButton("MSHybrid", cardPad, S(50), bw3, S(30));
             _btnGpuDiscrete = CreateToggleButton("Discrete", cardPad + bw3 + gap, S(50), bw3, S(30));
             _btnGpuIntegrated = CreateToggleButton("Integrated", cardPad + (bw3 + gap) * 2, S(50), bw3, S(30));
+            _btnDgpuSleep = CreateToggleButton("dGPU Sleep: Checking...", cardPad, S(86), innerW - cardPad * 2, S(30));
             _btnGpuHybrid.Click += delegate { RequestGpuSwitch(FirmwareGpuMode.Hybrid); };
             _btnGpuDiscrete.Click += delegate { RequestGpuSwitch(FirmwareGpuMode.Discrete); };
             _btnGpuIntegrated.Click += delegate { RequestGpuSwitch(FirmwareGpuMode.Integrated); };
-            _cardGpu.Controls.AddRange(new Control[] { infoGpu, _lblGpuStatus, _btnGpuHybrid, _btnGpuDiscrete, _btnGpuIntegrated });
+            _btnDgpuSleep.Click += delegate { ToggleDgpuSleepAsync(); };
+            _cardGpu.Controls.AddRange(new Control[] { infoGpu, _lblGpuStatus, _btnGpuHybrid, _btnGpuDiscrete, _btnGpuIntegrated, _btnDgpuSleep });
             Controls.Add(_cardGpu);
             y += _cardGpu.Height + S(10);
 
@@ -1383,10 +1538,10 @@ namespace MHelper
                 UseMnemonic = false
             };
             Controls.Add(_lblStatusMsg);
-            y += S(22);
+            y += S(26);
 
             // --- FOOTER ---
-            _chkStartup = new CheckBox
+            _chkStartup = new DarkCheckBox
             {
                 Text = "Run on Startup (no UAC)",
                 ForeColor = TextMuted,
@@ -1394,9 +1549,9 @@ namespace MHelper
                 Font = UiFonts.Regular86,
                 AutoSize = true,
                 UseMnemonic = false,
-                Location = new Point(pad, y + S(3)),
                 Checked = cachedStartupEnabled.HasValue ? cachedStartupEnabled.Value : StartupTask.IsEnabled()
             };
+            _chkStartup.Location = new Point(pad, y + Math.Max(0, (S(26) - _chkStartup.Height) / 2));
             _chkStartup.CheckedChanged += delegate { OnStartupCheckedChanged(); };
             Controls.Add(_chkStartup);
 
@@ -1649,23 +1804,18 @@ namespace MHelper
             SuspendLayout();
             try
             {
-                int y = _lblSubtitle.Bottom + S(3);
+                int y = _lblSubtitle.Bottom + S(8);
 
                 if (c.ShowLiveTelemetry)
                 {
-                    _lblTempRpm.Location = new Point(pad, y);
-                    _lblTempRpm.Visible = true;
-                    y += S(20);
-
-                    _lblBatteryInfo.Location = new Point(pad, y);
-                    _lblBatteryInfo.Visible = true;
-                    y += S(24);
+                    _telemetryCard.Location = new Point(pad, y);
+                    _telemetryCard.Visible = true;
+                    y += _telemetryCard.Height + S(10);
                 }
                 else
                 {
-                    _lblTempRpm.Visible = false;
-                    _lblBatteryInfo.Visible = false;
-                    y += S(8);
+                    _telemetryCard.Visible = false;
+                    y += S(4);
                 }
 
                 _cardPerf.Visible = c.ShowPerformanceModes;
@@ -1757,9 +1907,9 @@ namespace MHelper
                 }
 
                 _lblStatusMsg.Location = new Point(pad, y);
-                y += S(22);
+                y += S(26);
 
-                _chkStartup.Location = new Point(pad, y + S(3));
+                _chkStartup.Location = new Point(pad, y + Math.Max(0, (S(26) - _chkStartup.Height) / 2));
                 _btnExit.Location = new Point(ClientSize.Width - pad - S(68), y);
                 LayoutUpdateLink(y);
 
@@ -1807,6 +1957,7 @@ namespace MHelper
                 using (var dlg = new SettingsForm(_settings))
                 {
                     _activeModal = dlg;
+                    PositionBesideMain(dlg);
                     dlg.ShowDialog(this);
                     saved = dlg.SavedChanges;
                 }
@@ -1953,6 +2104,7 @@ namespace MHelper
                 using (Form dlg = factory())
                 {
                     _activeModal = dlg;
+                    PositionBesideMain(dlg);
                     dlg.ShowDialog(this);
                 }
             }
@@ -1964,15 +2116,35 @@ namespace MHelper
             RefreshHardwareStateAsync(false);
         }
 
+        private void PositionBesideMain(Form dlg)
+        {
+            if (dlg == null) return;
+            Screen scr = Screen.FromControl(this) ?? Screen.PrimaryScreen;
+            Rectangle wa = scr.WorkingArea;
+            int gap = S(10);
+            int margin = S(8);
+
+            int x = Left - dlg.Width - gap;
+            if (x < wa.Left + margin)
+                x = Right + gap;
+            x = Math.Max(wa.Left + margin, Math.Min(x, wa.Right - dlg.Width - margin));
+
+            int y = Bottom - dlg.Height;
+            y = Math.Max(wa.Top + margin, Math.Min(y, wa.Bottom - dlg.Height - margin));
+
+            dlg.StartPosition = FormStartPosition.Manual;
+            dlg.Location = new Point(x, y);
+        }
+
         private Panel CreateCard(int x, int y, int w, int h, string heading)
         {
-            var p = new Panel { Location = new Point(x, y), Size = new Size(w, h), BackColor = BgCard };
-            p.Paint += (s, e) => { using (var pen = new Pen(BorderSubtle, 1)) e.Graphics.DrawRectangle(pen, 0, 0, p.Width - 1, p.Height - 1); };
+            var p = new RoundedCardPanel(12) { Location = new Point(x, y), Size = new Size(w, h) };
             p.Controls.Add(new Label
             {
                 Text = heading,
                 Font = UiFonts.CardHeader,
                 ForeColor = TextMuted,
+                BackColor = BgCard,
                 Location = new Point(S(12), S(9)),
                 AutoSize = true,
                 UseMnemonic = false
@@ -1987,44 +2159,36 @@ namespace MHelper
             {
                 Location = new Point(x, y),
                 Size = new Size(sz, sz),
-                BackColor = BgCard
+                BackColor = BgCard,
+                Tag = tipText
             };
-            _toolTip.SetToolTip(badge, tipText);
-            badge.Click += delegate { _toolTip.Show(tipText, badge, badge.Width / 2, badge.Height + S(4), 12000); };
+            Action showInward = delegate
+            {
+                Size measured = TextRenderer.MeasureText(tipText, UiFonts.Regular82, new Size(300, 0),
+                    TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
+                int tipW = Math.Min(320, measured.Width + 20);
+                int offsetX = -tipW + badge.Width;
+                _toolTip.Show(tipText, badge, offsetX, badge.Height + S(6), 12000);
+            };
+            badge.MouseEnter += delegate { showInward(); };
+            badge.MouseLeave += delegate { _toolTip.Hide(badge); };
+            badge.Click += delegate { showInward(); };
             return badge;
         }
 
         private Button CreateToggleButton(string text, int x, int y, int w, int h)
         {
-            var btn = new Button
+            var btn = new PillButton
             {
                 Text = text, Location = new Point(x, y), Size = new Size(w, h),
-                FlatStyle = FlatStyle.Flat, BackColor = BgButton, ForeColor = TextPrimary,
-                Font = UiFonts.Semibold85, Cursor = Cursors.Hand, TabStop = false, UseMnemonic = false
+                ForeColor = TextPrimary, Font = UiFonts.Semibold85
             };
-            btn.FlatAppearance.BorderColor = BorderSubtle;
-            btn.FlatAppearance.BorderSize = 1;
-            btn.FlatAppearance.MouseOverBackColor = BgButtonHover;
             return btn;
         }
 
         private void StyleButton(Button btn, bool active, Color activeColor)
         {
-            btn.BackColor = active ? activeColor : BgButton;
-            btn.FlatAppearance.MouseOverBackColor = active ? activeColor : BgButtonHover;
-            btn.FlatAppearance.BorderColor = active ? activeColor : BorderSubtle;
-            if (!btn.Enabled)
-            {
-                btn.ForeColor = TextMuted;
-            }
-            else if (active && (activeColor.R * 299 + activeColor.G * 587 + activeColor.B * 114) > 155000)
-            {
-                btn.ForeColor = BgWindow;
-            }
-            else
-            {
-                btn.ForeColor = TextPrimary;
-            }
+            UiTheme.StylePillButton(btn, active, activeColor);
         }
 
         private void SaveHardwareReport()
@@ -2179,6 +2343,7 @@ namespace MHelper
             RefreshHardwareStateAsync(true);
             Show();
             if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+            ActiveControl = null;
             Activate();
             BringToFront();
             if (_settings.GetCategories().AnyEcPollingNeeded)
@@ -2192,6 +2357,7 @@ namespace MHelper
             if (_modalOpen) return;
             _refreshTimer.Stop();
             Hide();
+            UiTheme.TrimWorkingSet();
         }
 
         private void PositionAboveTray()
@@ -2242,10 +2408,11 @@ namespace MHelper
                     {
                         gpu = FirmwareGpuSwitch.Read(out gpuErr);
                     }
+                    DgpuStatus dgpu = cats.ShowGpuMux ? DgpuSleepController.GetStatus() : null;
 
                     if (!IsDisposed && IsHandleCreated)
                     {
-                        try { BeginInvoke((Action)(() => RenderHardwareState(snap, cats, readGpu, gpu, gpuErr))); }
+                        try { BeginInvoke((Action)(() => RenderHardwareState(snap, cats, readGpu, gpu, gpuErr, dgpu))); }
                         catch { }
                     }
                 }
@@ -2260,7 +2427,7 @@ namespace MHelper
             });
         }
 
-        private void RenderHardwareState(EcSnapshot s, UiCategorySettings cats, bool updatedGpu, FirmwareGpuInfo gpu, string gpuErr)
+        private void RenderHardwareState(EcSnapshot s, UiCategorySettings cats, bool updatedGpu, FirmwareGpuInfo gpu, string gpuErr, DgpuStatus dgpu)
         {
             if (IsDisposed) return;
 
@@ -2269,30 +2436,59 @@ namespace MHelper
                 _cachedGpuInfo = gpu;
                 _cachedGpuErr = gpuErr;
             }
+            if (dgpu != null)
+            {
+                _cachedDgpuStatus = dgpu;
+            }
 
             if (_acpi != null && s != null)
             {
                 if (cats.ShowLiveTelemetry)
                 {
-                    _lblTempRpm.Text = string.Format("CPU {0}°C ({1} RPM)   •   GPU {2}°C ({3} RPM)",
-                        s.CpuTempC, s.CpuFanRpm, s.GpuTempC, s.GpuFanRpm);
-
                     string wattStr = Math.Abs(s.BatteryWatts) < 0.1
                         ? "Idle (0 W)"
                         : (s.BatteryWatts > 0 ? string.Format("+{0:F1} W", s.BatteryWatts) : string.Format("{0:F1} W", s.BatteryWatts));
                     string healthStr = s.BatteryHealthPct > 0 ? string.Format("Health {0:F1}%", s.BatteryHealthPct) : "Health --%";
-                    _lblBatteryInfo.Text = string.Format("Battery {0}% ({1})   •   {2}   •   {3}",
+                    string batLine = string.Format("Battery {0}% ({1})  •  {2}  •  {3}",
                         s.BatteryPercent, s.AcOnline ? "AC" : "DC", wattStr, healthStr);
+
+                    int? cpuT = s.CpuTempC > 0 ? (int?)s.CpuTempC : null;
+                    int? gpuT = s.GpuTempC > 0 ? (int?)s.GpuTempC : null;
+                    _telemetryCard.UpdateReadings(cpuT, gpuT, s.CpuFanRpm, s.GpuFanRpm, 0, batLine, _acpi.IsSingleFanModel);
                 }
 
                 bool canWrite = _acpi.CanWrite;
 
                 if (cats.ShowPerformanceModes)
                 {
-                    StyleButton(_btnEco, s.ShiftMode == ShiftMode.Eco, AccentGreen);
-                    StyleButton(_btnBalanced, s.ShiftMode == ShiftMode.Balanced, AccentBlue);
-                    StyleButton(_btnExtreme, s.ShiftMode == ShiftMode.Extreme, AccentRed);
-                    _btnEco.Enabled = _btnBalanced.Enabled = _btnExtreme.Enabled = canWrite;
+                    int modeIdx = -1;
+                    string modeDesc = "Reading power mode...";
+                    if (s.ShiftMode == ShiftMode.Extreme || s.ShiftMode == ShiftMode.Sport)
+                    {
+                        modeIdx = 0;
+                        modeDesc = "Full power limits for gaming and heavy workloads.";
+                    }
+                    else if (s.ShiftMode == ShiftMode.Balanced)
+                    {
+                        if (s.FanMode == FanMode.Silent && !s.CoolerBoost)
+                        {
+                            modeIdx = 2;
+                            modeDesc = "Quiet operation with reduced fan noise.";
+                        }
+                        else
+                        {
+                            modeIdx = 1;
+                            modeDesc = "Balanced power limits for everyday work.";
+                        }
+                    }
+                    else if (s.ShiftMode == ShiftMode.Eco)
+                    {
+                        modeIdx = 3;
+                        modeDesc = "Reduced power limits for longer battery life.";
+                    }
+                    _segMode.SelectedIndex = modeIdx;
+                    _segMode.Enabled = canWrite;
+                    _lblModeDesc.Text = modeDesc;
                 }
 
                 if (cats.ShowFansCooling)
@@ -2332,6 +2528,9 @@ namespace MHelper
 
             if (cats.ShowGpuMux)
             {
+                bool hasDgpu = _cachedDgpuStatus != null && _cachedDgpuStatus.Found;
+                bool dgpuSleeping = hasDgpu && _cachedDgpuStatus.IsSleeping;
+
                 if (_cachedGpuInfo != null)
                 {
                     string curName = FormatGpuModeName(_cachedGpuInfo.Current);
@@ -2341,10 +2540,20 @@ namespace MHelper
                         _lblGpuStatus.Text = string.Format("Active: {0}  →  Pending: {1} (Shut down to apply)", curName, reqName);
                         _lblGpuStatus.ForeColor = AccentAmber;
                     }
+                    else if (!_cachedGpuInfo.SwitchSupported)
+                    {
+                        string dgpuText = hasDgpu
+                            ? (dgpuSleeping ? "dGPU Sleeping (iGPU Only)" : "dGPU Awake (" + curName + ")")
+                            : ("Active: " + curName);
+                        _lblGpuStatus.Text = dgpuText + "  •  No MUX switch";
+                        _lblGpuStatus.ForeColor = dgpuSleeping ? AccentGreen : TextMuted;
+                    }
                     else
                     {
-                        _lblGpuStatus.Text = "Active: " + curName;
-                        _lblGpuStatus.ForeColor = TextMuted;
+                        _lblGpuStatus.Text = hasDgpu && dgpuSleeping
+                            ? "Active: " + curName + "  •  dGPU Sleeping (iGPU Only)"
+                            : "Active: " + curName;
+                        _lblGpuStatus.ForeColor = (hasDgpu && dgpuSleeping) ? AccentGreen : TextMuted;
                     }
 
                     bool canMux = !_gpuSwitchInProgress && _cachedGpuInfo.SwitchSupported && _acpi != null && _acpi.CanWrite;
@@ -2358,18 +2567,68 @@ namespace MHelper
                 }
                 else
                 {
-                    _lblGpuStatus.Text = _cachedGpuErr ?? "GPU MUX not available.";
-                    _lblGpuStatus.ForeColor = AccentAmber;
+                    _lblGpuStatus.Text = hasDgpu
+                        ? (dgpuSleeping ? "dGPU Sleeping (iGPU Only)" : "dGPU Awake (iGPU + dGPU)")
+                        : (_cachedGpuErr ?? "GPU MUX not available.");
+                    _lblGpuStatus.ForeColor = (hasDgpu && dgpuSleeping) ? AccentGreen : AccentAmber;
                     _btnGpuHybrid.Enabled = _btnGpuDiscrete.Enabled = _btnGpuIntegrated.Enabled = false;
                 }
+
+                _btnDgpuSleep.Enabled = hasDgpu && !_dgpuToggleInProgress && !_gpuSwitchInProgress;
+                if (_dgpuToggleInProgress)
+                {
+                    _btnDgpuSleep.Text = "Switching dGPU...";
+                }
+                else if (hasDgpu)
+                {
+                    _btnDgpuSleep.Text = dgpuSleeping
+                        ? "dGPU Sleep: ON  (iGPU Only — Click to Wake)"
+                        : "dGPU Sleep: OFF  (Click to Put dGPU to Sleep)";
+                }
+                else
+                {
+                    _btnDgpuSleep.Text = "dGPU Sleep: Unavailable (No Discrete GPU)";
+                }
+                StyleButton(_btnDgpuSleep, dgpuSleeping, AccentGreen);
             }
         }
 
-        private void ApplyShiftMode(ShiftMode mode)
+        private void ApplyUnifiedMode(int idx)
         {
             if (_acpi == null || !_acpi.CanWrite) return;
-            bool ok = _acpi.SetShiftMode(mode);
-            SetStatus(ok ? "Performance mode set to " + mode + "." : "Failed to set performance mode.", !ok);
+            bool ok = false;
+            string name = "";
+            switch (idx)
+            {
+                case 0: // Extreme
+                    ok = _acpi.SetShiftMode(ShiftMode.Extreme);
+                    if (ok && _acpi.ReadSnapshot().FanMode == FanMode.Silent)
+                        _acpi.RestoreAutoFanMode(FanMode.Auto);
+                    name = "Extreme";
+                    break;
+                case 1: // Balanced
+                    ok = _acpi.SetShiftMode(ShiftMode.Balanced);
+                    if (ok && _acpi.ReadSnapshot().FanMode == FanMode.Silent)
+                        _acpi.RestoreAutoFanMode(FanMode.Auto);
+                    name = "Balanced";
+                    break;
+                case 2: // Silent
+                    ok = _acpi.SetShiftMode(ShiftMode.Balanced) && _acpi.RestoreAutoFanMode(FanMode.Silent);
+                    name = "Silent";
+                    break;
+                case 3: // Battery (Eco)
+                    ok = _acpi.SetShiftMode(ShiftMode.Eco);
+                    if (ok && _acpi.ReadSnapshot().FanMode == FanMode.Silent)
+                        _acpi.RestoreAutoFanMode(FanMode.Auto);
+                    name = "Battery";
+                    break;
+            }
+            ModeTuningProfile mp = _settings.GetModeProfile(idx);
+            string extra = mp.Enabled
+                ? string.Format(" ({0}W/{1}W, EPP {2}%{3})", mp.Pl1Watts, mp.Pl2Watts, mp.EppPct, mp.DgpuSleep ? ", dGPU Sleep" : "")
+                : (mp.DgpuSleep ? " (dGPU Sleep)" : "");
+            SetStatus(ok ? "Mode set to " + name + extra + "." : "Failed to set mode.", !ok);
+            if (ok) ApplyModeProfileAsync(idx, false);
             RefreshHardwareStateAsync(false);
         }
 
@@ -2435,6 +2694,45 @@ namespace MHelper
         private static string FormatGpuModeName(FirmwareGpuMode m)
         {
             return m == FirmwareGpuMode.Hybrid ? "MSHybrid" : m.ToString();
+        }
+
+        private void ToggleDgpuSleepAsync()
+        {
+            if (_dgpuToggleInProgress || _gpuSwitchInProgress) return;
+            bool targetSleep = _cachedDgpuStatus == null || !_cachedDgpuStatus.IsSleeping;
+            _dgpuToggleInProgress = true;
+            _btnDgpuSleep.Enabled = false;
+            _btnDgpuSleep.Text = targetSleep ? "Putting dGPU to sleep..." : "Waking dGPU...";
+            SetStatus(targetSleep ? "Putting discrete GPU to sleep (iGPU only)..." : "Waking discrete GPU...", false);
+
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string err;
+                bool ok = DgpuSleepController.SetSleep(targetSleep, out err);
+                DgpuStatus latest = DgpuSleepController.GetStatus();
+                if (!IsDisposed && IsHandleCreated)
+                {
+                    try
+                    {
+                        BeginInvoke((Action)(() =>
+                        {
+                            _dgpuToggleInProgress = false;
+                            _cachedDgpuStatus = latest;
+                            if (IsDisposed) return;
+                            if (!ok)
+                            {
+                                SetStatus(err ?? "Failed to change dGPU sleep state.", true);
+                            }
+                            else
+                            {
+                                SetStatus(targetSleep ? "dGPU sleeping (iGPU only)." : "dGPU awake (MSHybrid active).", false);
+                            }
+                            RefreshHardwareStateAsync(false);
+                        }));
+                    }
+                    catch { }
+                }
+            });
         }
 
         private void RequestGpuSwitch(FirmwareGpuMode targetMode)

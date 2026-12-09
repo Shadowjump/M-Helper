@@ -8,17 +8,17 @@ namespace MHelper
 {
     public sealed class KeyboardRgbForm : Form
     {
-        private static readonly Color BgWindow = Color.FromArgb(24, 26, 31);
-        private static readonly Color BgCard = Color.FromArgb(34, 38, 46);
-        private static readonly Color BgButton = Color.FromArgb(46, 51, 62);
-        private static readonly Color BgButtonHover = Color.FromArgb(58, 64, 78);
-        private static readonly Color BorderSubtle = Color.FromArgb(56, 62, 74);
-        private static readonly Color TextPrimary = Color.FromArgb(242, 244, 248);
-        private static readonly Color TextMuted = Color.FromArgb(156, 163, 175);
-        private static readonly Color AccentBlue = Color.FromArgb(59, 130, 246);
-        private static readonly Color AccentRed = Color.FromArgb(225, 29, 72);
-        private static readonly Color AccentGreen = Color.FromArgb(16, 185, 129);
-        private static readonly Color AccentAmber = Color.FromArgb(245, 158, 11);
+        private static readonly Color BgWindow = UiTheme.BgWindow;
+        private static readonly Color BgCard = UiTheme.BgCard;
+        private static readonly Color BgButton = UiTheme.BgButton;
+        private static readonly Color BgButtonHover = UiTheme.BgButtonHover;
+        private static readonly Color BorderSubtle = UiTheme.BorderSubtle;
+        private static readonly Color TextPrimary = UiTheme.TextPrimary;
+        private static readonly Color TextMuted = UiTheme.TextMuted;
+        private static readonly Color AccentBlue = UiTheme.AccentBlue;
+        private static readonly Color AccentRed = UiTheme.AccentRed;
+        private static readonly Color AccentGreen = UiTheme.AccentGreen;
+        private static readonly Color AccentAmber = UiTheme.AccentAmber;
 
         private static readonly Color[] PresetColors =
         {
@@ -47,7 +47,7 @@ namespace MHelper
         private Button _btnSpdMed;
         private Button _btnSpdFast;
 
-        private readonly Button[] _swatchBtns = new Button[8];
+        private readonly ColorSwatchButton[] _swatchBtns = new ColorSwatchButton[8];
         private Button _btnCustomColor;
         private Label _lblState;
         private Label _lblBrightVal;
@@ -92,6 +92,7 @@ namespace MHelper
 
             BuildUi();
             RefreshUi();
+            Shown += delegate { ActiveControl = null; };
         }
 
         protected override void OnHandleCreated(EventArgs e)
@@ -103,8 +104,6 @@ namespace MHelper
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
-            using (var pen = new Pen(BorderSubtle, 1))
-                e.Graphics.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
         }
 
         private void BuildUi()
@@ -125,19 +124,18 @@ namespace MHelper
                 AutoSize = true,
                 UseMnemonic = false
             };
-            var btnClose = new Button
+            var btnClose = new PillButton
             {
                 Text = "✕",
-                FlatStyle = FlatStyle.Flat,
+                CornerRadius = 8,
+                InactiveFill = BgWindow,
+                HoverFill = BgButtonHover,
                 ForeColor = TextMuted,
-                BackColor = BgWindow,
                 Size = new Size(S(28), S(26)),
-                Location = new Point(hdr.Width - pad - S(26), S(8)),
-                Cursor = Cursors.Hand,
-                TabStop = false,
-                UseMnemonic = false
+                Location = new Point(hdr.Width - pad - S(28), S(8)),
+                Font = UiFonts.Semibold85
             };
-            int subX = pad + S(118);
+            int subX = lblHdr.Left + lblHdr.PreferredWidth + S(12);
             var lblHdrSub = new Label
             {
                 Text = supported ? _rgb.DeviceName : "No MSI MysticLight USB keyboard detected",
@@ -148,8 +146,6 @@ namespace MHelper
                 AutoEllipsis = true,
                 UseMnemonic = false
             };
-            btnClose.FlatAppearance.BorderSize = 0;
-            btnClose.FlatAppearance.MouseOverBackColor = BgCard;
             btnClose.Click += delegate { Close(); };
 
             hdr.MouseDown += (s, e) => UiChrome.BeginDragWindow(this, e);
@@ -223,20 +219,13 @@ namespace MHelper
             for (int i = 0; i < PresetColors.Length; i++)
             {
                 Color sw = PresetColors[i];
-                var swBtn = new Button
+                var swBtn = new ColorSwatchButton
                 {
-                    Text = "",
+                    SwatchColor = sw,
+                    BackColor = BgCard,
                     Location = new Point(cpad + i * S(32), S(33)),
-                    Size = new Size(S(26), S(26)),
-                    FlatStyle = FlatStyle.Flat,
-                    BackColor = sw,
-                    Cursor = Cursors.Hand,
-                    TabStop = false,
-                    UseMnemonic = false
+                    Size = new Size(S(26), S(26))
                 };
-                swBtn.FlatAppearance.BorderColor = BorderSubtle;
-                swBtn.FlatAppearance.BorderSize = 1;
-                swBtn.FlatAppearance.MouseOverBackColor = sw;
                 swBtn.Click += delegate
                 {
                     KeyboardRgbMode nextMode = _mode == KeyboardRgbMode.Breathing ? KeyboardRgbMode.Breathing : KeyboardRgbMode.Static;
@@ -311,11 +300,11 @@ namespace MHelper
                 Font = UiFonts.Regular80,
                 ForeColor = supported ? TextMuted : AccentAmber,
                 Location = new Point(pad, y),
-                Size = new Size(w, S(18)),
+                Size = new Size(w, S(28)),
                 UseMnemonic = false
             };
             Controls.Add(_lblStatus);
-            y += S(28);
+            y += S(34);
 
             ClientSize = new Size(ClientSize.Width, y);
         }
@@ -420,11 +409,10 @@ namespace MHelper
 
                 for (int i = 0; i < _swatchBtns.Length; i++)
                 {
-                    Button b = _swatchBtns[i];
+                    ColorSwatchButton b = _swatchBtns[i];
                     if (b == null) continue;
-                    bool same = (b.BackColor.ToArgb() & 0xFFFFFF) == (_color.ToArgb() & 0xFFFFFF);
-                    b.FlatAppearance.BorderSize = same ? 2 : 1;
-                    b.FlatAppearance.BorderColor = same ? TextPrimary : BorderSubtle;
+                    bool same = (b.SwatchColor.ToArgb() & 0xFFFFFF) == (_color.ToArgb() & 0xFFFFFF);
+                    b.IsSelected = same;
                 }
 
                 Color sliderAccent = (_mode == KeyboardRgbMode.Cycle || _mode == KeyboardRgbMode.Wave) ? AccentBlue : modeAccent;
@@ -451,15 +439,21 @@ namespace MHelper
             _lblStatus.ForeColor = warn ? AccentAmber : AccentGreen;
         }
 
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (keyData == Keys.Escape) { Close(); return true; }
+            return base.ProcessCmdKey(ref msg, keyData);
+        }
+
         private Panel CreateCard(int x, int y, int w, int h, string heading)
         {
-            var p = new Panel { Location = new Point(x, y), Size = new Size(w, h), BackColor = BgCard };
-            p.Paint += (s, e) => { using (var pen = new Pen(BorderSubtle, 1)) e.Graphics.DrawRectangle(pen, 0, 0, p.Width - 1, p.Height - 1); };
+            var p = new RoundedCardPanel(12) { Location = new Point(x, y), Size = new Size(w, h) };
             p.Controls.Add(new Label
             {
                 Text = heading,
                 Font = UiFonts.CardHeader,
                 ForeColor = TextMuted,
+                BackColor = BgCard,
                 Location = new Point(S(12), S(9)),
                 AutoSize = true,
                 UseMnemonic = false
@@ -469,42 +463,19 @@ namespace MHelper
 
         private Button CreateButton(string text, int x, int y, int w, int h)
         {
-            var btn = new Button
+            return new PillButton
             {
                 Text = text,
                 Location = new Point(x, y),
                 Size = new Size(w, h),
-                FlatStyle = FlatStyle.Flat,
-                BackColor = BgButton,
                 ForeColor = TextPrimary,
-                Font = UiFonts.Semibold84,
-                Cursor = Cursors.Hand,
-                TabStop = false,
-                UseMnemonic = false
+                Font = UiFonts.Semibold84
             };
-            btn.FlatAppearance.BorderColor = BorderSubtle;
-            btn.FlatAppearance.BorderSize = 1;
-            btn.FlatAppearance.MouseOverBackColor = BgButtonHover;
-            return btn;
         }
 
         private void StyleButton(Button btn, bool active, Color activeColor)
         {
-            btn.BackColor = active ? activeColor : BgButton;
-            btn.FlatAppearance.MouseOverBackColor = active ? activeColor : BgButtonHover;
-            btn.FlatAppearance.BorderColor = active ? activeColor : BorderSubtle;
-            if (!btn.Enabled)
-            {
-                btn.ForeColor = TextMuted;
-            }
-            else if (active && (activeColor.R * 299 + activeColor.G * 587 + activeColor.B * 114) > 155000)
-            {
-                btn.ForeColor = BgWindow;
-            }
-            else
-            {
-                btn.ForeColor = TextPrimary;
-            }
+            UiTheme.StylePillButton(btn, active, activeColor);
         }
     }
 }

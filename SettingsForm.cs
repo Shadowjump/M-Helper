@@ -7,32 +7,32 @@ namespace MHelper
 {
     public sealed class SettingsForm : Form
     {
-        private static readonly Color BgWindow = Color.FromArgb(24, 26, 31);
-        private static readonly Color BgCard = Color.FromArgb(34, 38, 46);
-        private static readonly Color BgButton = Color.FromArgb(46, 51, 62);
-        private static readonly Color BgButtonHover = Color.FromArgb(58, 64, 78);
-        private static readonly Color BorderSubtle = Color.FromArgb(56, 62, 74);
-        private static readonly Color TextPrimary = Color.FromArgb(242, 244, 248);
-        private static readonly Color TextMuted = Color.FromArgb(156, 163, 175);
-        private static readonly Color AccentBlue = Color.FromArgb(59, 130, 246);
-        private static readonly Color AccentAmber = Color.FromArgb(245, 158, 11);
+        private static readonly Color BgWindow = UiTheme.BgWindow;
+        private static readonly Color BgCard = UiTheme.BgCard;
+        private static readonly Color BgButton = UiTheme.BgButton;
+        private static readonly Color BgButtonHover = UiTheme.BgButtonHover;
+        private static readonly Color BorderSubtle = UiTheme.BorderSubtle;
+        private static readonly Color TextPrimary = UiTheme.TextPrimary;
+        private static readonly Color TextMuted = UiTheme.TextMuted;
+        private static readonly Color AccentBlue = UiTheme.AccentBlue;
+        private static readonly Color AccentAmber = UiTheme.AccentAmber;
 
         private readonly AppSettings _settings;
         private readonly float _dpi;
 
-        private CheckBox _chkTelemetry;
-        private CheckBox _chkPerf;
-        private CheckBox _chkFans;
-        private CheckBox _chkGpuMux;
-        private CheckBox _chkBattery;
-        private CheckBox _chkKeyboardRgb;
+        private DarkCheckBox _chkTelemetry;
+        private DarkCheckBox _chkPerf;
+        private DarkCheckBox _chkFans;
+        private DarkCheckBox _chkGpuMux;
+        private DarkCheckBox _chkBattery;
+        private DarkCheckBox _chkKeyboardRgb;
 
-        private CheckBox _chkRyzen;
-        private CheckBox _chkWinPower;
-        private CheckBox _chkCustomCurves;
+        private DarkCheckBox _chkRyzen;
+        private DarkCheckBox _chkWinPower;
+        private DarkCheckBox _chkCustomCurves;
 
-        private CheckBox _chkHwSwitches;
-        private CheckBox _chkMsiServices;
+        private DarkCheckBox _chkHwSwitches;
+        private DarkCheckBox _chkMsiServices;
 
         private Label _lblStatus;
 
@@ -62,6 +62,7 @@ namespace MHelper
 
             BuildUi();
             LoadState();
+            Shown += delegate { ActiveControl = null; };
         }
 
         protected override void OnHandleCreated(EventArgs e)
@@ -73,8 +74,6 @@ namespace MHelper
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
-            using (var pen = new Pen(BorderSubtle, 1))
-                e.Graphics.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
         }
 
         private void BuildUi()
@@ -99,24 +98,21 @@ namespace MHelper
                 Text = "Enable or disable modules per category",
                 Font = UiFonts.Regular80,
                 ForeColor = TextMuted,
-                Location = new Point(pad + S(82), S(14)),
+                Location = new Point(lblHdr.Left + lblHdr.PreferredWidth + S(12), S(14)),
                 AutoSize = true,
                 UseMnemonic = false
             };
-            var btnClose = new Button
+            var btnClose = new PillButton
             {
                 Text = "✕",
-                FlatStyle = FlatStyle.Flat,
+                CornerRadius = 8,
+                InactiveFill = BgWindow,
+                HoverFill = BgButtonHover,
                 ForeColor = TextMuted,
-                BackColor = BgWindow,
                 Size = new Size(S(28), S(26)),
-                Location = new Point(hdr.Width - pad - S(26), S(8)),
-                Cursor = Cursors.Hand,
-                TabStop = false,
-                UseMnemonic = false
+                Location = new Point(hdr.Width - pad - S(28), S(8)),
+                Font = UiFonts.Semibold85
             };
-            btnClose.FlatAppearance.BorderSize = 0;
-            btnClose.FlatAppearance.MouseOverBackColor = BgCard;
             btnClose.Click += delegate { Close(); };
 
             hdr.MouseDown += (s, e) => UiChrome.BeginDragWindow(this, e);
@@ -188,8 +184,7 @@ namespace MHelper
             btnCancel.Click += delegate { Close(); };
 
             var btnSave = CreateButton("Save & Apply", btnCancel.Left - S(8) - S(124), y, S(124), S(30));
-            btnSave.BackColor = AccentBlue;
-            btnSave.FlatAppearance.BorderColor = AccentBlue;
+            UiTheme.StylePillButton(btnSave, false, AccentBlue, true);
             btnSave.Click += delegate { SaveAndClose(); };
 
             Controls.AddRange(new Control[] { btnEnableAll, btnDisableAll, btnSave, btnCancel });
@@ -259,27 +254,34 @@ namespace MHelper
             Close();
         }
 
-        private CheckBox CreateCheck(string text, int x, int y)
+        private DarkCheckBox CreateCheck(string text, int x, int y)
         {
-            return new CheckBox
+            return new DarkCheckBox
             {
                 Text = text,
                 ForeColor = TextPrimary,
+                BackColor = BgCard,
                 Location = new Point(x, y),
                 AutoSize = true,
                 UseMnemonic = false
             };
         }
 
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (keyData == Keys.Escape) { Close(); return true; }
+            return base.ProcessCmdKey(ref msg, keyData);
+        }
+
         private Panel CreateCard(int x, int y, int w, int h, string heading)
         {
-            var p = new Panel { Location = new Point(x, y), Size = new Size(w, h), BackColor = BgCard };
-            p.Paint += (s, e) => { using (var pen = new Pen(BorderSubtle, 1)) e.Graphics.DrawRectangle(pen, 0, 0, p.Width - 1, p.Height - 1); };
+            var p = new RoundedCardPanel(12) { Location = new Point(x, y), Size = new Size(w, h) };
             p.Controls.Add(new Label
             {
                 Text = heading,
                 Font = UiFonts.CardHeader,
                 ForeColor = TextMuted,
+                BackColor = BgCard,
                 Location = new Point(S(12), S(9)),
                 AutoSize = true,
                 UseMnemonic = false
@@ -289,16 +291,11 @@ namespace MHelper
 
         private Button CreateButton(string text, int x, int y, int w, int h)
         {
-            var btn = new Button
+            return new PillButton
             {
                 Text = text, Location = new Point(x, y), Size = new Size(w, h),
-                FlatStyle = FlatStyle.Flat, BackColor = BgButton, ForeColor = TextPrimary,
-                Font = UiFonts.Semibold84, Cursor = Cursors.Hand, TabStop = false, UseMnemonic = false
+                ForeColor = TextPrimary, Font = UiFonts.Semibold84, ShowActiveDot = false
             };
-            btn.FlatAppearance.BorderColor = BorderSubtle;
-            btn.FlatAppearance.BorderSize = 1;
-            btn.FlatAppearance.MouseOverBackColor = BgButtonHover;
-            return btn;
         }
     }
 }

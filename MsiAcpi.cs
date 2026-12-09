@@ -330,6 +330,7 @@ namespace MHelper.Hardware
         }
         public bool CanWrite { get; private set; }
         public string WriteDisabledReason { get; private set; }
+        public bool IsSingleFanModel { get; private set; }
 
         private MsiAcpi(ManagementScope scope, ManagementObject instance, ManagementClass packageClass, string acpiClassName, string pkgClassName)
         {
@@ -373,6 +374,9 @@ namespace MHelper.Hardware
             {
                 acpi.EcFirmware = Encoding.ASCII.GetString(ec, 2, 28).TrimEnd('\0', ' ');
             }
+            acpi.IsSingleFanModel =
+                acpi.EcFirmware.StartsWith("15K1", StringComparison.OrdinalIgnoreCase) ||
+                acpi.EcFirmware.StartsWith("15K2", StringComparison.OrdinalIgnoreCase);
 
             acpi.ValidateWriteSafety();
             if (acpi.CanWrite)
@@ -687,6 +691,7 @@ namespace MHelper.Hardware
                         snap.GpuTempC = ReadEcLocked(RegGpuTemp) ?? 0;
                         snap.CpuFanRpm = DecodeRpm(ReadEcLocked(RegFan1RpmHi), ReadEcLocked(RegFan1RpmLo));
                         snap.GpuFanRpm = DecodeRpm(ReadEcLocked(RegFan2RpmHi), ReadEcLocked(RegFan2RpmLo));
+                        if (snap.GpuFanRpm > 0) IsSingleFanModel = false;
                     }
 
                     if (readExtra)

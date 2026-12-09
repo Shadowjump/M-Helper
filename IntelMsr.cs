@@ -796,6 +796,60 @@ namespace MHelper.Hardware
             }
         }
 
+        private const uint MsrPowerCtl = 0x1FC;
+
+        /// <summary>
+        /// Reads MSR 0x1FC bit 0 (BD PROCHOT). When enabled, external thermal signals can throttle the CPU.
+        /// </summary>
+        public bool TryReadBdProchot(out bool enabled, out string error)
+        {
+            enabled = true;
+            lock (_sync)
+            {
+                if (!EnsureLoadedLocked(out error)) return false;
+                ulong raw;
+                if (!ReadMsrLocked(MsrPowerCtl, out raw))
+                {
+                    error = "Could not read MSR 0x1FC (POWER_CTL).";
+                    return false;
+                }
+                enabled = (raw & 1UL) != 0;
+                error = null;
+                return true;
+            }
+        }
+
+        /// <summary>
+        /// Toggles MSR 0x1FC bit 0 (BD PROCHOT) using read-modify-write so all other power control bits stay intact.
+        /// </summary>
+        public bool SetBdProchot(bool enabled, out string error)
+        {
+            lock (_sync)
+            {
+                if (!EnsureLoadedLocked(out error)) return false;
+                ulong raw;
+                if (!ReadMsrLocked(MsrPowerCtl, out raw))
+                {
+                    error = "Could not read MSR 0x1FC (POWER_CTL).";
+                    return false;
+                }
+                ulong updated = enabled ? (raw | 1UL) : (raw & ~1UL);
+                if (!WriteMsrLocked(MsrPowerCtl, updated))
+                {
+                    error = "Could not write MSR 0x1FC (POWER_CTL).";
+                    return false;
+                }
+                ulong verify;
+                if (!ReadMsrLocked(MsrPowerCtl, out verify) || ((verify & 1UL) != 0) != enabled)
+                {
+                    error = "MSR 0x1FC did not retain BD PROCHOT change.";
+                    return false;
+                }
+                error = null;
+                return true;
+            }
+        }
+
         public void Dispose()
         {
             lock (_sync)

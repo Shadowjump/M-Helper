@@ -26,8 +26,10 @@ $outExe = if ($Out) { $Out } else { Join-Path $dir "M-Helper.exe" }
     /r:System.ServiceProcess.dll `
     /r:System.IO.Compression.dll `
     "$(Join-Path $dir 'AssemblyInfo.cs')" `
+    "$(Join-Path $dir 'UiTheme.cs')" `
     "$(Join-Path $dir 'MsiAcpi.cs')" `
     "$(Join-Path $dir 'FirmwareGpuSwitch.cs')" `
+    "$(Join-Path $dir 'DgpuSleepController.cs')" `
     "$(Join-Path $dir 'KeyboardRgb.cs')" `
     "$(Join-Path $dir 'RyzenSmu.cs')" `
     "$(Join-Path $dir 'IntelMsr.cs')" `

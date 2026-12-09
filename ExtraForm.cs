@@ -8,23 +8,23 @@ namespace MHelper
 {
     public sealed class ExtraForm : Form
     {
-        private static readonly Color BgWindow = Color.FromArgb(24, 26, 31);
-        private static readonly Color BgCard = Color.FromArgb(34, 38, 46);
-        private static readonly Color BgButton = Color.FromArgb(46, 51, 62);
-        private static readonly Color BgButtonHover = Color.FromArgb(58, 64, 78);
-        private static readonly Color BorderSubtle = Color.FromArgb(56, 62, 74);
-        private static readonly Color TextPrimary = Color.FromArgb(242, 244, 248);
-        private static readonly Color TextMuted = Color.FromArgb(156, 163, 175);
-        private static readonly Color AccentRed = Color.FromArgb(225, 29, 72);
-        private static readonly Color AccentGreen = Color.FromArgb(16, 185, 129);
-        private static readonly Color AccentAmber = Color.FromArgb(245, 158, 11);
+        private static readonly Color BgWindow = UiTheme.BgWindow;
+        private static readonly Color BgCard = UiTheme.BgCard;
+        private static readonly Color BgButton = UiTheme.BgButton;
+        private static readonly Color BgButtonHover = UiTheme.BgButtonHover;
+        private static readonly Color BorderSubtle = UiTheme.BorderSubtle;
+        private static readonly Color TextPrimary = UiTheme.TextPrimary;
+        private static readonly Color TextMuted = UiTheme.TextMuted;
+        private static readonly Color AccentRed = UiTheme.AccentRed;
+        private static readonly Color AccentGreen = UiTheme.AccentGreen;
+        private static readonly Color AccentAmber = UiTheme.AccentAmber;
 
         private readonly MsiAcpi _acpi;
         private readonly AppSettings _settings;
         private readonly UiCategorySettings _cats;
         private readonly float _dpi;
-        private CheckBox _chkWebcam;
-        private CheckBox _chkFnWinSwap;
+        private DarkCheckBox _chkWebcam;
+        private DarkCheckBox _chkFnWinSwap;
         private Label _lblMsiSvc;
         private Button _btnStopSvc;
         private Button _btnStartSvc;
@@ -58,7 +58,7 @@ namespace MHelper
             ClientSize = new Size(S(436), S(320));
 
             BuildUi();
-            Shown += delegate { RefreshStateAsync(); };
+            Shown += delegate { ActiveControl = null; RefreshStateAsync(); };
         }
 
         protected override void OnHandleCreated(EventArgs e)
@@ -70,8 +70,6 @@ namespace MHelper
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
-            using (var pen = new Pen(BorderSubtle, 1))
-                e.Graphics.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
@@ -101,20 +99,17 @@ namespace MHelper
                 AutoSize = true,
                 UseMnemonic = false
             };
-            var btnClose = new Button
+            var btnClose = new PillButton
             {
                 Text = "✕",
-                FlatStyle = FlatStyle.Flat,
+                CornerRadius = 8,
+                InactiveFill = BgWindow,
+                HoverFill = BgButtonHover,
                 ForeColor = TextMuted,
-                BackColor = BgWindow,
                 Size = new Size(S(28), S(26)),
-                Location = new Point(hdr.Width - pad - S(26), S(7)),
-                Cursor = Cursors.Hand,
-                TabStop = false,
-                UseMnemonic = false
+                Location = new Point(hdr.Width - pad - S(28), S(7)),
+                Font = UiFonts.Semibold85
             };
-            btnClose.FlatAppearance.BorderSize = 0;
-            btnClose.FlatAppearance.MouseOverBackColor = BgCard;
             btnClose.Click += delegate { if (!_busyServices) Close(); };
 
             hdr.MouseDown += (s, e) => UiChrome.BeginDragWindow(this, e);
@@ -128,10 +123,11 @@ namespace MHelper
             if (_cats.ShowHardwareSwitches)
             {
                 var cardHw = CreateCard(pad, y, w, S(116), "HARDWARE SWITCHES");
-                _chkWebcam = new CheckBox
+                _chkWebcam = new DarkCheckBox
                 {
                     Text = "Webcam Hardware Power",
                     ForeColor = TextPrimary,
+                    BackColor = BgCard,
                     Location = new Point(cpad, S(32)),
                     AutoSize = true,
                     UseMnemonic = false,
@@ -145,10 +141,11 @@ namespace MHelper
                     RefreshStateAsync();
                 };
 
-                _chkFnWinSwap = new CheckBox
+                _chkFnWinSwap = new DarkCheckBox
                 {
                     Text = "Swap Fn ↔ Windows Key",
                     ForeColor = TextPrimary,
+                    BackColor = BgCard,
                     Location = new Point(cpad, S(60)),
                     AutoSize = true,
                     UseMnemonic = false,
@@ -192,8 +189,7 @@ namespace MHelper
                 };
                 int bw2 = (w - cpad * 2 - S(8)) / 2;
                 _btnStopSvc = CreateButton("Stop & Disable MSI", cpad, S(56), bw2, S(30));
-                _btnStopSvc.BackColor = AccentRed;
-                _btnStopSvc.FlatAppearance.BorderColor = AccentRed;
+                UiTheme.StylePillButton(_btnStopSvc, false, AccentRed, true);
                 _btnStopSvc.Click += delegate { RunServiceAction(true); };
 
                 _btnStartSvc = CreateButton("Restore MSI Services", cpad + bw2 + S(8), S(56), bw2, S(30));
@@ -328,26 +324,26 @@ namespace MHelper
             _lblStatus.ForeColor = warn ? AccentAmber : AccentGreen;
         }
 
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (keyData == Keys.Escape) { Close(); return true; }
+            return base.ProcessCmdKey(ref msg, keyData);
+        }
+
         private Panel CreateCard(int x, int y, int w, int h, string heading)
         {
-            var p = new Panel { Location = new Point(x, y), Size = new Size(w, h), BackColor = BgCard };
-            p.Paint += (s, e) => { using (var pen = new Pen(BorderSubtle, 1)) e.Graphics.DrawRectangle(pen, 0, 0, p.Width - 1, p.Height - 1); };
-            p.Controls.Add(new Label { Text = heading, Font = UiFonts.CardHeader, ForeColor = TextMuted, Location = new Point(S(12), S(9)), AutoSize = true, UseMnemonic = false });
+            var p = new RoundedCardPanel(12) { Location = new Point(x, y), Size = new Size(w, h) };
+            p.Controls.Add(new Label { Text = heading, Font = UiFonts.CardHeader, ForeColor = TextMuted, BackColor = BgCard, Location = new Point(S(12), S(9)), AutoSize = true, UseMnemonic = false });
             return p;
         }
 
         private Button CreateButton(string text, int x, int y, int w, int h)
         {
-            var btn = new Button
+            return new PillButton
             {
                 Text = text, Location = new Point(x, y), Size = new Size(w, h),
-                FlatStyle = FlatStyle.Flat, BackColor = BgButton, ForeColor = TextPrimary,
-                Font = UiFonts.Semibold84, Cursor = Cursors.Hand, TabStop = false, UseMnemonic = false
+                ForeColor = TextPrimary, Font = UiFonts.Semibold84, ShowActiveDot = false
             };
-            btn.FlatAppearance.BorderColor = BorderSubtle;
-            btn.FlatAppearance.BorderSize = 1;
-            btn.FlatAppearance.MouseOverBackColor = BgButtonHover;
-            return btn;
         }
     }
 }

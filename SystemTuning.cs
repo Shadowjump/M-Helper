@@ -55,6 +55,48 @@ namespace MHelper.Hardware
         public bool CrashGuardTriggered;
     }
 
+    public sealed class ModeTuningProfile
+    {
+        public bool Enabled;
+        public int Pl1Watts;
+        public int Pl2Watts;
+        public int TempLimitC;
+        public int EppPct;
+        public CpuBoostMode BoostMode;
+        public int MaxCpuFreqMhz; // 0 = Unlimited
+        public bool DgpuSleep;
+
+        public ModeTuningProfile Clone()
+        {
+            return new ModeTuningProfile
+            {
+                Enabled = Enabled,
+                Pl1Watts = Pl1Watts,
+                Pl2Watts = Pl2Watts,
+                TempLimitC = TempLimitC,
+                EppPct = EppPct,
+                BoostMode = BoostMode,
+                MaxCpuFreqMhz = MaxCpuFreqMhz,
+                DgpuSleep = DgpuSleep
+            };
+        }
+
+        public static ModeTuningProfile CreateDefault(int modeIdx)
+        {
+            switch (modeIdx)
+            {
+                case 0: // Extreme
+                    return new ModeTuningProfile { Enabled = true, Pl1Watts = 65, Pl2Watts = 95, TempLimitC = 95, EppPct = 15, BoostMode = CpuBoostMode.Aggressive, DgpuSleep = false };
+                case 2: // Silent
+                    return new ModeTuningProfile { Enabled = true, Pl1Watts = 30, Pl2Watts = 45, TempLimitC = 80, EppPct = 70, BoostMode = CpuBoostMode.EfficientEnabled, DgpuSleep = false };
+                case 3: // Battery
+                    return new ModeTuningProfile { Enabled = true, Pl1Watts = 20, Pl2Watts = 30, TempLimitC = 75, EppPct = 85, BoostMode = CpuBoostMode.Disabled, DgpuSleep = true };
+                default: // 1: Balanced
+                    return new ModeTuningProfile { Enabled = true, Pl1Watts = 45, Pl2Watts = 65, TempLimitC = 85, EppPct = 45, BoostMode = CpuBoostMode.Aggressive, DgpuSleep = false };
+            }
+        }
+    }
+
     public sealed class KeyboardRgbSettings
     {
         public KeyboardRgbMode Mode;
@@ -141,6 +183,14 @@ namespace MHelper.Hardware
         private int _rgbBrightness = 100;
         private KeyboardRgbSpeed _rgbSpeed = KeyboardRgbSpeed.Medium;
         private bool _uiLargeText;
+        private bool _autoAcDcEnabled;
+        private readonly ModeTuningProfile[] _modeProfiles =
+        {
+            ModeTuningProfile.CreateDefault(0),
+            ModeTuningProfile.CreateDefault(1),
+            ModeTuningProfile.CreateDefault(2),
+            ModeTuningProfile.CreateDefault(3)
+        };
         private bool _customFanEnabled;
         private int[] _customFanCpuSpeeds;
         private int[] _customFanGpuSpeeds;
@@ -334,6 +384,42 @@ namespace MHelper.Hardware
             }
         }
 
+        public bool GetAutoAcDcEnabled()
+        {
+            lock (_gate) { return _autoAcDcEnabled; }
+        }
+
+        public void SetAutoAcDcEnabled(bool enabled)
+        {
+            lock (_gate) { _autoAcDcEnabled = enabled; }
+        }
+
+        public ModeTuningProfile GetModeProfile(int modeIdx)
+        {
+            int idx = Math.Max(0, Math.Min(3, modeIdx));
+            lock (_gate) { return _modeProfiles[idx].Clone(); }
+        }
+
+        public void UpdateModeProfile(int modeIdx, ModeTuningProfile profile)
+        {
+            if (profile == null) return;
+            int idx = Math.Max(0, Math.Min(3, modeIdx));
+            lock (_gate)
+            {
+                _modeProfiles[idx] = new ModeTuningProfile
+                {
+                    Enabled = profile.Enabled,
+                    Pl1Watts = Math.Max(IntelMsrController.MinPl1W, Math.Min(IntelMsrController.MaxPl1W, profile.Pl1Watts)),
+                    Pl2Watts = Math.Max(IntelMsrController.MinPl2W, Math.Min(IntelMsrController.MaxPl2W, profile.Pl2Watts)),
+                    TempLimitC = Math.Max(IntelMsrController.MinTempC, Math.Min(IntelMsrController.MaxTempC, profile.TempLimitC)),
+                    EppPct = Math.Max(0, Math.Min(100, profile.EppPct)),
+                    BoostMode = profile.BoostMode,
+                    MaxCpuFreqMhz = profile.MaxCpuFreqMhz <= 0 ? 0 : Math.Max(1200, Math.Min(4800, profile.MaxCpuFreqMhz)),
+                    DgpuSleep = profile.DgpuSleep
+                };
+            }
+        }
+
         public CustomFanSettings GetCustomFanSettings()
         {
             lock (_gate)
@@ -372,6 +458,45 @@ namespace MHelper.Hardware
             {
                 _customFanEnabled = false;
             }
+        }
+
+        private static bool TryParseModeProfile(string raw, int modeIdx, out ModeTuningProfile profile)
+        {
+            profile = ModeTuningProfile.CreateDefault(modeIdx);
+            if (string.IsNullOrEmpty(raw)) return false;
+            string[] parts = raw.Split(',');
+            if (parts.Length < 6) return false;
+            int en, pl1, pl2, temp, epp, boost;
+            if (!int.TryParse(parts[0].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out en) ||
+                !int.TryParse(parts[1].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out pl1) ||
+                !int.TryParse(parts[2].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out pl2) ||
+                !int.TryParse(parts[3].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out temp) ||
+                !int.TryParse(parts[4].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out epp) ||
+                !int.TryParse(parts[5].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out boost))
+            {
+                return false;
+            }
+            profile.Enabled = en != 0;
+            profile.Pl1Watts = Math.Max(IntelMsrController.MinPl1W, Math.Min(IntelMsrController.MaxPl1W, pl1));
+            profile.Pl2Watts = Math.Max(IntelMsrController.MinPl2W, Math.Min(IntelMsrController.MaxPl2W, pl2));
+            profile.TempLimitC = Math.Max(IntelMsrController.MinTempC, Math.Min(IntelMsrController.MaxTempC, temp));
+            profile.EppPct = Math.Max(0, Math.Min(100, epp));
+            profile.BoostMode = (boost >= 0 && boost <= 4) ? (CpuBoostMode)boost : CpuBoostMode.Aggressive;
+            int freqMhz = 0;
+            if (parts.Length >= 7 && int.TryParse(parts[6].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out freqMhz))
+            {
+                profile.MaxCpuFreqMhz = freqMhz <= 0 ? 0 : Math.Max(1200, Math.Min(4800, freqMhz));
+            }
+            int dgpuSleep = modeIdx == 3 ? 1 : 0;
+            if (parts.Length >= 8 && int.TryParse(parts[7].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out dgpuSleep))
+            {
+                profile.DgpuSleep = dgpuSleep != 0;
+            }
+            else
+            {
+                profile.DgpuSleep = (modeIdx == 3);
+            }
+            return true;
         }
 
         private static bool TryParseFanCurve(string raw, out int[] speeds)
@@ -582,6 +707,15 @@ namespace MHelper.Hardware
                         case "CatHardwareSwitches": if (bool.TryParse(v, out bv)) s._categories.ShowHardwareSwitches = bv; break;
                         case "CatMsiServices": if (bool.TryParse(v, out bv)) s._categories.ShowMsiServices = bv; break;
                         case "UiLargeText": if (bool.TryParse(v, out bv)) s._uiLargeText = bv; break;
+                        case "AutoAcDcEnabled": if (bool.TryParse(v, out bv)) s._autoAcDcEnabled = bv; break;
+                        case "ModeProfile_0":
+                        case "ModeProfile_1":
+                        case "ModeProfile_2":
+                        case "ModeProfile_3":
+                            int mpIdx = k[k.Length - 1] - '0';
+                            ModeTuningProfile mp;
+                            if (TryParseModeProfile(v, mpIdx, out mp)) s._modeProfiles[mpIdx] = mp;
+                            break;
                         case "CustomFanEnabled": if (bool.TryParse(v, out bv)) s._customFanEnabled = bv; break;
                         case "CustomFanCpu":
                             int[] cpuCurve;
@@ -689,6 +823,13 @@ namespace MHelper.Hardware
                 sb.AppendLine("CatHardwareSwitches=" + _categories.ShowHardwareSwitches);
                 sb.AppendLine("CatMsiServices=" + _categories.ShowMsiServices);
                 sb.AppendLine("UiLargeText=" + _uiLargeText);
+                sb.AppendLine("AutoAcDcEnabled=" + _autoAcDcEnabled);
+                for (int i = 0; i < 4; i++)
+                {
+                    ModeTuningProfile mp = _modeProfiles[i];
+                    sb.AppendLine(string.Format(CultureInfo.InvariantCulture, "ModeProfile_{0}={1},{2},{3},{4},{5},{6},{7},{8}",
+                        i, mp.Enabled ? 1 : 0, mp.Pl1Watts, mp.Pl2Watts, mp.TempLimitC, mp.EppPct, (int)mp.BoostMode, mp.MaxCpuFreqMhz, mp.DgpuSleep ? 1 : 0));
+                }
                 sb.AppendLine("CustomFanEnabled=" + _customFanEnabled);
                 if (_customFanCpuSpeeds != null && _customFanCpuSpeeds.Length == 7)
                     sb.AppendLine("CustomFanCpu=" + FormatFanCurve(_customFanCpuSpeeds));
@@ -898,6 +1039,8 @@ namespace MHelper.Hardware
 
         private static readonly Guid SubProcessor = new Guid("54533251-82be-4824-96c1-47b60b740d00");
         private static readonly Guid SettingPerfBoostMode = new Guid("be337238-0d82-4146-a960-4f3749d470c7");
+        private static readonly Guid SettingPerfEpp = new Guid("36687f9e-e3a5-4dbf-b1dc-15eb381c6863");
+        private static readonly Guid SettingProcFreqMax = new Guid("75b0ae3f-bce0-45a7-8c89-c9611c25e100");
 
         private static readonly string[] MsiServiceNames =
         {
@@ -1008,6 +1151,109 @@ namespace MHelper.Hardware
                 uint v = (uint)mode;
                 uint rcAc = PowerWriteACValueIndex(IntPtr.Zero, ref scheme, ref sub, ref set, v);
                 uint rcDc = PowerWriteDCValueIndex(IntPtr.Zero, ref scheme, ref sub, ref set, v);
+                uint rcSet = PowerSetActiveScheme(IntPtr.Zero, ref scheme);
+                return rcAc == 0 && rcDc == 0 && rcSet == 0;
+            }
+            catch
+            {
+                return false;
+            }
+            finally
+            {
+                if (pScheme != IntPtr.Zero) LocalFree(pScheme);
+            }
+        }
+
+        public static int GetMaxCpuFreqMhz()
+        {
+            IntPtr pScheme = IntPtr.Zero;
+            try
+            {
+                if (PowerGetActiveScheme(IntPtr.Zero, out pScheme) != 0 || pScheme == IntPtr.Zero)
+                    return 0;
+                Guid scheme = (Guid)Marshal.PtrToStructure(pScheme, typeof(Guid));
+                Guid sub = SubProcessor;
+                Guid set = SettingProcFreqMax;
+                uint val;
+                if (PowerReadACValueIndex(IntPtr.Zero, ref scheme, ref sub, ref set, out val) == 0)
+                    return (int)val;
+            }
+            catch { }
+            finally
+            {
+                if (pScheme != IntPtr.Zero) LocalFree(pScheme);
+            }
+            return 0;
+        }
+
+        public static bool SetMaxCpuFreqMhz(int mhz)
+        {
+            IntPtr pScheme = IntPtr.Zero;
+            try
+            {
+                if (PowerGetActiveScheme(IntPtr.Zero, out pScheme) != 0 || pScheme == IntPtr.Zero)
+                    return false;
+                Guid scheme = (Guid)Marshal.PtrToStructure(pScheme, typeof(Guid));
+                Guid sub = SubProcessor;
+                Guid set = SettingProcFreqMax;
+                uint v = mhz <= 0 ? 0u : (uint)Math.Max(1200, Math.Min(4800, mhz));
+                uint rcAc = PowerWriteACValueIndex(IntPtr.Zero, ref scheme, ref sub, ref set, v);
+                uint rcDc = PowerWriteDCValueIndex(IntPtr.Zero, ref scheme, ref sub, ref set, v);
+                uint rcSet = PowerSetActiveScheme(IntPtr.Zero, ref scheme);
+                return rcAc == 0 && rcDc == 0 && rcSet == 0;
+            }
+            catch
+            {
+                return false;
+            }
+            finally
+            {
+                if (pScheme != IntPtr.Zero) LocalFree(pScheme);
+            }
+        }
+
+        public static int GetSpeedShiftEppPct()
+        {
+            IntPtr pScheme = IntPtr.Zero;
+            try
+            {
+                if (PowerGetActiveScheme(IntPtr.Zero, out pScheme) != 0 || pScheme == IntPtr.Zero)
+                    return 50;
+                Guid scheme = (Guid)Marshal.PtrToStructure(pScheme, typeof(Guid));
+                Guid sub = SubProcessor;
+                Guid set = SettingPerfEpp;
+                uint val;
+                if (PowerReadACValueIndex(IntPtr.Zero, ref scheme, ref sub, ref set, out val) == 0 && val <= 100)
+                    return (int)val;
+            }
+            catch { }
+            finally
+            {
+                if (pScheme != IntPtr.Zero) LocalFree(pScheme);
+            }
+            return 50;
+        }
+
+        public static bool SetSpeedShiftEppPct(int pct)
+        {
+            int clamped = Math.Max(0, Math.Min(100, pct));
+            return SetSpeedShiftEppAcDc(clamped, clamped);
+        }
+
+        public static bool SetSpeedShiftEppAcDc(int acPct, int dcPct)
+        {
+            IntPtr pScheme = IntPtr.Zero;
+            try
+            {
+                if (PowerGetActiveScheme(IntPtr.Zero, out pScheme) != 0 || pScheme == IntPtr.Zero)
+                    return false;
+                Guid scheme = (Guid)Marshal.PtrToStructure(pScheme, typeof(Guid));
+                Guid sub = SubProcessor;
+                Guid set = SettingPerfEpp;
+                uint ac = (uint)Math.Max(0, Math.Min(100, acPct));
+                uint dc = (uint)Math.Max(0, Math.Min(100, dcPct));
+                uint rcAc = PowerWriteACValueIndex(IntPtr.Zero, ref scheme, ref sub, ref set, ac);
+                uint rcDc = PowerWriteDCValueIndex(IntPtr.Zero, ref scheme, ref sub, ref set, dc);
                 uint rcSet = PowerSetActiveScheme(IntPtr.Zero, ref scheme);
                 return rcAc == 0 && rcDc == 0 && rcSet == 0;
             }
