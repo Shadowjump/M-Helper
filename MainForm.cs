@@ -2202,7 +2202,7 @@ namespace MHelper
             menu.Items.Add(_miGpu);
             menu.Items.Add(_miOverlay);
             menu.Items.Add(_miExtra);
-            menu.Items.Add(CreateTrayItem(L.T("BIOS && driver updates..."), delegate
+            menu.Items.Add(CreateTrayItem(L.T("BIOS & driver updates..."), delegate
             {
                 if (_modalOpen) { FocusActiveModal(); return; }
                 ShowPopup();

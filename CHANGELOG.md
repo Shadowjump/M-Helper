@@ -1,5 +1,9 @@
 # M-Helper changelog (handoff notes; newest on top)
 
+## 2026-12-09 (tray menu showed "BIOS && driver updates..." — fixed, not released)
+- Tray items are drawn by `OnRenderItemText` with `TextFormatFlags.NoPrefix`, so `&&` is shown literally. Key changed to `BIOS & driver updates...` in MainForm.cs + all 13 `lang/*.json` (values too). Rule: tray menu text uses a single `&`.
+- Next: release with the next version (queued with the overlay fix).
+
 ## 2026-12-09 (overlay showed on the tray flyout — fixed, not released)
 - Owner opened the tray overflow and the FPS overlay appeared on it (shell flyouts animate → foreground presenter ≥5 fps).
 - `Telemetry.IsIgnored`: Windows shell processes (explorer, ShellExperienceHost, StartMenu, Search, TextInputHost, LockApp, Widgets, …) never count as the game. `OverlayService.GameArea`: window client < 400×300 → no overlay.
