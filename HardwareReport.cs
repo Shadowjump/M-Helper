@@ -147,6 +147,10 @@ namespace MHelper
             Section(w, () => KeyboardRgbController.WriteHidDetails(w));
             w.WriteLine();
 
+            w.WriteLine("[SteelSeries keyboard: report layout + GET_FEATURE (read-only)]");
+            Section(w, () => KeyboardRgbController.WriteSteelSeriesDump(w));
+            w.WriteLine();
+
             w.WriteLine("[EC RAM dump 0x00-0xFF] (read-only, '--' = unreadable)");
             if (acpi == null)
             {

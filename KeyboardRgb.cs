@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Security.AccessControl;
@@ -265,6 +266,217 @@ namespace MHelper.Hardware
             }
             finally { SetupDiDestroyDeviceInfoList(infoSet); }
             if (found == 0) w.WriteLine("  None found.");
+        }
+
+        // ---------------- SteelSeries KLC (1038:1122) — test build only ----------------
+        // Protocol from the Linux HID patch "HID: steelseries: Add MSI Raider A18 HX A9WJG RGB support" (v7, 2026-06):
+        // Feature SET_REPORT, report ID 0, 524 bytes: [0]=0x0C [1]=0 [2]=0x66 (KLC) [3]=0, then 4-byte entries
+        // {key, R, G, B} from offset 4. No init/commit. On Windows the buffer gains a leading report-ID byte (525).
+        private const int KlcFeatureLen = 525;
+        private static readonly byte[] KlcKeys =
+        {
+            0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b,
+            0x0c, 0x0d, 0x0e, 0x0f, 0x10, 0x11, 0x12, 0x13,
+            0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x1b,
+            0x1c, 0x1d, 0x1e, 0x1f, 0x20, 0x21, 0x22, 0x23,
+            0x24, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2a, 0x2b,
+            0x2c, 0x2d, 0x2e, 0x2f, 0x30, 0x31, 0x33, 0x34,
+            0x35, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x3b, 0x3c,
+            0x3d, 0x3e, 0x3f, 0x40, 0x41, 0x42, 0x43, 0x44,
+            0x45, 0x46, 0x47, 0x49, 0x4b, 0x4c, 0x4e, 0x4f,
+            0x50, 0x51, 0x52, 0x53, 0x54, 0x55, 0x56, 0x57,
+            0x58, 0x59, 0x5a, 0x5b, 0x5c, 0x5d, 0x5e, 0x5f,
+            0x60, 0x61, 0x62, 0x63, 0x64, 0x66, 0xe0, 0xe1,
+            0xe2, 0xe3, 0xe4, 0xe5, 0xe6, 0xf0
+        };
+
+        private const int HidpInput = 0, HidpOutput = 1, HidpFeature = 2;
+        private const int HidpCapsSize = 72; // sizeof(HIDP_VALUE_CAPS) == sizeof(HIDP_BUTTON_CAPS) on x64
+
+        [DllImport("hid.dll")]
+        private static extern int HidP_GetValueCaps(int reportType, [Out] byte[] valueCaps, ref ushort valueCapsLength, IntPtr preparsedData);
+
+        [DllImport("hid.dll")]
+        private static extern int HidP_GetButtonCaps(int reportType, [Out] byte[] buttonCaps, ref ushort buttonCapsLength, IntPtr preparsedData);
+
+        private static List<string> EnumHidPaths(string lowerVidPid)
+        {
+            var list = new List<string>();
+            Guid hidGuid;
+            HidD_GetHidGuid(out hidGuid);
+            IntPtr infoSet = SetupDiGetClassDevs(ref hidGuid, IntPtr.Zero, IntPtr.Zero, DigcfPresent | DigcfDeviceInterface);
+            if (infoSet == IntPtr.Zero || infoSet == new IntPtr(-1)) return list;
+            try
+            {
+                var iface = new SP_DEVICE_INTERFACE_DATA { cbSize = Marshal.SizeOf(typeof(SP_DEVICE_INTERFACE_DATA)) };
+                int cbOffset = IntPtr.Size == 8 ? 8 : 6;
+                for (uint i = 0; SetupDiEnumDeviceInterfaces(infoSet, IntPtr.Zero, ref hidGuid, i, ref iface); i++)
+                {
+                    uint reqSize = 0;
+                    SetupDiGetDeviceInterfaceDetail(infoSet, ref iface, IntPtr.Zero, 0, out reqSize, IntPtr.Zero);
+                    if (reqSize <= 4 || reqSize > 4096) continue;
+                    IntPtr detailBuf = Marshal.AllocHGlobal((int)reqSize);
+                    try
+                    {
+                        Marshal.WriteInt32(detailBuf, cbOffset);
+                        if (!SetupDiGetDeviceInterfaceDetail(infoSet, ref iface, detailBuf, reqSize, out reqSize, IntPtr.Zero)) continue;
+                        string path = Marshal.PtrToStringUni(IntPtr.Add(detailBuf, 4));
+                        if (!string.IsNullOrEmpty(path) && path.ToLowerInvariant().IndexOf(lowerVidPid) >= 0) list.Add(path);
+                    }
+                    finally { Marshal.FreeHGlobal(detailBuf); }
+                }
+            }
+            finally { SetupDiDestroyDeviceInfoList(infoSet); }
+            return list;
+        }
+
+        /// <summary>The KLC lighting interface: 1038:1122 MI_00, vendor usage page, 525-byte feature report. Null if absent.</summary>
+        private static string FindKlcPath()
+        {
+            foreach (string path in EnumHidPaths("vid_1038&pid_1122"))
+            {
+                if (path.ToLowerInvariant().IndexOf("&mi_00") < 0) continue;
+                using (SafeFileHandle h = CreateFile(path, 0, FileShareReadWrite, IntPtr.Zero, OpenExisting, 0, IntPtr.Zero))
+                {
+                    if (h == null || h.IsInvalid) continue;
+                    IntPtr ppd;
+                    if (!HidD_GetPreparsedData(h, out ppd) || ppd == IntPtr.Zero) continue;
+                    try
+                    {
+                        HIDP_CAPS caps;
+                        if (HidP_GetCaps(ppd, out caps) >= 0 && caps.UsagePage >= 0xFF00 && caps.FeatureReportByteLength == KlcFeatureLen)
+                            return path;
+                    }
+                    finally { HidD_FreePreparsedData(ppd); }
+                }
+            }
+            return null;
+        }
+
+        public static bool IsKlcPresent()
+        {
+            try { return FindKlcPath() != null; } catch { return false; }
+        }
+
+        /// <summary>Test build: sets every key of a SteelSeries KLC keyboard to one colour (one feature report, nothing saved).</summary>
+        public static bool KlcSetAll(byte r, byte g, byte b, out string message)
+        {
+            message = null;
+            try
+            {
+                string path = FindKlcPath();
+                if (path == null) { message = "SteelSeries KLC keyboard (1038:1122) not found."; return false; }
+                var buf = new byte[KlcFeatureLen];
+                buf[0] = 0x00;            // report ID (none)
+                buf[1] = 0x0C; buf[2] = 0x00; buf[3] = 0x66; buf[4] = 0x00;
+                for (int i = 0; i < KlcKeys.Length; i++)
+                {
+                    int o = 5 + i * 4;
+                    buf[o] = KlcKeys[i]; buf[o + 1] = r; buf[o + 2] = g; buf[o + 3] = b;
+                }
+                using (SafeFileHandle h = CreateFile(path, GenericReadWrite, FileShareReadWrite, IntPtr.Zero, OpenExisting, 0, IntPtr.Zero))
+                {
+                    if (h == null || h.IsInvalid) { message = "Could not open the keyboard (error " + Marshal.GetLastWin32Error() + ")."; return false; }
+                    if (!HidD_SetFeature(h, buf, buf.Length)) { message = "Keyboard refused the command (error " + Marshal.GetLastWin32Error() + ")."; return false; }
+                }
+                message = "Command sent.";
+                return true;
+            }
+            catch (Exception ex) { message = ex.Message; return false; }
+        }
+
+        /// <summary>Read-only: report layout (value/button caps) and GET_FEATURE contents of every SteelSeries vendor-page interface.</summary>
+        public static void WriteSteelSeriesDump(System.IO.TextWriter w)
+        {
+            int found = 0;
+            foreach (string path in EnumHidPaths("vid_1038"))
+            {
+                string lp = path.ToLowerInvariant();
+                if (lp.IndexOf("pid_1122") < 0 && lp.IndexOf("pid_2052") < 0) continue; // MSI laptop KLC + keyboard only
+                string id = ShortHidId(path);
+                SafeFileHandle h = CreateFile(path, GenericReadWrite, FileShareReadWrite, IntPtr.Zero, OpenExisting, 0, IntPtr.Zero);
+                string access = "read/write";
+                if (h == null || h.IsInvalid)
+                {
+                    if (h != null) h.Dispose();
+                    h = CreateFile(path, 0, FileShareReadWrite, IntPtr.Zero, OpenExisting, 0, IntPtr.Zero);
+                    access = "query only";
+                }
+                using (h)
+                {
+                    if (h == null || h.IsInvalid) { w.WriteLine("  {0}: could not open", id); continue; }
+                    IntPtr ppd;
+                    if (!HidD_GetPreparsedData(h, out ppd) || ppd == IntPtr.Zero) { w.WriteLine("  {0}: no preparsed data", id); continue; }
+                    var featureIds = new SortedSet<byte>();
+                    try
+                    {
+                        HIDP_CAPS caps;
+                        if (HidP_GetCaps(ppd, out caps) < 0 || caps.UsagePage < 0xFF00) continue; // vendor pages only
+                        found++;
+                        w.WriteLine("  {0} ({1}) UsagePage 0x{2:X4} Usage 0x{3:X4} | In {4} / Out {5} / Feature {6}",
+                            id, access, caps.UsagePage, caps.Usage, caps.InputReportByteLength, caps.OutputReportByteLength, caps.FeatureReportByteLength);
+                        WriteCaps(w, ppd, HidpInput, "In", caps.NumberInputValueCaps, caps.NumberInputButtonCaps, null);
+                        WriteCaps(w, ppd, HidpOutput, "Out", caps.NumberOutputValueCaps, caps.NumberOutputButtonCaps, null);
+                        WriteCaps(w, ppd, HidpFeature, "Feature", caps.NumberFeatureValueCaps, caps.NumberFeatureButtonCaps, featureIds);
+                        if (caps.FeatureReportByteLength > 0 && featureIds.Count == 0) featureIds.Add(0);
+                        foreach (byte rid in featureIds)
+                        {
+                            var buf = new byte[caps.FeatureReportByteLength];
+                            buf[0] = rid;
+                            if (!HidD_GetFeature(h, buf, buf.Length))
+                            {
+                                w.WriteLine("    GET_FEATURE id 0x{0:X2}: failed (error {1})", rid, Marshal.GetLastWin32Error());
+                                continue;
+                            }
+                            int last = buf.Length - 1;
+                            while (last > 0 && buf[last] == 0) last--;
+                            w.WriteLine("    GET_FEATURE id 0x{0:X2}: {1} bytes, data up to offset {2}", rid, buf.Length, last);
+                            for (int o = 0; o <= last; o += 32)
+                            {
+                                var sb = new StringBuilder();
+                                sb.AppendFormat("      {0:X3}:", o);
+                                for (int k = o; k < Math.Min(o + 32, last + 1); k++) sb.AppendFormat(" {0:X2}", buf[k]);
+                                w.WriteLine(sb.ToString());
+                            }
+                        }
+                    }
+                    finally { HidD_FreePreparsedData(ppd); }
+                }
+            }
+            if (found == 0) w.WriteLine("  None found.");
+        }
+
+        private static void WriteCaps(System.IO.TextWriter w, IntPtr ppd, int type, string name, ushort nValue, ushort nButton, SortedSet<byte> ids)
+        {
+            if (nValue > 0)
+            {
+                ushort n = nValue;
+                var raw = new byte[HidpCapsSize * n];
+                if (HidP_GetValueCaps(type, raw, ref n, ppd) >= 0)
+                    for (int i = 0; i < n; i++)
+                    {
+                        int o = i * HidpCapsSize;
+                        byte rid = raw[o + 2];
+                        if (ids != null) ids.Add(rid);
+                        w.WriteLine("    {0} value: id 0x{1:X2} page 0x{2:X4} usage 0x{3:X4} | {4} bits x {5}",
+                            name, rid, BitConverter.ToUInt16(raw, o), BitConverter.ToUInt16(raw, o + 56),
+                            BitConverter.ToUInt16(raw, o + 18), BitConverter.ToUInt16(raw, o + 20));
+                    }
+            }
+            if (nButton > 0)
+            {
+                ushort n = nButton;
+                var raw = new byte[HidpCapsSize * n];
+                if (HidP_GetButtonCaps(type, raw, ref n, ppd) >= 0)
+                    for (int i = 0; i < n; i++)
+                    {
+                        int o = i * HidpCapsSize;
+                        byte rid = raw[o + 2];
+                        if (ids != null) ids.Add(rid);
+                        w.WriteLine("    {0} button: id 0x{1:X2} page 0x{2:X4} usage 0x{3:X4}",
+                            name, rid, BitConverter.ToUInt16(raw, o), BitConverter.ToUInt16(raw, o + 56));
+                    }
+            }
         }
 
         private static string ShortHidId(string path)

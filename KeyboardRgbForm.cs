@@ -385,6 +385,41 @@ namespace MHelper
             Controls.Add(_lblStatus);
             y += S(28);
 
+            // Test build: SteelSeries KLC (1038:1122) one-colour test, only when no Mystic Light keyboard is found.
+            if (!supported && KeyboardRgbController.IsKlcPresent())
+            {
+                var cardKlc = CreateCard(pad, y, w, S(98), "STEELSERIES KEYBOARD TEST (whole keyboard, one colour)");
+                string[] names = { "Red", "Green", "Blue", "White", "Off" };
+                byte[][] cols = { new byte[] { 255, 0, 0 }, new byte[] { 0, 255, 0 }, new byte[] { 0, 0, 255 }, new byte[] { 255, 255, 255 }, new byte[] { 0, 0, 0 } };
+                int g5 = S(5);
+                int kw = (w - cpad * 2 - g5 * 4) / 5;
+                for (int i = 0; i < names.Length; i++)
+                {
+                    byte[] c = cols[i];
+                    string nm = names[i];
+                    var b = CreateButton(nm, cpad + (kw + g5) * i, S(31), kw, S(28));
+                    b.Click += delegate
+                    {
+                        string msg;
+                        bool ok = KeyboardRgbController.KlcSetAll(c[0], c[1], c[2], out msg);
+                        SetStatus(ok ? "Sent " + nm + ". Did the keyboard change? Please tell us." : msg, !ok);
+                    };
+                    cardKlc.Controls.Add(b);
+                }
+                cardKlc.Controls.Add(new Label
+                {
+                    Text = "Test only. SteelSeries GG or a restart should restore your lighting.",
+                    Font = UiFonts.Regular80,
+                    ForeColor = TextMuted,
+                    Location = new Point(cpad, S(68)),
+                    Size = new Size(w - cpad * 2, S(18)),
+                    UseMnemonic = false
+                });
+                Controls.Add(cardKlc);
+                y += cardKlc.Height + S(10);
+                _lblStatus.Text = "SteelSeries keyboard found. Try the test buttons below.";
+            }
+
             ClientSize = new Size(ClientSize.Width, y);
         }
 
