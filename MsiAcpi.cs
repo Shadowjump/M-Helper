@@ -510,7 +510,8 @@ namespace MHelper.Hardware
             }
 
             int pct = charge.Value - 0x80;
-            bool chargeSane = pct >= 10 && pct <= 100;
+            // msi-ec (get_end_threshold): bit 7 set + low bits 0 = limit supported but never set. Valid state.
+            bool chargeSane = (pct >= 10 && pct <= 100) || charge.Value == 0x80;
             bool shiftSane = shift.Value == 0xC0 || shift.Value == 0xC1 || shift.Value == 0xC2 || shift.Value == 0xC4;
 
             if (!chargeSane || !shiftSane)
@@ -734,7 +735,9 @@ namespace MHelper.Hardware
                     if (readBattery)
                     {
                         byte? chg = ReadEcLocked(RegChargeLimit);
-                        snap.ChargeLimitPct = (chg.HasValue && chg.Value >= 0x8A && chg.Value <= 0xE4) ? (chg.Value - 0x80) : -1;
+                        snap.ChargeLimitPct = (chg.HasValue && chg.Value >= 0x8A && chg.Value <= 0xE4) ? (chg.Value - 0x80)
+                            : (chg.HasValue && chg.Value == 0x80) ? 100 // never set: the laptop charges to full
+                            : -1;
                     }
 
                     if (readPerf)
