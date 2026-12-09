@@ -65,6 +65,10 @@ namespace MHelper.Hardware
         public int BrightnessPct;
         public KeyboardRgbSpeed Speed;
         public int[] EffectColors;   // Wave / Cycle colours (0xRRGGBB); empty = rainbow
+        // SteelSeries per-key keyboards only (nothing is stored in the keyboard):
+        public int WhiteR = 100, WhiteG = 100, WhiteB = 100;   // white balance, percent per channel (10..100)
+        public bool SteelSeriesReapply;                        // set once the user applied lighting from M-Helper
+        public Dictionary<byte, int> KeyColors;                // per-key colours (HID usage -> 0xRRGGBB) over the Static colour
     }
 
     public sealed class HotkeySettings
@@ -163,6 +167,9 @@ namespace MHelper.Hardware
         private int _rgbBrightness = 100;
         private KeyboardRgbSpeed _rgbSpeed = KeyboardRgbSpeed.Medium;
         private int[] _rgbEffectColors = new int[0];
+        private int _rgbWhiteR = 100, _rgbWhiteG = 100, _rgbWhiteB = 100;
+        private bool _rgbSteelSeriesReapply;
+        private Dictionary<byte, int> _rgbKeyColors = new Dictionary<byte, int>();
         private bool _uiLargeText;
         private bool _customFanEnabled;
         private int[] _customFanCpuSpeeds;
@@ -546,7 +553,12 @@ namespace MHelper.Hardware
                     ColorRgb = _rgbColor,
                     BrightnessPct = _rgbBrightness,
                     Speed = _rgbSpeed,
-                    EffectColors = (int[])_rgbEffectColors.Clone()
+                    EffectColors = (int[])_rgbEffectColors.Clone(),
+                    WhiteR = _rgbWhiteR,
+                    WhiteG = _rgbWhiteG,
+                    WhiteB = _rgbWhiteB,
+                    SteelSeriesReapply = _rgbSteelSeriesReapply,
+                    KeyColors = new Dictionary<byte, int>(_rgbKeyColors)
                 };
             }
         }
@@ -560,6 +572,31 @@ namespace MHelper.Hardware
                 _rgbBrightness = Math.Max(0, Math.Min(100, brightnessPct));
                 _rgbSpeed = (KeyboardRgbSpeed)Math.Max(0, Math.Min(2, (int)speed));
             }
+        }
+
+        public void UpdateRgbWhiteBalance(int redPct, int greenPct, int bluePct)
+        {
+            lock (_gate)
+            {
+                _rgbWhiteR = KeyboardRgbController.ClampWhiteBalance(redPct);
+                _rgbWhiteG = KeyboardRgbController.ClampWhiteBalance(greenPct);
+                _rgbWhiteB = KeyboardRgbController.ClampWhiteBalance(bluePct);
+            }
+        }
+
+        public void UpdateRgbKeyColors(IDictionary<byte, int> keyColors)
+        {
+            var copy = new Dictionary<byte, int>();
+            if (keyColors != null)
+                foreach (KeyValuePair<byte, int> kv in keyColors)
+                    if (KeyboardRgbController.IsKlcKey(kv.Key)) copy[kv.Key] = kv.Value & 0xFFFFFF;
+            lock (_gate) { _rgbKeyColors = copy; }
+        }
+
+        /// <summary>SteelSeries keyboards: M-Helper sends the saved lighting again at startup and after sleep once this is set.</summary>
+        public void SetRgbSteelSeriesReapply(bool on)
+        {
+            lock (_gate) { _rgbSteelSeriesReapply = on; }
         }
 
         public const int MaxRgbEffectColors = 6;
@@ -965,6 +1002,27 @@ namespace MHelper.Hardware
                     if (TryParseIniInt(v, out iv))
                         s._rgbSpeed = (KeyboardRgbSpeed)Math.Max(0, Math.Min(2, iv));
                     break;
+                case "RgbWhiteR": if (TryParseIniInt(v, out iv)) s._rgbWhiteR = KeyboardRgbController.ClampWhiteBalance(iv); break;
+                case "RgbWhiteG": if (TryParseIniInt(v, out iv)) s._rgbWhiteG = KeyboardRgbController.ClampWhiteBalance(iv); break;
+                case "RgbWhiteB": if (TryParseIniInt(v, out iv)) s._rgbWhiteB = KeyboardRgbController.ClampWhiteBalance(iv); break;
+                case "RgbSteelSeriesReapply": if (bool.TryParse(v, out bv)) s._rgbSteelSeriesReapply = bv; break;
+                case "RgbKeyColors":
+                {
+                    // "04:FF0000,05:00FF00": key code (hex HID usage) : colour
+                    var map = new Dictionary<byte, int>();
+                    foreach (string part in v.Split(','))
+                    {
+                        string[] kc = part.Trim().Split(':');
+                        byte code; int c;
+                        if (kc.Length == 2 &&
+                            byte.TryParse(kc[0], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out code) &&
+                            int.TryParse(kc[1], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out c) &&
+                            KeyboardRgbController.IsKlcKey(code))
+                            map[code] = c & 0xFFFFFF;
+                    }
+                    s._rgbKeyColors = map;
+                    break;
+                }
                 case "RgbEffectColors":
                 {
                     var list = new List<int>();
@@ -1045,6 +1103,16 @@ namespace MHelper.Hardware
                 var parts = new List<string>();
                 foreach (int c in _rgbEffectColors) parts.Add(c.ToString("X6", CultureInfo.InvariantCulture));
                 sb.AppendLine("RgbEffectColors=" + string.Join(",", parts.ToArray()));
+            }
+            sb.AppendLine("RgbWhiteR=" + IniInt(_rgbWhiteR));
+            sb.AppendLine("RgbWhiteG=" + IniInt(_rgbWhiteG));
+            sb.AppendLine("RgbWhiteB=" + IniInt(_rgbWhiteB));
+            sb.AppendLine("RgbSteelSeriesReapply=" + _rgbSteelSeriesReapply);
+            {
+                var parts = new List<string>();
+                foreach (KeyValuePair<byte, int> kv in _rgbKeyColors)
+                    parts.Add(kv.Key.ToString("X2", CultureInfo.InvariantCulture) + ":" + kv.Value.ToString("X6", CultureInfo.InvariantCulture));
+                sb.AppendLine("RgbKeyColors=" + string.Join(",", parts.ToArray()));
             }
             sb.AppendLine("CatRyzenTuning=" + _categories.ShowRyzenTuning);
             sb.AppendLine("CatWindowsPower=" + _categories.ShowWindowsPower);
