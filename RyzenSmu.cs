@@ -101,6 +101,7 @@ namespace MHelper.Hardware
         private const uint StrixCmdTctl = 0x19;
         private const uint StrixCmdCoAll = 0x4C;
         private const uint StrixPsmuCmdStapm = 0x31;
+        private const uint StrixPsmuCmdTransferTable = 0x65; // RyzenAdj request_transfer_table, arg0 = 0
         private const uint SmuTestMsg = 0x1;
         public const int StrixMaxTdpW = 54;     // Ryzen AI 9 HX 370 cTDP 15-54 W (AMD spec)
         public const int StrixDefaultTdpW = 28; // its default TDP
@@ -758,6 +759,11 @@ namespace MHelper.Hardware
                         else w.WriteLine("  {0,-20}: read failed ({1})", r.Name, _lastExecError);
                     }
 
+                    // The check the tuning path runs before any command (RyzenAdj smu_service_test):
+                    // arg0 scratch write + test message 0x1. Changes no CPU setting.
+                    if (_cpuKind == RyzenCpuKind.StrixPoint)
+                        w.WriteLine("  MP1 (Ryzen AI) test : {0}", SmuSelfTestLocked(StrixMp1Msg, StrixMp1Rsp, StrixMp1Arg) ? "OK" : "FAILED");
+
                     long[] two = new long[2];
                     if (!Execute("ioctl_resolve_pm_table", new long[0], two))
                     {
@@ -765,12 +771,37 @@ namespace MHelper.Hardware
                         return;
                     }
                     w.WriteLine("  PM table version : 0x{0:X8} (base 0x{1:X})", unchecked((uint)two[0]), two[1]);
-                    if (!Execute("ioctl_update_pm_table", new long[0], new long[0]))
+                    bool fresh = false;
+                    int[] moduleWaitMs = { 10, 100, 0 };
+                    for (int t = 0; t < moduleWaitMs.Length && !fresh; t++)
                     {
-                        w.WriteLine("  PM table         : refresh failed ({0})", _lastExecError);
-                        return;
+                        fresh = Execute("ioctl_update_pm_table", new long[0], new long[0]);
+                        if (!fresh)
+                        {
+                            w.WriteLine("  PM table refresh : module try {0} failed ({1})", t + 1, _lastExecError);
+                            if (moduleWaitMs[t] > 0) Thread.Sleep(moduleWaitMs[t]);
+                        }
+                    }
+                    if (!fresh)
+                    {
+                        // The module sends PSMU 0x65 with arg0 = 3; a Stealth A16 AI+ (SMU 93.4.0) answered
+                        // 0xFD (Win32 1359). RyzenAdj sends arg0 = 0 on Strix Point and retries a 0xFD after
+                        // 10 ms and 100 ms. Same here, with the raw SMU status of every attempt in the report.
+                        if (_cpuKind == RyzenCpuKind.StrixPoint)
+                        {
+                            int[] waitMs = { 10, 100, 0 };
+                            for (int t = 0; t < waitMs.Length && !fresh; t++)
+                            {
+                                byte st = SendCommandLocked(StrixPsmuMsg, StrixPsmuRsp, StrixPsmuArg, StrixPsmuCmdTransferTable, 0);
+                                w.WriteLine("  PM table refresh : PSMU 0x65 arg0=0 try {0} -> 0x{1:X2}", t + 1, st);
+                                fresh = st == 1;
+                                if (!fresh && st != 0xFD) break;
+                                if (!fresh && waitMs[t] > 0) Thread.Sleep(waitMs[t]);
+                            }
+                        }
                     }
                     Thread.Sleep(100);
+                    if (!fresh) w.WriteLine("  PM table         : NOT refreshed; the values below may be old or empty");
                     long[] table = new long[512]; // 4 KB, the module maps one page
                     if (!Execute("ioctl_read_pm_table", new long[0], table))
                     {

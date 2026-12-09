@@ -1,4 +1,4 @@
-M-Helper 1.0.10.2 - test build for MSI Stealth A16 AI+ (Ryzen AI 9 HX 370)
+M-Helper 1.0.10.3 - test build for MSI Stealth A16 AI+ (Ryzen AI 9 HX 370)
 =========================================================================
 
 CPU tuning is switched OFF in this build: it does not change any CPU settings.
@@ -24,8 +24,12 @@ What to do (about 5 minutes)
    The test should not be saved to the keyboard. If SteelSeries GG is running
    it may switch the colours back; a restart should also restore them.
 5. Right-click the M-Helper tray icon -> "Save Hardware Report...".
-   Save the .txt file and send it to us together with what you saw in step 4.
-   It should contain a section called [AMD CPU power table] full of numbers.
+   Save the .txt file. Wait about a minute and save a second one under a
+   different name. Paste each one on https://pastebin.com and send us the
+   two links, together with what you saw in step 4.
+   They should contain a section called [AMD CPU power table] full of numbers.
 
-This build writes nothing to the CPU. The only thing it sends to the keyboard
-is the colour from the test buttons, and only when you click them.
+This build changes no CPU settings. Saving the report asks the CPU to refresh
+its power table and sends it one test message (the same check tools like
+RyzenAdj run at start). The only thing it sends to the keyboard is the colour
+from the test buttons, and only when you click them.
