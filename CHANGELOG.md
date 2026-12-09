@@ -3,7 +3,8 @@
 ## 2026-12-09 (overlay showed on the tray flyout — fixed, not released)
 - Owner opened the tray overflow and the FPS overlay appeared on it (shell flyouts animate → foreground presenter ≥5 fps).
 - `Telemetry.IsIgnored`: Windows shell processes (explorer, ShellExperienceHost, StartMenu, Search, TextInputHost, LockApp, Widgets, …) never count as the game. `OverlayService.GameArea`: window client < 400×300 → no overlay.
-- Next: release with the next version.
+- Tested on the A18 (dev build, live ini): tray overflow (explorer 234×154), keyboard-layout flyout, Start (SearchHost 858×890 — caught by the name list, not the size check) → no overlay window; Blender viewport playback → overlay shown (Vulkan 24 fps). Not tested: a real game, Win+S search typed text, Widgets.
+- Next: release with the next version (queued; no tag).
 
 ## 2026-12-09 (Stealth A16 AI+ tester: first report, test build 1.0.10.1)
 - Report received (pasted by owner). PawnIO NOT installed → `[AMD CPU power table]` skipped: no SMU fw / PM table / mailbox data yet. Strix gate stays OFF.
