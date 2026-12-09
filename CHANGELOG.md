@@ -1,10 +1,11 @@
 # M-Helper changelog (handoff notes; newest on top)
 
-## 2026-12-09 (0xD7=0x80 no longer locks the EC — on main, NOT released)
+## 2026-12-09 (v1.0.15 released: 0xD7=0x80 no longer locks the EC)
 - Vector 16 HX AI user (v1.0.12, EC 15M3EMS1.113, same fw as tomek's) got `Write Safety: LOCKED (0xD7=0x80, 0xD2=0xC1)`. 0xC1 = Balanced; the only failure was 0xD7=0x80 = charge limit "never set" (msi-ec). Rest of the EC map standard.
 - Ported the fix from `test/strix-point` to `MsiAcpi.cs`: sanity check accepts 0x80; snapshot shows it as 100 %. Builds clean. NOT tested on hardware (A18 has a set limit).
 - Same report: ThrottleStop + Intel IPF running; MSR PL1/PL2 35/45 W vs MMIO 75/100 W; TCC 80 °C; MUX requested Discrete, still Hybrid (reboot pending). Reply drafted telling him to close ThrottleStop.
-- Next: release as v1.0.15 when the owner says so; user re-sends the report after updating.
+- Released as v1.0.15 (AssemblyInfo, README badge, `.github/release-notes/v1.0.15.md`; tag push → Actions).
+- Next: Vector user updates, closes ThrottleStop, re-sends the report.
 
 ## 2026-12-09 (v1.0.14 released: all 48 audit findings fixed)
 - Audit of v1.0.13: 6 read-only reviewers, every file read in full → 48 findings (2 high, 16 medium, 30 low) in `AUDIT_FINDINGS_2026-12-09.md` (status per finding at the top of that file).
