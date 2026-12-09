@@ -1,14 +1,16 @@
 # M-Helper changelog (handoff notes; newest on top)
 
-## 2026-12-09 (tray menu showed "BIOS && driver updates..." — fixed, not released)
-- Tray items are drawn by `OnRenderItemText` with `TextFormatFlags.NoPrefix`, so `&&` is shown literally. Key changed to `BIOS & driver updates...` in MainForm.cs + all 13 `lang/*.json` (values too). Rule: tray menu text uses a single `&`.
-- Next: release with the next version (queued with the overlay fix).
+## 2026-12-09 (v1.0.13 released: overlay ignores shell flyouts, tray "&&" typo)
+- Released v1.0.13 (AssemblyInfo 1.0.13.0, README badge, `.github/release-notes/v1.0.13.md`; tag push → Actions publishes).
 
-## 2026-12-09 (overlay showed on the tray flyout — fixed, not released)
+### Tray menu showed "BIOS && driver updates..."
+- Tray items are drawn by `OnRenderItemText` with `TextFormatFlags.NoPrefix`, so `&&` is shown literally. Key changed to `BIOS & driver updates...` in MainForm.cs + all 13 `lang/*.json` (values too). Rule: tray menu text uses a single `&`.
+
+### Overlay showed on the tray flyout
 - Owner opened the tray overflow and the FPS overlay appeared on it (shell flyouts animate → foreground presenter ≥5 fps).
 - `Telemetry.IsIgnored`: Windows shell processes (explorer, ShellExperienceHost, StartMenu, Search, TextInputHost, LockApp, Widgets, …) never count as the game. `OverlayService.GameArea`: window client < 400×300 → no overlay.
 - Tested on the A18 (dev build, live ini): tray overflow (explorer 234×154), keyboard-layout flyout, Start (SearchHost 858×890 — caught by the name list, not the size check) → no overlay window; Blender viewport playback → overlay shown (Vulkan 24 fps). Not tested: a real game, Win+S search typed text, Widgets.
-- Next: release with the next version (queued; no tag).
+- Next: watch for reports from real games (size floor 400×300 could hide the overlay on a tiny windowed game).
 
 ## 2026-12-09 (Stealth A16 AI+ tester: first report, test build 1.0.10.1)
 - Report received (pasted by owner). PawnIO NOT installed → `[AMD CPU power table]` skipped: no SMU fw / PM table / mailbox data yet. Strix gate stays OFF.
