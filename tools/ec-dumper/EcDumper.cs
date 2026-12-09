@@ -12,6 +12,7 @@ using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Management;
+using System.Net;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -22,14 +23,13 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("M-Helper EC Dump")]
 [assembly: AssemblyProduct("M-Helper EC Dump")]
 [assembly: AssemblyDescription("Read-only hardware dump for M-Helper development")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 
 namespace MHelperEcDump
 {
     internal static class Program
     {
-        private const string ToolVersion = "1.0";
 
         [STAThread]
         private static int Main(string[] args)
@@ -40,6 +40,13 @@ namespace MHelperEcDump
             {
                 if (args[i] == "--quiet") quiet = true;
                 else if (args[i] == "--out" && i + 1 < args.Length) outPath = args[++i];
+                else if (args[i] == "--verify-installer")
+                {
+                    // Developer check: download the pinned PawnIO installer and verify it, without running it.
+                    string verr = PawnIoSetup.Install(false);
+                    if (verr != null && outPath != null) { try { File.WriteAllText(outPath, verr); } catch { } }
+                    return verr == null ? 0 : 4;
+                }
             }
 
             Application.EnableVisualStyles();
@@ -52,6 +59,27 @@ namespace MHelperEcDump
                     "It takes a few seconds. Continue?",
                     "M-Helper EC Dump", MessageBoxButtons.OKCancel, MessageBoxIcon.Information);
                 if (r != DialogResult.OK) return 1;
+
+                if (!EcDump.IsDriverReachable())
+                {
+                    r = MessageBox.Show(
+                        "Reading the EC needs the PawnIO driver, which is not installed on this laptop.\r\n\r\n" +
+                        "Download and install PawnIO " + PawnIoSetup.Version + " now?\r\n\r\n" +
+                        "It is a Microsoft-signed driver (the same one FanControl and LibreHardwareMonitor use), downloaded from its official GitHub page and checked before it runs. " +
+                        "It stays installed; you can remove it later under Windows Settings > Apps.\r\n\r\n" +
+                        "Yes = install it and continue.\r\nNo = continue without the EC part.",
+                        "M-Helper EC Dump", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+                    if (r == DialogResult.Cancel) return 1;
+                    if (r == DialogResult.Yes)
+                    {
+                        Cursor.Current = Cursors.WaitCursor;
+                        string ierr = PawnIoSetup.Install(true);
+                        Cursor.Current = Cursors.Default;
+                        if (ierr != null)
+                            MessageBox.Show("PawnIO could not be installed:\r\n" + ierr + "\r\n\r\nThe dump continues without the EC part.",
+                                "M-Helper EC Dump", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    }
+                }
             }
 
             bool ecOk;
@@ -89,7 +117,7 @@ namespace MHelperEcDump
                     msg += "The file opens now. Copy all of its text to pastebin.com and send the link to the developer.";
                 else
                     msg += "IMPORTANT: the main part (EC dump) is missing.\r\n" + ecProblem + "\r\n\r\n" +
-                           "Install PawnIO from https://github.com/namazso/PawnIO.Setup/releases/latest and run this tool again.\r\n" +
+                           "Run this tool again and answer Yes to install PawnIO, or install it yourself from https://github.com/namazso/PawnIO.Setup/releases/latest\r\n" +
                            "If it still fails, send the file anyway.";
                 MessageBox.Show(msg, "M-Helper EC Dump", MessageBoxButtons.OK, ecOk ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
                 try { Process.Start("notepad.exe", "\"" + outPath + "\""); } catch { }
@@ -108,6 +136,7 @@ namespace MHelperEcDump
             w.WriteLine("M-Helper EC Dump");
             w.WriteLine("  Tool          : v{0}", Assembly.GetExecutingAssembly().GetName().Version);
             w.WriteLine("  Generated     : {0:yyyy-MM-dd HH:mm} UTC", DateTime.UtcNow);
+            w.WriteLine("  PawnIO        : {0}", PawnIoSetup.InstalledVersion() ?? "not installed");
             w.WriteLine("  Read-only. Contains no serial numbers, UUIDs, computer name or user name.");
             w.WriteLine();
 
@@ -450,6 +479,109 @@ namespace MHelperEcDump
     }
 
     /// <summary>
+    /// Installs the official PawnIO driver, the same pinned build M-Helper installs: fixed URL, fixed SHA-256,
+    /// the file is held open (no write/rename possible) from the hash check until the installer has finished.
+    /// </summary>
+    internal static class PawnIoSetup
+    {
+        public const string Version = "2.2.0";
+        private const string Url = "https://github.com/namazso/PawnIO.Setup/releases/download/2.2.0/PawnIO_setup.exe";
+        private const string Sha256 = "1F519A22E47187F70A1379A48CA604981C4FCF694F4E65B734AAA74A9FBA3032";
+        private const int MaxBytes = 16 * 1024 * 1024;
+
+        public static string InstalledVersion()
+        {
+            try
+            {
+                using (var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PawnIO"))
+                {
+                    if (key != null)
+                    {
+                        var ver = key.GetValue("DisplayVersion") as string;
+                        if (!string.IsNullOrWhiteSpace(ver)) return ver;
+                    }
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        /// <summary>Null on success, else the reason. run=false stops after the download was verified.</summary>
+        public static string Install(bool run)
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "mhelper_ecdump_" + Guid.NewGuid().ToString("N"));
+            string exe = Path.Combine(dir, "PawnIO_setup.exe");
+            try
+            {
+                byte[] data = Download();
+                Directory.CreateDirectory(dir);
+                using (var ws = new FileStream(exe, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    ws.Write(data, 0, data.Length);
+                    ws.Flush(true);
+                }
+                using (var readLock = new FileStream(exe, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    string sha;
+                    using (var h = SHA256.Create()) sha = BitConverter.ToString(h.ComputeHash(readLock)).Replace("-", "");
+                    if (!string.Equals(sha, Sha256, StringComparison.OrdinalIgnoreCase))
+                        return "The downloaded installer does not match the expected SHA-256 (" + sha + "); it was not run.";
+                    if (!run) return null;
+
+                    using (Process p = Process.Start(new ProcessStartInfo(exe, "-install -silent") { CreateNoWindow = true, UseShellExecute = false, WorkingDirectory = dir }))
+                    {
+                        if (p == null) return "The installer could not be started.";
+                        if (!p.WaitForExit(90000))
+                        {
+                            try { p.Kill(); p.WaitForExit(2000); } catch { }
+                            return "The installer timed out.";
+                        }
+                        if (p.ExitCode != 0) return "The installer exited with code " + p.ExitCode + ".";
+                    }
+                }
+                for (int i = 0; i < 20 && !EcDump.IsDriverReachable(); i++) Thread.Sleep(250);
+                return EcDump.IsDriverReachable() ? null : "The installer finished, but the driver is not running yet. Restart Windows and run this tool again.";
+            }
+            catch (Exception ex) { return ex.Message; }
+            finally
+            {
+                try { if (Directory.Exists(dir)) Directory.Delete(dir, true); } catch { }
+            }
+        }
+
+        private static byte[] Download()
+        {
+            ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
+            var req = (HttpWebRequest)WebRequest.Create(Url);
+            req.Method = "GET";
+            req.UserAgent = "M-Helper-EC-Dump/1.1";
+            req.Timeout = 20000;
+            req.ReadWriteTimeout = 20000;
+            req.AllowAutoRedirect = true;
+            req.MaximumAutomaticRedirections = 5;
+            using (var resp = (HttpWebResponse)req.GetResponse())
+            {
+                if (!string.Equals(resp.ResponseUri.Scheme, "https", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("The download was redirected to a non-HTTPS address.");
+                if (resp.ContentLength > MaxBytes) throw new InvalidOperationException("The download is larger than expected.");
+                using (Stream st = resp.GetResponseStream())
+                using (var ms = new MemoryStream())
+                {
+                    var buf = new byte[32768];
+                    int total = 0, read;
+                    while ((read = st.Read(buf, 0, buf.Length)) > 0)
+                    {
+                        total += read;
+                        if (total > MaxBytes) throw new InvalidOperationException("The download is larger than expected.");
+                        ms.Write(buf, 0, read);
+                    }
+                    return ms.ToArray();
+                }
+            }
+        }
+    }
+
+    /// <summary>
     /// Reads EC RAM with the standard ACPI EC protocol over ports 0x66 (command/status) and 0x62 (data).
     /// The only command ever sent is 0x80 (RD_EC). The port writes below carry that command byte and the address
     /// to read; nothing here can change an EC register.
@@ -484,6 +616,16 @@ namespace MHelperEcDump
         private static extern bool CloseHandle(IntPtr h);
 
         private static IntPtr _dev = IntPtr.Zero;
+
+        /// <summary>True when the PawnIO device can be opened (driver installed and running).</summary>
+        public static bool IsDriverReachable()
+        {
+            IntPtr h = CreateFile(DevicePathNew, 0xC0000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
+            if (h == IntPtr.Zero || h.ToInt64() == -1) h = CreateFile(DevicePathOld, 0xC0000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
+            if (h == IntPtr.Zero || h.ToInt64() == -1) return false;
+            CloseHandle(h);
+            return true;
+        }
 
         public static bool Write(TextWriter w, out string problem)
         {
