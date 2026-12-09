@@ -137,7 +137,7 @@ M-Helper follows your Windows display language. To pick another one, open `⚙ S
 
 - **Other MSI Models & CPUs (Expected / Unverified):**
   - **EC Controls:** Designed for modern MSI laptops exposing MSI ACPI-WMI `v2.x` (`{ABBC0F6E-8EA1-11d1-00A0-C90629100000}`) with standard Gen-2 EC layout (`msi-ec` `CONF_G2_*`). On unrecognized WMI versions or unexpected register values, M-Helper **automatically locks EC writes** (`Write Safety: LOCKED`) to protect hardware.
-  - **Keyboard RGB (`KeyboardRgb.cs`):** Built against the MSI Mystic Light 64-byte USB HID protocol (`0DB0:1605`, `MS-1565`, `MS-1603`, `MS-1801`). Desktop board PIDs (`0x7B00–0x7FFF`) are explicitly excluded.
+  - **Keyboard RGB (`KeyboardRgb.cs`):** Built against the MSI Mystic Light 64-byte USB HID protocol (`0DB0:1605`, `MS-1565`, `MS-1603`, `MS-1801`). Desktop board PIDs (`0x7B00–0x7FFF`) are explicitly excluded. SteelSeries per-key keyboards (`1038:1122`, e.g. Stealth A16 AI+): `Off` / `Static` with brightness, per-key colours and white balance, re-applied at startup and after sleep (the keyboard stores nothing).
   - **CPU Tuning (AMD Ryzen SMU & Intel MSR via PawnIO):**
     - **AMD Ryzen:** Supports **AMD Socket AM5** mobile HX & desktop processors (`Family 26 Model 64–79` Fire Range / Granite Ridge such as `Ryzen 9 9955HX`, and `Family 25 Model 96–111` Dragon Range / Raphael such as `Ryzen 9 7945HX`) for Curve Optimizer, TDP, and Temp limits.
     - **Intel:** Supports **PL1 / PL2 Watt Limits (`MSR 0x610`)** and **CPU Temp Limit / PROCHOT (`MSR 0x1A2`)** and experimental **core/cache undervolt (`MSR 0x150`)** via signed `IntelMSR.bin` (HVCI-safe), with automatic BIOS lock detection and read-back verification.

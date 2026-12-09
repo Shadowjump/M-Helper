@@ -134,7 +134,7 @@ namespace MHelper
             w.WriteLine("[Keyboard RGB device]");
             w.WriteLine("  Detected      : {0}", rgb.IsSupported
                 ? string.Format(CultureInfo.InvariantCulture, "VID_{0:X4} PID_{1:X4} ({2})", rgb.VendorId, rgb.ProductId, rgb.DeviceName)
-                : "None (no known MSI Mystic Light keyboard)");
+                : "None (no known MSI Mystic Light or SteelSeries 1038:1122 keyboard)");
             w.WriteLine();
 
             w.WriteLine("[MSI / SteelSeries USB + HID devices]");

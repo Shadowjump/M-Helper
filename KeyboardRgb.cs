@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Security.AccessControl;
@@ -24,6 +25,14 @@ namespace MHelper.Hardware
         Slow = 0,
         Medium = 1,
         Fast = 2
+    }
+
+    public enum KeyboardRgbKind
+    {
+        None = 0,
+        MysticLight = 1,
+        /// <summary>SteelSeries per-key controller ("KLC", 1038:1122): Off / Static only, nothing saved in the keyboard.</summary>
+        SteelSeriesKlc = 2
     }
 
     /// <summary>
@@ -66,6 +75,40 @@ namespace MHelper.Hardware
         public string DeviceName { get { return _deviceName ?? L.T("Not detected"); } }
         public ushort VendorId { get; private set; }
         public ushort ProductId { get; private set; }
+        public KeyboardRgbKind Kind { get; private set; }
+        /// <summary>Breathing / Cycle / Wave run inside the keyboard (Mystic Light only).</summary>
+        public bool SupportsEffects { get { return Kind == KeyboardRgbKind.MysticLight; } }
+        /// <summary>The keyboard keeps the lighting itself. False = M-Helper has to send it again after a restart or sleep.</summary>
+        public bool SavesToFlash { get { return Kind == KeyboardRgbKind.MysticLight; } }
+
+        // SteelSeries only: per-channel scale in percent (the LEDs are not white-balanced; 255,255,255 looks bluish).
+        private int _wbR = 100, _wbG = 100, _wbB = 100;
+
+        public void SetWhiteBalance(int redPct, int greenPct, int bluePct)
+        {
+            _wbR = ClampWhiteBalance(redPct);
+            _wbG = ClampWhiteBalance(greenPct);
+            _wbB = ClampWhiteBalance(bluePct);
+        }
+
+        public static int ClampWhiteBalance(int pct) { return Math.Max(10, Math.Min(100, pct)); }
+
+        // SteelSeries only: per-key colours (HID usage code -> 0xRRGGBB) on top of the Static colour. Empty = one colour.
+        private Dictionary<byte, int> _keyColors = new Dictionary<byte, int>();
+
+        public void SetKeyColors(IDictionary<byte, int> keyColors)
+        {
+            var copy = new Dictionary<byte, int>();
+            if (keyColors != null)
+                foreach (KeyValuePair<byte, int> kv in keyColors)
+                    if (IsKlcKey(kv.Key)) copy[kv.Key] = kv.Value & 0xFFFFFF;
+            _keyColors = copy;
+        }
+
+        /// <summary>The key codes (HID keyboard usages) a SteelSeries per-key report carries, in report order.</summary>
+        public static byte[] KlcKeyCodes { get { return (byte[])KlcKeys.Clone(); } }
+
+        public static bool IsKlcKey(byte code) { return Array.IndexOf(KlcKeys, code) >= 0; }
 
         [StructLayout(LayoutKind.Sequential)]
         private struct SP_DEVICE_INTERFACE_DATA
@@ -194,13 +237,170 @@ namespace MHelper.Hardware
                 _deviceName = string.IsNullOrEmpty(prodName)
                     ? string.Format("MSI Mystic Light ({0:X4}:{1:X4})", vid, pid)
                     : string.Format("{0} ({1:X4}:{2:X4})", prodName, vid, pid);
+                Kind = KeyboardRgbKind.MysticLight;
+                IsSupported = true;
+            }
+            else if ((path = TryFindKlcPath()) != null)
+            {
+                _devicePath = path;
+                VendorId = KlcVid;
+                ProductId = KlcPid;
+                _deviceName = string.Format("SteelSeries per-key keyboard ({0:X4}:{1:X4})", KlcVid, KlcPid);
+                Kind = KeyboardRgbKind.SteelSeriesKlc;
                 IsSupported = true;
             }
             else
             {
                 _deviceName = null;
+                Kind = KeyboardRgbKind.None;
                 IsSupported = false;
             }
+        }
+
+        // ---------------- SteelSeries KLC (1038:1122) ----------------
+        // Protocol from the Linux HID patch "HID: steelseries: Add MSI Raider A18 HX A9WJG RGB support" (v7, 2026-06)
+        // and github.com/Askannz/msi-perkeyrgb: Feature SET_REPORT, report ID 0, 524 bytes:
+        // [0]=0x0C [1]=0 [2]=0x66 (KLC) [3]=0, then 4-byte entries {key, R, G, B} from offset 4 (HID usage codes).
+        // No init, no commit, nothing stored in the keyboard. On Windows the buffer gains a leading report-ID byte (525).
+        // Confirmed on a Stealth A16 AI+ A3XWIG (test build 1.0.10.2): all keys take the colour, R,G,B order is right.
+        private const ushort KlcVid = 0x1038;
+        private const ushort KlcPid = 0x1122;
+        private const int KlcFeatureLen = 525;
+        private static readonly byte[] KlcKeys =
+        {
+            0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b,
+            0x0c, 0x0d, 0x0e, 0x0f, 0x10, 0x11, 0x12, 0x13,
+            0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x1b,
+            0x1c, 0x1d, 0x1e, 0x1f, 0x20, 0x21, 0x22, 0x23,
+            0x24, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2a, 0x2b,
+            0x2c, 0x2d, 0x2e, 0x2f, 0x30, 0x31, 0x33, 0x34,
+            0x35, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x3b, 0x3c,
+            0x3d, 0x3e, 0x3f, 0x40, 0x41, 0x42, 0x43, 0x44,
+            0x45, 0x46, 0x47, 0x49, 0x4b, 0x4c, 0x4e, 0x4f,
+            0x50, 0x51, 0x52, 0x53, 0x54, 0x55, 0x56, 0x57,
+            0x58, 0x59, 0x5a, 0x5b, 0x5c, 0x5d, 0x5e, 0x5f,
+            0x60, 0x61, 0x62, 0x63, 0x64, 0x66, 0xe0, 0xe1,
+            0xe2, 0xe3, 0xe4, 0xe5, 0xe6, 0xf0
+        };
+
+        private static List<string> EnumHidPaths(string lowerVidPid)
+        {
+            var list = new List<string>();
+            Guid hidGuid;
+            HidD_GetHidGuid(out hidGuid);
+            IntPtr infoSet = SetupDiGetClassDevs(ref hidGuid, IntPtr.Zero, IntPtr.Zero, DigcfPresent | DigcfDeviceInterface);
+            if (infoSet == IntPtr.Zero || infoSet == new IntPtr(-1)) return list;
+            try
+            {
+                var iface = new SP_DEVICE_INTERFACE_DATA { cbSize = Marshal.SizeOf(typeof(SP_DEVICE_INTERFACE_DATA)) };
+                int cbOffset = IntPtr.Size == 8 ? 8 : 6;
+                for (uint i = 0; SetupDiEnumDeviceInterfaces(infoSet, IntPtr.Zero, ref hidGuid, i, ref iface); i++)
+                {
+                    uint reqSize = 0;
+                    SetupDiGetDeviceInterfaceDetail(infoSet, ref iface, IntPtr.Zero, 0, out reqSize, IntPtr.Zero);
+                    if (reqSize <= 4 || reqSize > 4096) continue;
+                    IntPtr detailBuf = Marshal.AllocHGlobal((int)reqSize);
+                    try
+                    {
+                        Marshal.WriteInt32(detailBuf, cbOffset);
+                        if (!SetupDiGetDeviceInterfaceDetail(infoSet, ref iface, detailBuf, reqSize, out reqSize, IntPtr.Zero)) continue;
+                        string path = Marshal.PtrToStringUni(IntPtr.Add(detailBuf, 4));
+                        if (!string.IsNullOrEmpty(path) && path.ToLowerInvariant().IndexOf(lowerVidPid) >= 0) list.Add(path);
+                    }
+                    finally { Marshal.FreeHGlobal(detailBuf); }
+                }
+            }
+            finally { SetupDiDestroyDeviceInfoList(infoSet); }
+            return list;
+        }
+
+        /// <summary>The KLC lighting interface: 1038:1122 MI_00, vendor usage page, 525-byte feature report. Null if absent.</summary>
+        private static string FindKlcPath()
+        {
+            foreach (string path in EnumHidPaths("vid_1038&pid_1122"))
+            {
+                if (path.ToLowerInvariant().IndexOf("&mi_00") < 0) continue;
+                // Zero-access open: only the report layout is read here.
+                using (SafeFileHandle h = CreateFile(path, 0, FileShareReadWrite, IntPtr.Zero, OpenExisting, 0, IntPtr.Zero))
+                {
+                    if (h == null || h.IsInvalid) continue;
+                    IntPtr ppd;
+                    if (!HidD_GetPreparsedData(h, out ppd) || ppd == IntPtr.Zero) continue;
+                    try
+                    {
+                        HIDP_CAPS caps;
+                        if (HidP_GetCaps(ppd, out caps) >= 0 && caps.UsagePage >= 0xFF00 && caps.FeatureReportByteLength == KlcFeatureLen)
+                            return path;
+                    }
+                    finally { HidD_FreePreparsedData(ppd); }
+                }
+            }
+            return null;
+        }
+
+        private static string TryFindKlcPath()
+        {
+            try { return FindKlcPath(); } catch { return null; }
+        }
+
+        /// <summary>The one KLC feature report: every key set to the same colour. Pure (no hardware access).</summary>
+        public static byte[] BuildKlcReport(byte r, byte g, byte b)
+        {
+            var buf = new byte[KlcFeatureLen];
+            buf[0] = 0x00;            // report ID (none)
+            buf[1] = 0x0C; buf[2] = 0x00; buf[3] = 0x66; buf[4] = 0x00;
+            for (int i = 0; i < KlcKeys.Length; i++)
+            {
+                int o = 5 + i * 4;
+                buf[o] = KlcKeys[i]; buf[o + 1] = r; buf[o + 2] = g; buf[o + 3] = b;
+            }
+            return buf;
+        }
+
+        /// <summary>The KLC feature report with one colour per key (same order and length as KlcKeyCodes). Pure.</summary>
+        public static byte[] BuildKlcReport(Color[] perKey)
+        {
+            if (perKey == null || perKey.Length != KlcKeys.Length) throw new ArgumentException("perKey");
+            var buf = new byte[KlcFeatureLen];
+            buf[1] = 0x0C; buf[3] = 0x66;
+            for (int i = 0; i < KlcKeys.Length; i++)
+            {
+                int o = 5 + i * 4;
+                buf[o] = KlcKeys[i]; buf[o + 1] = perKey[i].R; buf[o + 2] = perKey[i].G; buf[o + 3] = perKey[i].B;
+            }
+            return buf;
+        }
+
+        /// <summary>Colour actually sent to a KLC keyboard: brightness, then the white-balance scale per channel.</summary>
+        public static Color KlcOutputColor(Color color, int brightnessPct, int wbR, int wbG, int wbB)
+        {
+            double f = Math.Max(0, Math.Min(100, brightnessPct)) / 100.0;
+            return Color.FromArgb(
+                ScaleChannel(color.R, f * ClampWhiteBalance(wbR) / 100.0),
+                ScaleChannel(color.G, f * ClampWhiteBalance(wbG) / 100.0),
+                ScaleChannel(color.B, f * ClampWhiteBalance(wbB) / 100.0));
+        }
+
+        private bool ApplyKlc(KeyboardRgbMode mode, Color color, int bright, out string error)
+        {
+            if (mode != KeyboardRgbMode.Off && mode != KeyboardRgbMode.Static)
+            {
+                error = L.T("This keyboard supports only Off and Static.");
+                return false;
+            }
+            Dictionary<byte, int> keys = _keyColors;
+            var perKey = new Color[KlcKeys.Length];
+            for (int i = 0; i < perKey.Length; i++)
+            {
+                if (mode == KeyboardRgbMode.Off) { perKey[i] = Color.Black; continue; }
+                int over;
+                Color src = keys.TryGetValue(KlcKeys[i], out over)
+                    ? Color.FromArgb((over >> 16) & 0xFF, (over >> 8) & 0xFF, over & 0xFF)
+                    : color;
+                perKey[i] = KlcOutputColor(src, bright, _wbR, _wbG, _wbB);
+            }
+            byte[] buf = BuildKlcReport(perKey);
+            return RunHidSession(h => HidD_SetFeature(h, buf, buf.Length), out error);
         }
 
         private static bool IsKnownPid(ushort pid)
@@ -422,6 +622,9 @@ namespace MHelper.Hardware
                 mode = KeyboardRgbMode.Off;
             }
 
+            if (Kind == KeyboardRgbKind.SteelSeriesKlc)
+                return ApplyKlc(mode, color, bright, out error);
+
             ushort ticks;
             switch (mode)
             {
@@ -526,6 +729,11 @@ namespace MHelper.Hardware
 
         public bool RestoreFlashProfile(out string error)
         {
+            if (!SavesToFlash && IsSupported)
+            {
+                error = L.T("This keyboard does not store lighting.");
+                return false;
+            }
             return RunHidSession(h => SendPacketLocked(h, PacketLoadFlash, null), out error);
         }
 
