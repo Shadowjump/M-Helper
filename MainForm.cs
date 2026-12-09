@@ -940,6 +940,7 @@ namespace MHelper
                 ScheduleAutoApplyCustomFan(500);
             }
             ScheduleReapplyFnWinSwap(500);
+            ScheduleReapplyKeyboardRgb(1500);
 
             _hotkeys = new HotkeyService(this);
             _hotkeys.KeyPressed += OnHotkeyPressed;
@@ -999,6 +1000,7 @@ namespace MHelper
                     ScheduleAutoApplyCustomFan(2500);
                 }
                 ScheduleReapplyFnWinSwap(2500);
+                ScheduleReapplyKeyboardRgb(2500);
             }
         }
 
@@ -1024,6 +1026,39 @@ namespace MHelper
                         if (!_acpi.SetFnWinSwap(want)) continue;
                         ExtraSwitchState now = _acpi.ReadExtraSwitches();
                         if (now.Ok && now.FnWinSwapped == want) return;
+                    }
+                }
+                catch { }
+            });
+        }
+
+        // SteelSeries per-key keyboards store nothing: send the saved lighting again at startup and after sleep.
+        // Only once the user has applied lighting from M-Helper on this keyboard (never touch it before that).
+        private void ScheduleReapplyKeyboardRgb(int delayMs)
+        {
+            if (_rgb == null || !_rgb.IsSupported || _rgb.SavesToFlash) return;
+            if (!_settings.GetCategories().ShowKeyboardRgb) return;
+            if (!_settings.GetRgbSettings().SteelSeriesReapply) return;
+
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    if (delayMs > 0) Thread.Sleep(delayMs);
+                    if (IsDisposed || !_settings.GetCategories().ShowKeyboardRgb) return;
+                    KeyboardRgbSettings cur = _settings.GetRgbSettings();
+                    if (!cur.SteelSeriesReapply) return;
+                    // Effects saved for another keyboard do not exist here: leave the keyboard alone.
+                    if (cur.Mode != KeyboardRgbMode.Off && cur.Mode != KeyboardRgbMode.Static) return;
+                    Color col = Color.FromArgb((cur.ColorRgb >> 16) & 0xFF, (cur.ColorRgb >> 8) & 0xFF, cur.ColorRgb & 0xFF);
+                    _rgb.SetWhiteBalance(cur.WhiteR, cur.WhiteG, cur.WhiteB);
+                    _rgb.SetKeyColors(cur.KeyColors);
+                    // After resume the USB interface can take a few seconds to come back: try a few times.
+                    for (int attempt = 0; attempt < 4 && !IsDisposed; attempt++)
+                    {
+                        string ignored;
+                        if (_rgb.Apply(cur.Mode, col, cur.BrightnessPct, cur.Speed, false, out ignored)) break;
+                        Thread.Sleep(2000);
                     }
                 }
                 catch { }
@@ -2837,9 +2872,12 @@ namespace MHelper
             }
 
             _settings.UpdateRgbPreferences(KeyboardRgbMode.Off, cur.ColorRgb, cur.BrightnessPct, cur.Speed);
+            if (!_rgb.SavesToFlash) _settings.SetRgbSteelSeriesReapply(true); // keep it off after a restart / sleep too
             string saveErr;
             _settings.Save(out saveErr);
-            SetStatus(L.T("Keyboard RGB turned OFF (saved to keyboard flash)."), false);
+            SetStatus(_rgb.SavesToFlash
+                ? L.T("Keyboard RGB turned OFF (saved to keyboard flash).")
+                : L.T("Keyboard RGB turned OFF."), false);
         }
 
         private static string FormatGpuModeName(FirmwareGpuMode m)

@@ -65,6 +65,17 @@ namespace MHelper
         private KeyboardRgbSpeed _speed;
         private bool _suppressUi;
 
+        // SteelSeries per-key keyboard: Off / Static only, nothing stored in the keyboard, white balance per channel.
+        private readonly bool _steelSeries;
+        private readonly int[] _white = { 100, 100, 100 };
+        private readonly ModernSlider[] _whiteSliders = new ModernSlider[3];
+        private readonly Label[] _whiteVals = new Label[3];
+        // Per-key colours (HID usage code -> 0xRRGGBB) painted over the Static colour.
+        private readonly Dictionary<byte, int> _keyColors = new Dictionary<byte, int>();
+        private Color _paintColor = Color.FromArgb(59, 130, 246);
+        private Button _btnPaint;
+        private KeyMapControl _keyMap;
+
         private int S(int px) { return (int)Math.Round(px * _dpi); }
 
         public KeyboardRgbForm(KeyboardRgbController rgb, AppSettings settings, Action onChanged)
@@ -83,6 +94,18 @@ namespace MHelper
                 foreach (int c in init.EffectColors)
                     _effectColors.Add(Color.FromArgb((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF));
 
+            _steelSeries = _rgb != null && _rgb.IsSupported && _rgb.Kind == KeyboardRgbKind.SteelSeriesKlc;
+            if (_steelSeries)
+            {
+                _white[0] = init.WhiteR; _white[1] = init.WhiteG; _white[2] = init.WhiteB;
+                _rgb.SetWhiteBalance(_white[0], _white[1], _white[2]);
+                if (init.KeyColors != null)
+                    foreach (KeyValuePair<byte, int> kv in init.KeyColors) _keyColors[kv.Key] = kv.Value;
+                _rgb.SetKeyColors(_keyColors);
+                // Effects saved for another keyboard: this one can only show a fixed colour.
+                if (_mode != KeyboardRgbMode.Off && _mode != KeyboardRgbMode.Static) _mode = KeyboardRgbMode.Static;
+            }
+
             AutoScaleMode = AutoScaleMode.None;
             _dpi = UiDpi.GetScale(this);
 
@@ -97,7 +120,7 @@ namespace MHelper
             DoubleBuffered = true;
             KeyPreview = true;
             KeyDown += (s, e) => { if (e.KeyCode == Keys.Escape) Close(); };
-            ClientSize = new Size(S(444), S(350));
+            ClientSize = new Size(S(_steelSeries ? 800 : 444), S(350));
 
             BuildUi();
             RefreshUi();
@@ -121,7 +144,9 @@ namespace MHelper
         {
             int pad = S(14);
             int cpad = S(12);
-            int w = ClientSize.Width - pad * 2;
+            int fullW = ClientSize.Width - pad * 2;
+            // SteelSeries: the usual two cards on the left, white balance beside them, the keyboard below at full width.
+            int w = _steelSeries ? S(444) - pad * 2 : fullW;
             bool supported = _rgb != null && _rgb.IsSupported;
 
             // --- CUSTOM DRAGGABLE DARK HEADER ---
@@ -170,6 +195,7 @@ namespace MHelper
             Controls.Add(hdr);
 
             int y = hdr.Bottom + S(4);
+            int topY = y;
 
             // --- CARD 1: EFFECT MODE & SPEED ---
             var cardMode = CreateCard(pad, y, w, S(114), L.T("EFFECT MODE & SPEED"));
@@ -373,15 +399,159 @@ namespace MHelper
             Controls.Add(cardColor);
             y += cardColor.Height + S(10);
 
+            if (_steelSeries)
+            {
+                // --- WHITE BALANCE (right of the two cards) ---
+                int wx = pad + w + S(10);
+                int ww = fullW - w - S(10);
+                var cardWhite = CreateCard(wx, topY, ww, y - S(10) - topY, L.T("WHITE BALANCE"));
+                string[] names = { L.T("Red"), L.T("Green"), L.T("Blue") };
+                Color[] accents = { AccentRed, AccentGreen, AccentBlue };
+                int lblW = 0;
+                var nameLabels = new Label[3];
+                for (int i = 0; i < 3; i++)
+                {
+                    nameLabels[i] = new Label
+                    {
+                        Text = names[i],
+                        ForeColor = TextMuted,
+                        Font = UiFonts.Regular85,
+                        Location = new Point(cpad, S(38) + i * S(32)),
+                        AutoSize = true,
+                        UseMnemonic = false
+                    };
+                    lblW = Math.Max(lblW, nameLabels[i].PreferredWidth);
+                    cardWhite.Controls.Add(nameLabels[i]);
+                }
+                int sx = cpad + lblW + S(6);
+                int valW = S(48);
+                for (int i = 0; i < 3; i++)
+                {
+                    int idx = i;
+                    var val = new Label
+                    {
+                        Text = _white[i] + "%",
+                        ForeColor = TextPrimary,
+                        Font = UiFonts.Semibold88,
+                        TextAlign = ContentAlignment.TopRight,
+                        Location = new Point(ww - cpad - valW, S(38) + i * S(32)),
+                        Size = new Size(valW, S(18)),
+                        UseMnemonic = false
+                    };
+                    var sld = new ModernSlider(10, 100, _white[i], 5, accents[i])
+                    {
+                        BackColor = BgCard,
+                        Location = new Point(sx, S(34) + i * S(32)),
+                        Size = new Size(ww - cpad - valW - S(4) - sx, S(26))
+                    };
+                    sld.ValueChanged += delegate { val.Text = sld.Value + "%"; };
+                    sld.ValueCommitted += delegate { ApplyWhiteBalance(idx, sld.Value); };
+                    _whiteSliders[i] = sld;
+                    _whiteVals[i] = val;
+                    cardWhite.Controls.Add(sld);
+                    cardWhite.Controls.Add(val);
+                }
+                int hintY = S(38) + 3 * S(32) + S(6);
+                cardWhite.Controls.Add(new Label
+                {
+                    Text = L.T("If white looks blue, lower Blue and a little Green. This scales every colour sent to the keyboard."),
+                    Font = UiFonts.Regular80,
+                    ForeColor = TextMuted,
+                    Location = new Point(cpad, hintY),
+                    Size = new Size(ww - cpad * 2, Math.Max(S(18), cardWhite.Height - hintY - S(8))),
+                    UseMnemonic = false
+                });
+                Controls.Add(cardWhite);
+
+                // --- PER-KEY COLOURS ---
+                int mapW = fullW - cpad * 2;
+                int mapH = (int)Math.Round(mapW * KeyMapControl.Rows / KeyMapControl.Cols);
+                var cardKeys = CreateCard(pad, y, fullW, S(66) + mapH + S(30), L.T("PER-KEY COLOURS"));
+                var lblPaint = new Label
+                {
+                    Text = L.T("Paint with:"),
+                    ForeColor = TextMuted,
+                    Font = UiFonts.Regular83,
+                    Location = new Point(cpad, S(36)),
+                    AutoSize = true,
+                    UseMnemonic = false
+                };
+                cardKeys.Controls.Add(lblPaint);
+                int px = cpad + lblPaint.PreferredWidth + S(8);
+                _btnPaint = CreateButton("", px, S(31), S(44), S(26));
+                _btnPaint.Click += delegate
+                {
+                    Color c;
+                    if (AskColor(_paintColor, out c)) SetPaintColor(c);
+                };
+                _tips.SetToolTip(_btnPaint, L.T("The colour you paint keys with. Click to choose any colour."));
+                cardKeys.Controls.Add(_btnPaint);
+                px += S(44) + S(10);
+                for (int i = 0; i < PresetColors.Length; i++)
+                {
+                    Color sw = PresetColors[i];
+                    var b = new Button
+                    {
+                        Text = "",
+                        Location = new Point(px + i * S(28), S(33)),
+                        Size = new Size(S(22), S(22)),
+                        FlatStyle = FlatStyle.Flat,
+                        BackColor = sw,
+                        Cursor = Cursors.Hand,
+                        TabStop = false,
+                        UseMnemonic = false
+                    };
+                    b.FlatAppearance.BorderColor = BorderSubtle;
+                    b.FlatAppearance.BorderSize = 1;
+                    b.FlatAppearance.MouseOverBackColor = sw;
+                    b.Click += delegate { SetPaintColor(sw); };
+                    cardKeys.Controls.Add(b);
+                }
+                var btnClear = CreateButton(L.T("Reset all keys"), 0, S(31), S(130), S(26));
+                btnClear.Left = fullW - cpad - btnClear.Width;
+                btnClear.Click += delegate
+                {
+                    if (_keyColors.Count == 0) return;
+                    var before = new Dictionary<byte, int>(_keyColors);
+                    _keyColors.Clear();
+                    CommitKeyColors(before);
+                };
+                _tips.SetToolTip(btnClear, L.T("Every key goes back to the colour chosen above."));
+                cardKeys.Controls.Add(btnClear);
+
+                _keyMap = new KeyMapControl(this)
+                {
+                    BackColor = BgCard,
+                    Location = new Point(cpad, S(64)),
+                    Size = new Size(mapW, mapH)
+                };
+                cardKeys.Controls.Add(_keyMap);
+                cardKeys.Controls.Add(new Label
+                {
+                    Text = L.T("Click or drag to paint keys, right-click to reset a key. The picture is a guide, not this laptop's exact layout."),
+                    Font = UiFonts.Regular80,
+                    ForeColor = TextMuted,
+                    Location = new Point(cpad, S(66) + mapH + S(4)),
+                    Size = new Size(mapW, S(18)),
+                    AutoEllipsis = true,
+                    UseMnemonic = false
+                });
+                Controls.Add(cardKeys);
+                SetPaintColor(_paintColor);
+                y += cardKeys.Height + S(10);
+            }
+
             _lblStatus = new Label
             {
-                Text = supported
-                    ? L.T("Saves to keyboard flash automatically (0% background CPU; Fn+F8 also works).")
-                    : L.T("Connect an MSI Mystic Light USB keyboard to control lighting."),
+                Text = !supported
+                    ? L.T("Connect an MSI Mystic Light USB keyboard to control lighting.")
+                    : _steelSeries
+                        ? L.T("Close SteelSeries GG first (it overrides this). Re-applied at startup and after sleep.")
+                        : L.T("Saves to keyboard flash automatically (0% background CPU; Fn+F8 also works)."),
                 Font = UiFonts.Regular80,
                 ForeColor = supported ? TextMuted : AccentAmber,
                 Location = new Point(pad, y),
-                Size = new Size(w, S(18)), AutoEllipsis = true,
+                Size = new Size(fullW, S(18)), AutoEllipsis = true,
                 UseMnemonic = false
             };
             Controls.Add(_lblStatus);
@@ -396,6 +566,58 @@ namespace MHelper
                 ? KeyboardRgbMode.Breathing
                 : _mode;
             ApplyState(nextMode, _color, _brightness > 0 ? _brightness : 100, nextSpeed);
+        }
+
+        // SteelSeries only: one white-balance channel changed. Saved, and shown at once when a colour is on.
+        private void ApplyWhiteBalance(int channel, int pct)
+        {
+            if (!_steelSeries) return;
+            int old = _white[channel];
+            _white[channel] = KeyboardRgbController.ClampWhiteBalance(pct);
+            _rgb.SetWhiteBalance(_white[0], _white[1], _white[2]);
+            _settings.UpdateRgbWhiteBalance(_white[0], _white[1], _white[2]);
+
+            if (_mode == KeyboardRgbMode.Static && _brightness > 0)
+            {
+                if (!ApplyState(_mode, _color, _brightness, _speed))
+                {
+                    // The keyboard did not take it: put the previous value back.
+                    _white[channel] = old;
+                    _rgb.SetWhiteBalance(_white[0], _white[1], _white[2]);
+                    _settings.UpdateRgbWhiteBalance(_white[0], _white[1], _white[2]);
+                    _whiteSliders[channel].SetValueSilently(old);
+                    _whiteVals[channel].Text = old + "%";
+                }
+                return;
+            }
+
+            string saveErr;
+            if (_settings.Save(out saveErr)) SetStatus(L.T("White balance saved."), false);
+            else SetStatus(L.F("Settings save failed: {0}", saveErr), true);
+        }
+
+        private void SetPaintColor(Color c)
+        {
+            _paintColor = Color.FromArgb(c.R, c.G, c.B);
+            if (_btnPaint == null) return;
+            _btnPaint.BackColor = _paintColor;
+            _btnPaint.FlatAppearance.MouseOverBackColor = _paintColor;
+            _btnPaint.FlatAppearance.BorderColor = TextPrimary;
+        }
+
+        // Per-key colours changed (the map is already edited): send them, save them; on failure put `before` back.
+        private void CommitKeyColors(Dictionary<byte, int> before)
+        {
+            _rgb.SetKeyColors(_keyColors);
+            _settings.UpdateRgbKeyColors(_keyColors);
+            if (!ApplyState(KeyboardRgbMode.Static, _color, _brightness > 0 ? _brightness : 100, _speed))
+            {
+                _keyColors.Clear();
+                foreach (KeyValuePair<byte, int> kv in before) _keyColors[kv.Key] = kv.Value;
+                _rgb.SetKeyColors(_keyColors);
+                _settings.UpdateRgbKeyColors(_keyColors);
+            }
+            if (_keyMap != null) _keyMap.Invalidate();
         }
 
         private void PickCustomColor()
@@ -472,6 +694,8 @@ namespace MHelper
             _speed = speed;
             RefreshUi();
             _settings.UpdateRgbPreferences(_mode, _color.ToArgb() & 0xFFFFFF, _brightness, _speed);
+            // The keyboard keeps nothing: from the first apply on, M-Helper sends the lighting again at startup / resume.
+            if (_steelSeries) _settings.SetRgbSteelSeriesReapply(true);
             string saveErr;
             bool saved = _settings.Save(out saveErr);
 
@@ -482,7 +706,11 @@ namespace MHelper
             }
 
             string done;
-            if (_mode == KeyboardRgbMode.Off)
+            if (_steelSeries)
+                done = _mode == KeyboardRgbMode.Off
+                    ? L.T("Keyboard lighting turned OFF.")
+                    : L.F("Applied {0} at {1}% brightness.", ModeName(_mode), _brightness);
+            else if (_mode == KeyboardRgbMode.Off)
                 done = L.T("Keyboard lighting turned OFF (saved to flash).");
             else if (_mode != KeyboardRgbMode.Cycle && _mode != KeyboardRgbMode.Wave)
                 done = L.F("Applied {0} at {1}% brightness (saved to flash).", ModeName(_mode), _brightness);
@@ -502,19 +730,22 @@ namespace MHelper
         {
             bool supported = _rgb != null && _rgb.IsSupported;
 
+            if (_keyMap != null) _keyMap.Invalidate();
             _suppressUi = true;
             try
             {
-                _btnOff.Enabled = _btnStatic.Enabled = _btnBreath.Enabled = _btnCycle.Enabled = _btnWave.Enabled = supported;
-                _btnSpdSlow.Enabled = _btnSpdMed.Enabled = _btnSpdFast.Enabled = supported;
+                bool effects = supported && _rgb.SupportsEffects;
+                _btnOff.Enabled = _btnStatic.Enabled = supported;
+                _btnBreath.Enabled = _btnCycle.Enabled = _btnWave.Enabled = effects;
+                _btnSpdSlow.Enabled = _btnSpdMed.Enabled = _btnSpdFast.Enabled = effects;
                 _btnCustomColor.Enabled = supported;
-                _btnRainbow.Enabled = _btnAddEffect.Enabled = supported;
+                _btnRainbow.Enabled = _btnAddEffect.Enabled = effects;
                 for (int i = 0; i < _effectBtns.Length; i++)
                 {
                     Button b = _effectBtns[i];
                     bool has = i < _effectColors.Count;
                     b.Visible = has;
-                    b.Enabled = supported;
+                    b.Enabled = effects;
                     if (has) { b.BackColor = _effectColors[i]; b.FlatAppearance.MouseOverBackColor = _effectColors[i]; }
                 }
                 int fxX = _btnRainbow.Right + S(8);
@@ -541,11 +772,11 @@ namespace MHelper
                 StyleButton(_btnBreath, !isOff && _mode == KeyboardRgbMode.Breathing, modeAccent);
                 StyleButton(_btnCycle, !isOff && _mode == KeyboardRgbMode.Cycle, AccentBlue);
                 StyleButton(_btnWave, !isOff && _mode == KeyboardRgbMode.Wave, AccentGreen);
-                StyleButton(_btnRainbow, _effectColors.Count == 0, AccentBlue);
+                StyleButton(_btnRainbow, effects && _effectColors.Count == 0, AccentBlue);
 
-                StyleButton(_btnSpdSlow, _speed == KeyboardRgbSpeed.Slow, AccentBlue);
-                StyleButton(_btnSpdMed, _speed == KeyboardRgbSpeed.Medium, AccentBlue);
-                StyleButton(_btnSpdFast, _speed == KeyboardRgbSpeed.Fast, AccentBlue);
+                StyleButton(_btnSpdSlow, effects && _speed == KeyboardRgbSpeed.Slow, AccentBlue);
+                StyleButton(_btnSpdMed, effects && _speed == KeyboardRgbSpeed.Medium, AccentBlue);
+                StyleButton(_btnSpdFast, effects && _speed == KeyboardRgbSpeed.Fast, AccentBlue);
 
                 for (int i = 0; i < _swatchBtns.Length; i++)
                 {
@@ -592,6 +823,212 @@ namespace MHelper
         {
             _lblStatus.Text = msg;
             _lblStatus.ForeColor = warn ? AccentAmber : AccentGreen;
+        }
+
+        /// <summary>
+        /// Clickable picture of the keyboard for per-key colours. A schematic full-size layout that holds every key
+        /// code the SteelSeries report carries (KeyboardRgbController.KlcKeyCodes); keys a laptop lacks do nothing.
+        /// </summary>
+        private sealed class KeyMapControl : Control
+        {
+            public const float Cols = 22.5f;
+            public const float Rows = 6f;
+
+            private struct Key
+            {
+                public byte Code; public float X, Y, W, H; public string Label;
+                public Key(byte code, float x, float y, float w, float h, string label) { Code = code; X = x; Y = y; W = w; H = h; Label = label; }
+            }
+
+            private static readonly Key[] Keys = BuildLayout();
+            private readonly KeyboardRgbForm _owner;
+            private Dictionary<byte, int> _before;   // map at mouse-down; non-null while painting
+            private bool _erase;
+
+            public KeyMapControl(KeyboardRgbForm owner)
+            {
+                _owner = owner;
+                SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+                Cursor = Cursors.Hand;
+                TabStop = false;
+            }
+
+            /// <summary>Key codes in the picture (for the layout self-check: must equal KlcKeyCodes, each once).</summary>
+            public static byte[] LayoutCodes()
+            {
+                var a = new byte[Keys.Length];
+                for (int i = 0; i < a.Length; i++) a[i] = Keys[i].Code;
+                return a;
+            }
+
+            private static Key[] BuildLayout()
+            {
+                var k = new List<Key>();
+                // Row 0: Esc, F1-F12, PrtSc, ScrLk
+                k.Add(new Key(0x29, 0, 0, 1, 1, "Esc"));
+                for (int i = 0; i < 12; i++) k.Add(new Key((byte)(0x3A + i), 1 + i, 0, 1, 1, "F" + (i + 1)));
+                k.Add(new Key(0x46, 13, 0, 1, 1, "Prt"));
+                k.Add(new Key(0x47, 14, 0, 1, 1, "Scr"));
+                // Row 1: ` 1..0 - = Backspace
+                k.Add(new Key(0x35, 0, 1, 1, 1, "`"));
+                string digits = "1234567890";
+                for (int i = 0; i < 10; i++) k.Add(new Key((byte)(0x1E + i), 1 + i, 1, 1, 1, digits[i].ToString()));
+                k.Add(new Key(0x2D, 11, 1, 1, 1, "-"));
+                k.Add(new Key(0x2E, 12, 1, 1, 1, "="));
+                k.Add(new Key(0x2A, 13, 1, 2, 1, "Bksp"));
+                // Row 2: Tab QWERTYUIOP [ ] \
+                k.Add(new Key(0x2B, 0, 2, 1.5f, 1, "Tab"));
+                AddLetters(k, "QWERTYUIOP", 1.5f, 2);
+                k.Add(new Key(0x2F, 11.5f, 2, 1, 1, "["));
+                k.Add(new Key(0x30, 12.5f, 2, 1, 1, "]"));
+                k.Add(new Key(0x31, 13.5f, 2, 1.5f, 1, "\\"));
+                // Row 3: Caps ASDFGHJKL ; ' Enter
+                k.Add(new Key(0x39, 0, 3, 1.75f, 1, "Caps"));
+                AddLetters(k, "ASDFGHJKL", 1.75f, 3);
+                k.Add(new Key(0x33, 10.75f, 3, 1, 1, ";"));
+                k.Add(new Key(0x34, 11.75f, 3, 1, 1, "'"));
+                k.Add(new Key(0x28, 12.75f, 3, 2.25f, 1, "Enter"));
+                // Row 4: Shift, ISO key, ZXCVBNM , . / Shift
+                k.Add(new Key(0xE1, 0, 4, 1.25f, 1, "Shift"));
+                k.Add(new Key(0x64, 1.25f, 4, 1, 1, "<>"));
+                AddLetters(k, "ZXCVBNM", 2.25f, 4);
+                k.Add(new Key(0x36, 9.25f, 4, 1, 1, ","));
+                k.Add(new Key(0x37, 10.25f, 4, 1, 1, "."));
+                k.Add(new Key(0x38, 11.25f, 4, 1, 1, "/"));
+                k.Add(new Key(0xE5, 12.25f, 4, 2.75f, 1, "Shift"));
+                // Row 5: Ctrl Fn Win Alt Space Alt Ctrl
+                k.Add(new Key(0xE0, 0, 5, 1.25f, 1, "Ctrl"));
+                k.Add(new Key(0xF0, 1.25f, 5, 1.25f, 1, "Fn"));
+                k.Add(new Key(0xE3, 2.5f, 5, 1.25f, 1, "Win"));
+                k.Add(new Key(0xE2, 3.75f, 5, 1.25f, 1, "Alt"));
+                k.Add(new Key(0x2C, 5, 5, 7.5f, 1, ""));
+                k.Add(new Key(0xE6, 12.5f, 5, 1.25f, 1, "Alt"));
+                k.Add(new Key(0xE4, 13.75f, 5, 1.25f, 1, "Ctrl"));
+                // Navigation block
+                const float nx = 15.25f;
+                k.Add(new Key(0x49, nx, 0, 1, 1, "Ins"));
+                k.Add(new Key(0x4C, nx + 1, 0, 1, 1, "Del"));
+                k.Add(new Key(0x66, nx + 2, 0, 1, 1, "Pwr"));
+                k.Add(new Key(0x4B, nx, 1, 1, 1, "PgU"));
+                k.Add(new Key(0x4E, nx + 1, 1, 1, 1, "PgD"));
+                k.Add(new Key(0x52, nx + 1, 4, 1, 1, "\u2191"));
+                k.Add(new Key(0x50, nx, 5, 1, 1, "\u2190"));
+                k.Add(new Key(0x51, nx + 1, 5, 1, 1, "\u2193"));
+                k.Add(new Key(0x4F, nx + 2, 5, 1, 1, "\u2192"));
+                // Number pad
+                const float px = 18.5f;
+                k.Add(new Key(0x53, px, 0, 1, 1, "Num"));
+                k.Add(new Key(0x54, px + 1, 0, 1, 1, "/"));
+                k.Add(new Key(0x55, px + 2, 0, 1, 1, "*"));
+                k.Add(new Key(0x56, px + 3, 0, 1, 1, "-"));
+                k.Add(new Key(0x5F, px, 1, 1, 1, "7"));
+                k.Add(new Key(0x60, px + 1, 1, 1, 1, "8"));
+                k.Add(new Key(0x61, px + 2, 1, 1, 1, "9"));
+                k.Add(new Key(0x57, px + 3, 1, 1, 2, "+"));
+                k.Add(new Key(0x5C, px, 2, 1, 1, "4"));
+                k.Add(new Key(0x5D, px + 1, 2, 1, 1, "5"));
+                k.Add(new Key(0x5E, px + 2, 2, 1, 1, "6"));
+                k.Add(new Key(0x59, px, 3, 1, 1, "1"));
+                k.Add(new Key(0x5A, px + 1, 3, 1, 1, "2"));
+                k.Add(new Key(0x5B, px + 2, 3, 1, 1, "3"));
+                k.Add(new Key(0x58, px + 3, 3, 1, 2, "Ent"));
+                k.Add(new Key(0x62, px, 4, 2, 1, "0"));
+                k.Add(new Key(0x63, px + 2, 4, 1, 1, "."));
+                return k.ToArray();
+            }
+
+            private static void AddLetters(List<Key> k, string letters, float x, float y)
+            {
+                // HID usage: A = 0x04 ... Z = 0x1D
+                for (int i = 0; i < letters.Length; i++)
+                    k.Add(new Key((byte)(0x04 + (letters[i] - 'A')), x + i, y, 1, 1, letters[i].ToString()));
+            }
+
+            private RectangleF KeyRect(Key key)
+            {
+                float u = Width / Cols, v = Height / Rows;
+                return new RectangleF(key.X * u + 1.5f, key.Y * v + 1.5f, key.W * u - 3f, key.H * v - 3f);
+            }
+
+            private int HitTest(Point p)
+            {
+                for (int i = 0; i < Keys.Length; i++)
+                    if (KeyRect(Keys[i]).Contains(p)) return i;
+                return -1;
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                Graphics g = e.Graphics;
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                bool on = Enabled;
+                using (var fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap })
+                using (var penPlain = new Pen(BorderSubtle, 1))
+                using (var penOwn = new Pen(TextPrimary, 1.6f))
+                {
+                    foreach (Key key in Keys)
+                    {
+                        int over;
+                        bool own = _owner._keyColors.TryGetValue(key.Code, out over);
+                        Color c = own ? Color.FromArgb((over >> 16) & 0xFF, (over >> 8) & 0xFF, over & 0xFF) : _owner._color;
+                        if (!on) c = BgButton;
+                        RectangleF r = KeyRect(key);
+                        using (var b = new SolidBrush(c)) g.FillRectangle(b, r);
+                        g.DrawRectangle(own && on ? penOwn : penPlain, r.X, r.Y, r.Width, r.Height);
+                        if (key.Label.Length == 0) continue;
+                        bool light = (c.R * 299 + c.G * 587 + c.B * 114) > 140000;
+                        using (var tb = new SolidBrush(!on ? TextMuted : (light ? BgWindow : TextPrimary)))
+                            g.DrawString(key.Label, UiFonts.Regular80, tb, r, fmt);
+                    }
+                }
+            }
+
+            private void PaintAt(Point p)
+            {
+                int i = HitTest(p);
+                if (i < 0) return;
+                byte code = Keys[i].Code;
+                Color paint = _owner._paintColor;
+                int want = paint.ToArgb() & 0xFFFFFF;
+                int have;
+                bool has = _owner._keyColors.TryGetValue(code, out have);
+                if (_erase) { if (!has) return; _owner._keyColors.Remove(code); }
+                else { if (has && have == want) return; _owner._keyColors[code] = want; }
+                Invalidate();
+            }
+
+            protected override void OnMouseDown(MouseEventArgs e)
+            {
+                base.OnMouseDown(e);
+                if (e.Button != MouseButtons.Left && e.Button != MouseButtons.Right) return;
+                if (_before != null) return;
+                _before = new Dictionary<byte, int>(_owner._keyColors);
+                _erase = e.Button == MouseButtons.Right;
+                PaintAt(e.Location);
+            }
+
+            protected override void OnMouseMove(MouseEventArgs e)
+            {
+                base.OnMouseMove(e);
+                if (_before != null) PaintAt(e.Location);
+            }
+
+            protected override void OnMouseUp(MouseEventArgs e)
+            {
+                base.OnMouseUp(e);
+                if (_before == null) return;
+                Dictionary<byte, int> before = _before;
+                _before = null;
+                // One write to the keyboard per stroke, and only when something changed.
+                bool changed = before.Count != _owner._keyColors.Count;
+                if (!changed)
+                    foreach (KeyValuePair<byte, int> kv in _owner._keyColors)
+                    {
+                        int old;
+                        if (!before.TryGetValue(kv.Key, out old) || old != kv.Value) { changed = true; break; }
+                    }
+                if (changed) _owner.CommitKeyColors(before);
+            }
         }
 
         private Panel CreateCard(int x, int y, int w, int h, string heading)
