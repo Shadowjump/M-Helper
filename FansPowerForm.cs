@@ -322,18 +322,20 @@ namespace MHelper
                 };
                 cardRyzen.Controls.Add(_lblPawnStatus);
 
-                // Intel: live measured CPU power + what is holding it back, on the right of the status row
+                // Intel: live measured CPU power + what is holding it back, on its own row under the limits
+                // (side by side, "(power mode cap)" was cut off in most languages)
                 if (_isIntelMode && cpuSupported && modOk && pawnVer != null)
                 {
-                    _lblPawnStatus.Size = new Size(w - cpad - S(206), S(18));
+                    _lblPawnStatus.Size = new Size(w - cpad * 2, S(18));
+                    cy += S(19);
+                    cardRyzen.Height += S(19);
                     _lblIntelLive = new Label
                     {
                         Text = L.T("Using -- W"),
                         Font = UiFonts.Semibold90,
                         ForeColor = AccentBlue,
-                        TextAlign = ContentAlignment.TopRight,
-                        Location = new Point(w - S(202), cy - S(1)),
-                        Size = new Size(S(190), S(20)),
+                        Location = new Point(cpad, cy - S(1)),
+                        Size = new Size(w - cpad * 2, S(20)),
                         UseMnemonic = false
                     };
                     _toolTip.SetToolTip(_lblIntelLive,

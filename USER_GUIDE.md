@@ -113,7 +113,7 @@ On Intel laptops the same card shows **Intel CPU Tuning** instead. It uses the s
    - **CPU Undervolt (experimental):** runs the CPU at slightly lower voltage (`0` to `-125 mV`), so it runs cooler at the same speed. There are two sliders, **Core** and **Cache**; they move together while **Cache same as core** is ticked (best for most Intel CPUs). It starts at `0 mV` (no change); try `-30` to `-50 mV` first and go lower in small steps. Too much can freeze or crash the PC. A restart resets it, and the 60-second safety guard stops auto-apply after a crash. To remove it, set `0 mV` and Apply. Many laptops block undervolting in the BIOS (**Intel Undervolt Protection**); M-Helper then tells you it is blocked.
 3. Click **Apply Intel Tuning**. Changes apply right away.
 4. **Keeping it after a reboot:** same as on Ryzen. Auto-apply is ticked by default and needs **Run on Startup**.
-5. **Is it working?** The top-right of the card shows the watts your CPU is using right now, and what is holding it back:
+5. **Is it working?** The blue line near the top of the card shows the watts your CPU is using right now, and what is holding it back:
    - **power limit:** your PL1 / PL2 limits are doing their job.
    - **temp limit:** the CPU is slowing down to stay under your temp limit.
    - **laptop limit:** the laptop's own power delivery is the limit, not M-Helper.

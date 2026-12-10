@@ -1,5 +1,10 @@
 # M-Helper changelog (handoff notes; newest on top)
 
+## 2026-12-11 (Intel: "(power mode cap)" no longer cut off; released as v1.0.20)
+- Fans + Power, Intel: the limits line and "Using N W" shared one row (294 px for a text that needs 302 to 416). "Using N W" now has its own row (`_lblIntelLive`, card and window 19 px taller, Intel only).
+- Tested: rendered with simulated Intel values; the text fits in en / de / el / fr / it / ru. NOT tested: on a real Intel laptop, 150% text.
+- Next: tester confirmation.
+
 ## 2026-12-11 (Intel: a BIOS-locked limit no longer turns Auto-apply off; released as v1.0.19)
 - Why: Vector 16 HX AI A2XWHG (255HX) has the temp limit locked. Every preset also sets the temp limit, so Apply counted as failed and unticked Auto-apply, and the PL1/PL2 that did land were lost at reboot.
 - `IntelApplyResult.PartlyApplied` / `TempBlocked` / `PowerLimitsBlocked` (`IntelMsr.cs`): some options applied and every failure was a BIOS refusal. `ApplyIntelTuning` then unticks the refused options and keeps Auto-apply for the rest. Other failures (read errors) and Ryzen: unchanged. `Ok` stays false, so the CLI still exits 1.
