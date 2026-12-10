@@ -478,14 +478,26 @@ namespace MHelper
                 }
                 else
                 {
-                    var btnP1 = CreateButton(L.T("Quiet 35W (-25)"), cpad, cy, pw, S(26));
-                    var btnP2 = CreateButton(L.T("Game 75C (-25)"), cpad + pw + gap, cy, pw, S(26));
-                    var btnP3 = CreateButton(L.T("Only -25 CO"), cpad + (pw + gap) * 2, cy, pw, S(26));
-                    var btnP4 = CreateButton("0 CO / 115W", cpad + (pw + gap) * 3, cy, pw, S(26));
-                    btnP1.Click += delegate { LoadPreset(true, -25, true, 35, true, 75, null); };
-                    btnP2.Click += delegate { LoadPreset(true, -25, false, 35, true, 75, null); };
-                    btnP3.Click += delegate { LoadPreset(true, -25, false, 115, false, 95, null); };
-                    btnP4.Click += delegate { LoadPreset(true, 0, true, 115, true, 95, L.T("Preset loaded (0 CO, 115W, 95°C) — reboot restores true BIOS fused power defaults.")); };
+                    // Strix Point: no undervolt in the watt presets and a mild one on its own (CO is unproven there).
+                    bool strix = _smu.CpuKind == RyzenCpuKind.StrixPoint;
+                    var btnP1 = CreateButton(strix ? L.T("Quiet 35W") : L.T("Quiet 35W (-25)"), cpad, cy, pw, S(26));
+                    var btnP2 = CreateButton(strix ? L.T("Medium 55W") : L.T("Game 75C (-25)"), cpad + pw + gap, cy, pw, S(26));
+                    var btnP3 = CreateButton(strix ? L.T("Only -10 CO") : L.T("Only -25 CO"), cpad + (pw + gap) * 2, cy, pw, S(26));
+                    var btnP4 = CreateButton(strix ? "0 CO / 75W" : "0 CO / 115W", cpad + (pw + gap) * 3, cy, pw, S(26));
+                    if (strix)
+                    {
+                        btnP1.Click += delegate { LoadPreset(false, -10, true, 35, false, 95, null); };
+                        btnP2.Click += delegate { LoadPreset(false, -10, true, 55, false, 95, null); };
+                        btnP3.Click += delegate { LoadPreset(true, -10, false, 75, false, 95, null); };
+                        btnP4.Click += delegate { LoadPreset(true, 0, true, 75, true, 95, null); };
+                    }
+                    else
+                    {
+                        btnP1.Click += delegate { LoadPreset(true, -25, true, 35, true, 75, null); };
+                        btnP2.Click += delegate { LoadPreset(true, -25, false, 35, true, 75, null); };
+                        btnP3.Click += delegate { LoadPreset(true, -25, false, 115, false, 95, null); };
+                        btnP4.Click += delegate { LoadPreset(true, 0, true, 115, true, 95, L.T("Preset loaded (0 CO, 115W, 95°C) — reboot restores true BIOS fused power defaults.")); };
+                    }
                     cardRyzen.Controls.AddRange(new Control[] { btnP1, btnP2, btnP3, btnP4 });
 
                     cy += S(36);
@@ -508,7 +520,7 @@ namespace MHelper
                     cy += S(48);
                     _chkTdp = new CheckBox { Text = L.T("TDP Watt Limit (STAPM / PPT)"), ForeColor = TextPrimary, Location = new Point(cpad, cy), AutoSize = true, UseMnemonic = false };
                     _lblTdpVal = new Label { Text = "35 W", Font = UiFonts.Semibold90, ForeColor = AccentAmber, TextAlign = ContentAlignment.TopRight, Location = new Point(w - S(84), cy), Size = new Size(S(72), S(18)), UseMnemonic = false };
-                    _sldTdp = new ModernSlider(RyzenSmuController.MinTdpW, RyzenSmuController.MaxTdpW, 35, 5, AccentAmber)
+                    _sldTdp = new ModernSlider(RyzenSmuController.MinTdpW, _smu.MaxTdpForCpu, 35, 5, AccentAmber)
                     {
                         BackColor = BgCard,
                         Location = new Point(cpad - S(4), cy + S(21)),
@@ -1015,7 +1027,8 @@ namespace MHelper
                     try
                     {
                         _chkCo.Checked = s.CoEnabled;
-                        _sldCo.SetValueSilently(s.CoAllCore);
+                        // Strix Point: the never-used default (-25) is too bold for a first try.
+                        _sldCo.SetValueSilently(_smu.CpuKind == RyzenCpuKind.StrixPoint && !s.CoEnabled ? -10 : s.CoAllCore);
                         _lblCoVal.Text = _sldCo.Value.ToString();
 
                         _chkTdp.Checked = s.TdpEnabled;
@@ -1026,7 +1039,9 @@ namespace MHelper
                         _sldTemp.SetValueSilently(s.TempLimitC);
                         _lblTempVal.Text = _sldTemp.Value + " °C";
 
-                        _chkAutoApply.Checked = s.AutoApplyOnStartup;
+                        // Strix Point: auto-apply starts unticked until a tuning has been used once.
+                        _chkAutoApply.Checked = s.AutoApplyOnStartup
+                            && (_smu.CpuKind != RyzenCpuKind.StrixPoint || s.CoEnabled || s.TdpEnabled || s.TempEnabled);
                     }
                     finally
                     {

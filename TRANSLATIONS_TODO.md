@@ -46,3 +46,11 @@ All in the Keyboard RGB window unless noted; shown only on laptops with a SteelS
 | `This keyboard supports only Off and Static.` | `KeyboardRgb.cs` | Error text shown inside `RGB error: {0}`. "Off" and "Static" are the button names. |
 | `This keyboard does not store lighting.` | `KeyboardRgb.cs` | Error text (not reachable from the UI today). |
 | `Keyboard RGB turned OFF.` | `MainForm.cs`, tray "Keyboard RGB: Off" | Main window status line. Same as the existing `Keyboard RGB turned OFF (saved to keyboard flash).` without the bracket. |
+
+## Open (added 2026-12-11, Strix Point CPU tuning, test build only)
+
+| Key (English) | Where | Context |
+|---|---|---|
+| `Quiet 35W` / `Medium 55W` / `Only -10 CO` | `FansPowerForm.cs` | Three preset buttons (three separate keys). Short. "CO" stays. |
+| `Another tool is using the CPU interface, so nothing was changed. Try again.` | `RyzenSmu.cs` | Status line after Apply. |
+| `The CPU's tuning mailbox didn't pass the safety test, so nothing was changed.` | `RyzenSmu.cs` | Status line after Apply. |
