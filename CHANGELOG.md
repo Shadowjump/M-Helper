@@ -1,5 +1,13 @@
 # M-Helper changelog (handoff notes; newest on top)
 
+## 2026-12-11 (Windows scroll when taller than the screen; GPU reading hidden without a dGPU; released as v1.0.18)
+- Tester report: at 150% text the windows ran off the screen. Settings was 1300 px tall (96 DPI units), Overlay 997; only the main window and Fans + Power could scroll.
+- `UiScroll.SetHeight(form, bottom, footer)` (Lang.cs) replaces the final `ClientSize =` in Settings, Overlay, Hotkeys, Keyboard RGB, GPU Tuning, Extra, Updates. Too tall = content moves into a scroll panel under the header; Settings' buttons are a fixed footer. Windows that fit are untouched. New windows: use it too, and keep relayout positions relative to other controls.
+- While a window scrolls, the mouse wheel does not change sliders / drop-downs (`UiScroll.ScrollsAround`). The Games window is fixed size and not covered.
+- No dGPU: main line is `CPU 41 C (0 RPM  •  0 RPM)`. Hidden only when EC GPU temp has been 0 since start, no NVIDIA / AMD ID in registry `Enum\PCI`, and no firmware GPU switch. An AMD-iGPU laptop without a dGPU still shows GPU 0 C. Report unchanged.
+- Tested on the A18 (scratch build, screen height faked to 640 px, off-screen windows): all 7 windows at 100 / 150 %, Settings toggles, Hotkeys rebuild, wheel over a drop-down, pictures looked at. Sizes at normal text unchanged. NOT tested: a laptop without a dGPU, a real small screen, other languages.
+- Next: tester confirmation.
+
 ## 2026-12-11 (Fn/Win swap is remembered; released as v1.0.17)
 - Why: a Prestige 16 AI+ C3MTG goes back to swapped at every boot; M-Helper wrote EC `0xE8` bit 4 once and never again.
 - ini `Kbd.FnWinSwap` (absent until the user uses the switch in Extra). `MainForm.ScheduleReapplyFnWinSwap`: at startup (0.5 s) and resume (2.5 s), up to 4 tries with read-back. Off when the Hardware Switches category is unticked.

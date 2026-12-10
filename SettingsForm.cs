@@ -58,7 +58,7 @@ namespace MHelper
         public Action CaptureGameProfile { get; set; }
         private ComboBox _cmbBatMode, _cmbAcMode, _cmbBatHz, _cmbAcHz;
         private readonly System.Collections.Generic.List<int> _hzValues = new System.Collections.Generic.List<int>();
-        private Button _btnEnableAll, _btnDisableAll, _btnSave, _btnCancel;
+        private Panel _footer;
         private int _padX, _cardW;
         private static readonly string[] ModeChoices = { L.N("Don't change"), L.N("Eco"), L.N("Balanced"), L.N("Extreme") };
 
@@ -247,26 +247,26 @@ namespace MHelper
             Controls.Add(_lblStatus);
             y += S(24);
 
-            // --- FOOTER ACTIONS ---
-            var btnEnableAll = CreateButton(L.T("Enable All"), pad, y, S(94), S(30));
+            // --- FOOTER ACTIONS (own panel: stays visible when the window has to scroll, see UiScroll) ---
+            _footer = new Panel { Location = new Point(1, y), Size = new Size(ClientSize.Width - 2, S(41)), BackColor = BgWindow };
+            var btnEnableAll = CreateButton(L.T("Enable All"), pad - 1, 0, S(94), S(30));
             btnEnableAll.Click += delegate { SetAllChecks(true); };
 
-            var btnDisableAll = CreateButton(L.T("Disable All"), btnEnableAll.Right + S(6), y, S(94), S(30));
+            var btnDisableAll = CreateButton(L.T("Disable All"), btnEnableAll.Right + S(6), 0, S(94), S(30));
             btnDisableAll.Click += delegate { SetAllChecks(false); };
 
-            var btnCancel = CreateButton(L.T("Cancel"), ClientSize.Width - pad - S(86), y, S(86), S(30));
+            var btnCancel = CreateButton(L.T("Cancel"), _footer.Width + 1 - pad - S(86), 0, S(86), S(30));
             btnCancel.Click += delegate { Close(); };
 
-            var btnSave = CreateButton(L.T("Save & Apply"), btnCancel.Left - S(8) - S(124), y, S(124), S(30));
+            var btnSave = CreateButton(L.T("Save & Apply"), btnCancel.Left - S(8) - S(124), 0, S(124), S(30));
             btnSave.BackColor = AccentBlue;
             btnSave.FlatAppearance.BorderColor = AccentBlue;
             btnSave.Click += delegate { SaveAndClose(); };
 
-            Controls.AddRange(new Control[] { btnEnableAll, btnDisableAll, btnSave, btnCancel });
-            _btnEnableAll = btnEnableAll; _btnDisableAll = btnDisableAll; _btnSave = btnSave; _btnCancel = btnCancel;
-            y += S(42);
+            _footer.Controls.AddRange(new Control[] { btnEnableAll, btnDisableAll, btnSave, btnCancel });
+            Controls.Add(_footer);
 
-            ClientSize = new Size(ClientSize.Width, y);
+            UiScroll.SetHeight(this, y, _footer);
         }
 
         private void BuildAutoRows()
@@ -362,7 +362,7 @@ namespace MHelper
         // Shows the battery / plugged-in rows only while automatic switching is ticked.
         private void Relayout()
         {
-            if (_cardAuto == null || _btnSave == null) return;
+            if (_cardAuto == null || _footer == null) return;
             _pnlAuto.Visible = _chkAuto.Checked;
             int gy = _chkAuto.Checked ? S(84) + _pnlAuto.Height + S(4) : S(84);
             _chkGame.Top = gy;
@@ -375,8 +375,7 @@ namespace MHelper
             y += S(34);
             _lblStatus.Top = y;
             y += S(24);
-            _btnEnableAll.Top = _btnDisableAll.Top = _btnSave.Top = _btnCancel.Top = y;
-            ClientSize = new Size(ClientSize.Width, y + S(42));
+            UiScroll.SetHeight(this, y, _footer);
             _cardAuto.Invalidate();
         }
 

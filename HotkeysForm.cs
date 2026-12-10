@@ -212,7 +212,7 @@ namespace MHelper
         {
             int pad = S(14);
             int cpad = S(12);
-            int w = ClientSize.Width - pad * 2;
+            int w = S(452) - pad * 2;   // not ClientSize.Width: a scroll bar (UiScroll) changes that
             int rowH = S(32);
 
             SuspendLayout();
@@ -283,7 +283,7 @@ namespace MHelper
             fy += S(22);
             _lblStatus.Location = new Point(pad, fy);
             fy += S(28);
-            ClientSize = new Size(ClientSize.Width, fy);
+            UiScroll.SetHeight(this, fy, null);
             ResumeLayout(true);
             Invalidate();
         }

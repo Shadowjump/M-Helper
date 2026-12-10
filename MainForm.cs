@@ -484,6 +484,7 @@ namespace MHelper
         {
             base.OnMouseWheel(e);
             if (!Enabled || e.Delta == 0) return;
+            if (UiScroll.ScrollsAround(this)) return;   // the wheel scrolls the window, it must not change values on the way
             int dir = e.Delta > 0 ? 1 : -1;
             int before = _value;
             SetInternal(_value + dir * _step, true);
@@ -2464,6 +2465,14 @@ namespace MHelper
             });
         }
 
+        // Without a GPU reading both fan speeds still show. No words in that line, so it needs no translation.
+        private static string FormatTempLine(EcSnapshot s, bool hideGpu)
+        {
+            return hideGpu
+                ? string.Format("CPU {0}°C ({1} RPM  •  {2} RPM)", s.CpuTempC, s.CpuFanRpm, s.GpuFanRpm)
+                : L.F("CPU {0}°C ({1} RPM)   •   GPU {2}°C ({3} RPM)", s.CpuTempC, s.CpuFanRpm, s.GpuTempC, s.GpuFanRpm);
+        }
+
         private void RenderHardwareState(EcSnapshot s, UiCategorySettings cats, bool updatedGpu, FirmwareGpuInfo gpu, string gpuErr)
         {
             if (IsDisposed) return;
@@ -2479,8 +2488,10 @@ namespace MHelper
                 NoteShiftMode(s.ShiftMode);
                 if (cats.ShowLiveTelemetry)
                 {
-                    _lblTempRpm.Text = L.F("CPU {0}°C ({1} RPM)   •   GPU {2}°C ({3} RPM)",
-                        s.CpuTempC, s.CpuFanRpm, s.GpuTempC, s.GpuFanRpm);
+                    if (s.GpuTempC > 0) _sawGpuTemp = true;
+                    bool hideGpu = !_sawGpuTemp && !MayHaveDgpu
+                        && (_cachedGpuInfo == null || !_cachedGpuInfo.SwitchSupported);
+                    _lblTempRpm.Text = FormatTempLine(s, hideGpu);
 
                     string wattStr = Math.Abs(s.BatteryWatts) < 0.1
                         ? L.T("Idle (0 W)")

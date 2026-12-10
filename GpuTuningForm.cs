@@ -181,7 +181,7 @@ namespace MHelper
             };
             Controls.AddRange(new Control[] { _lblNow, _lblStatus });
             y += S(42);
-            ClientSize = new Size(ClientSize.Width, y);
+            UiScroll.SetHeight(this, y, null);
 
             _tips.SetToolTip(_sCore, L.T("Raise in small steps; if a game crashes or glitches, lower it."));
             _tips.SetToolTip(_sMem, L.T("Memory is touchier than core: raise it in small steps and lower it if a game crashes."));

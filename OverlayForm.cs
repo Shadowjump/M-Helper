@@ -265,7 +265,7 @@ namespace MHelper
             _loading = false;
             RefreshColors();
             RefreshSegments();
-            ClientSize = new Size(ClientSize.Width, y);
+            UiScroll.SetHeight(this, y, null);
         }
 
         // ---- hotkey recorder: click the button, press the combo (Esc cancels) ----

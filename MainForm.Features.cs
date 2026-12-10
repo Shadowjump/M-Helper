@@ -27,6 +27,38 @@ namespace MHelper
             }
         }
 
+        private bool _sawGpuTemp;
+        private static bool? _mayHaveDgpu;
+
+        // Registry only, so a sleeping GPU is not woken. Enum\PCI also keeps devices that are switched off right now
+        // (Integrated mode). An AMD GPU counts too: an AMD dGPU and iGPU look the same here. Unsure = true.
+        private static bool MayHaveDgpu
+        {
+            get
+            {
+                if (!_mayHaveDgpu.HasValue)
+                {
+                    bool found = true;
+                    try
+                    {
+                        using (var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Enum\PCI"))
+                        {
+                            if (k != null)
+                            {
+                                found = false;
+                                foreach (string id in k.GetSubKeyNames())
+                                    if (id.StartsWith("VEN_10DE", StringComparison.OrdinalIgnoreCase)
+                                        || id.StartsWith("VEN_1002", StringComparison.OrdinalIgnoreCase)) { found = true; break; }
+                            }
+                        }
+                    }
+                    catch { found = true; }
+                    _mayHaveDgpu = found;
+                }
+                return _mayHaveDgpu.Value;
+            }
+        }
+
         private bool ShowGpuButton { get { return NvapiPresent && _settings.GetExtraBool(KeyCatGpu, true); } }
         private bool ShowOverlayButton { get { return _settings.GetExtraBool(KeyCatOverlay, true); } }
 

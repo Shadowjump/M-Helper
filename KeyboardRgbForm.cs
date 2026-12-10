@@ -387,7 +387,7 @@ namespace MHelper
             Controls.Add(_lblStatus);
             y += S(28);
 
-            ClientSize = new Size(ClientSize.Width, y);
+            UiScroll.SetHeight(this, y, null);
         }
 
         private void ApplySpeed(KeyboardRgbSpeed nextSpeed)

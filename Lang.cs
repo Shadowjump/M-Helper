@@ -396,4 +396,124 @@ namespace MHelper
             return f;
         }
     }
+
+    /// <summary>
+    /// Sub-window height: as tall as its content, but never taller than the screen. When it has to be cut, the content
+    /// moves into a scrolling panel between the header (stays) and an optional footer (stays). Windows that fit are
+    /// left as they are. Call again after every relayout; positions in the content must be relative to other controls.
+    /// </summary>
+    internal static class UiScroll
+    {
+        private sealed class State
+        {
+            public Panel Header, Body;
+            public Control Close;
+            public int BaseW, CloseLeft;
+        }
+
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Form, State> States =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<Form, State>();
+
+        internal static int TestMaxHeight = 0;   // tests only: pretend the screen is this tall
+
+        /// <param name="bottom">Bottom of the content, in the coordinates of the content's current parent (footer not included).</param>
+        public static void SetHeight(Form f, int bottom, Panel footer)
+        {
+            State st;
+            if (!States.TryGetValue(f, out st))
+            {
+                st = new State { BaseW = f.ClientSize.Width };
+                foreach (Control c in f.Controls)
+                {
+                    var p = c as Panel;
+                    if (p != null && p.Top <= 1) { st.Header = p; break; }   // every window's header sits at 1,1
+                }
+                if (st.Header == null) { f.ClientSize = new Size(f.ClientSize.Width, bottom); return; }
+                foreach (Control c in st.Header.Controls)
+                    if (c is Button) { st.Close = c; st.CloseLeft = c.Left; }
+                States.Add(f, st);
+            }
+
+            Screen scr = (f.Visible ? Screen.FromControl(f) : Screen.FromPoint(Cursor.Position)) ?? Screen.PrimaryScreen;
+            Rectangle wa = scr.WorkingArea;
+            int max = TestMaxHeight > 0 ? TestMaxHeight : wa.Height - 16;
+            int footH = footer != null ? footer.Height + 1 : 0;
+            int content = st.Body == null ? bottom - st.Header.Bottom : bottom - st.Body.AutoScrollPosition.Y;
+            int total = st.Header.Bottom + content + footH;
+            bool scroll = total > max;
+
+            f.SuspendLayout();
+            if (scroll && st.Body == null) Wrap(f, st, footer);
+
+            if (st.Body == null)
+            {
+                if (footer != null) footer.Top = bottom;
+                f.ClientSize = new Size(st.BaseW, total);
+            }
+            else
+            {
+                int bar = scroll ? SystemInformation.VerticalScrollBarWidth : 0;
+                int h = Math.Min(total, max);
+                int w = st.BaseW + bar;
+                f.ClientSize = new Size(w, h);
+                st.Header.Width = w - 2;
+                if (st.Close != null) st.Close.Left = st.CloseLeft + bar;
+                if (!scroll) st.Body.AutoScrollPosition = Point.Empty;
+                st.Body.AutoScroll = scroll;
+                st.Body.AutoScrollMinSize = scroll ? new Size(0, content) : Size.Empty;
+                st.Body.Bounds = new Rectangle(1, st.Header.Bottom, w - 2, h - st.Header.Bottom - footH - (footer == null ? 1 : 0));
+                if (footer != null) footer.SetBounds(1, h - footH, w - 2, footer.Height);
+            }
+            f.ResumeLayout(true);
+
+            // Grown while open: keep the bottom on the screen.
+            if (f.Visible) f.Top = Math.Max(wa.Top, Math.Min(f.Top, wa.Bottom - f.Height));
+            f.Invalidate();
+        }
+
+        private static void Wrap(Form f, State st, Panel footer)
+        {
+            st.Body = new Panel { BackColor = f.BackColor, Location = new Point(1, st.Header.Bottom) };
+            var move = new List<Control>();
+            foreach (Control c in f.Controls)
+                if (c != st.Header && c != footer) move.Add(c);
+            foreach (Control c in move)
+            {
+                c.Top -= st.Header.Bottom;
+                st.Body.Controls.Add(c);   // also takes it out of the form
+            }
+            f.Controls.Add(st.Body);
+            if (footer != null) { st.Body.TabIndex = footer.TabIndex; footer.TabIndex++; }   // buttons stay last in tab order
+            HookCombos(st.Body);
+        }
+
+        // The wheel over a closed drop-down would change its choice while scrolling past it.
+        private static void HookCombos(Control parent)
+        {
+            foreach (Control c in parent.Controls)
+            {
+                var cb = c as ComboBox;
+                if (cb == null) { HookCombos(c); continue; }
+                cb.MouseWheel += delegate(object sender, MouseEventArgs e)
+                {
+                    Panel body = ScrollPanelOf(cb);
+                    var he = e as HandledMouseEventArgs;
+                    if (cb.DroppedDown || body == null || he == null) return;
+                    he.Handled = true;
+                    body.AutoScrollPosition = new Point(0, -body.AutoScrollPosition.Y - e.Delta);
+                };
+            }
+        }
+
+        /// <summary>True when the control sits in a window that is scrolling because it does not fit the screen.</summary>
+        public static bool ScrollsAround(Control c) { return ScrollPanelOf(c) != null; }
+
+        private static Panel ScrollPanelOf(Control c)
+        {
+            Form f = c.FindForm();
+            State st;
+            if (f == null || !States.TryGetValue(f, out st) || st.Body == null || !st.Body.AutoScroll) return null;
+            return st.Body.Contains(c) ? st.Body : null;
+        }
+    }
 }

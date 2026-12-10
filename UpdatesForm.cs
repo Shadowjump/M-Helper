@@ -168,7 +168,7 @@ namespace MHelper
             int fy = _cardDrivers.Bottom + S(10);
             _btnRecheck.Location = new Point(pad, fy);
             _lblStatus.Location = new Point(_btnRecheck.Right + S(10), fy);
-            ClientSize = new Size(ClientSize.Width, fy + S(30) + S(14));
+            UiScroll.SetHeight(this, fy + S(30) + S(14), null);
             Invalidate();
         }
 
