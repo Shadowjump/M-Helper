@@ -155,7 +155,7 @@ Without MSI Center, some MSI `Fn` keys do nothing. Click **Hotkeys** on the main
 
 Click **Extra** on the main popup:
 - **Webcam Hardware Power:** Disconnects or reconnects the built-in webcam at the hardware level.
-- **Swap Fn ↔ Windows Key:** Swaps the left `Fn` and `Windows` keys to match desktop keyboards.
+- **Swap Fn ↔ Windows Key:** Swaps the left `Fn` and `Windows` keys to match desktop keyboards. M-Helper remembers your choice and re-applies it when it starts and after sleep, so tick **Run on Startup** if your laptop resets it at every reboot.
 - **Stop & Disable MSI / Restore MSI:** Safely pauses or restores MSI Center background services.
 
 ---

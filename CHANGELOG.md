@@ -1,5 +1,12 @@
 # M-Helper changelog (handoff notes; newest on top)
 
+## 2026-12-11 (Fn/Win swap is remembered; released as v1.0.17)
+- Why: a Prestige 16 AI+ C3MTG goes back to swapped at every boot; M-Helper wrote EC `0xE8` bit 4 once and never again.
+- ini `Kbd.FnWinSwap` (absent until the user uses the switch in Extra). `MainForm.ScheduleReapplyFnWinSwap`: at startup (0.5 s) and resume (2.5 s), up to 4 tries with read-back. Off when the Hardware Switches category is unticked.
+- Users must set the switch once after updating, with Run on Startup ticked.
+- Tested on the A18 (scratch build, reflection, real EC): no key = nothing written; save / reload / re-apply in both directions; original value restored. NOT tested: a real reboot or sleep, the Prestige itself, clicking the checkbox in the window.
+- Next: tester confirmation.
+
 ## 2026-12-10 (Fan reset goes back to each laptop's own curve: audit #18 fixed; released as v1.0.16)
 - `AppSettings.SyncStockFanTable` (called in Program.cs before MainForm): saves the Auto fan table as ini `Fan.Stock_<EC firmware>=cpu;gpu`, first one seen wins, and hands it to `MsiAcpi.SetStockFanTable` on later starts. So Switch Back to Auto is right even when M-Helper starts with a custom curve active.
 - Not saved: a table equal to the user's custom curve. Not taken as stock: the built-in A18 table on any EC other than `182L*` (it is our own old fallback).

@@ -36,6 +36,14 @@ namespace MHelper
 
         private int S(int px) { return (int)Math.Round(px * _dpi); }
 
+        // Some laptops go back to the firmware's own choice at every boot: MainForm re-applies this one.
+        private void SaveFnWinSwap(bool swapped)
+        {
+            _settings.SetExtra(AppSettings.KeyFnWinSwap, swapped);
+            string ignoreErr;
+            _settings.Save(out ignoreErr);
+        }
+
         public ExtraForm(MsiAcpi acpi, AppSettings settings)
         {
             UiFit.Hook(this);
@@ -160,6 +168,7 @@ namespace MHelper
                 {
                     if (_loading || _acpi == null || !_acpi.CanWrite) return;
                     bool ok = _acpi.SetFnWinSwap(_chkFnWinSwap.Checked);
+                    if (ok) SaveFnWinSwap(_chkFnWinSwap.Checked);
                     SetStatus(ok ? (_chkFnWinSwap.Checked ? L.T("Fn ↔ Windows key swap ON.") : L.T("Fn ↔ Windows key swap OFF.")) : L.T("Failed to toggle Fn/Win swap."), !ok);
                     RefreshStateAsync();
                 };

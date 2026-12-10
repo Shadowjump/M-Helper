@@ -949,6 +949,7 @@ namespace MHelper
             {
                 ScheduleAutoApplyCustomFan(500);
             }
+            ScheduleReapplyFnWinSwap(500);
 
             _hotkeys = new HotkeyService(this);
             _hotkeys.KeyPressed += OnHotkeyPressed;
@@ -1007,7 +1008,36 @@ namespace MHelper
                 {
                     ScheduleAutoApplyCustomFan(2500);
                 }
+                ScheduleReapplyFnWinSwap(2500);
             }
+        }
+
+        /// <summary>Puts the user's Fn/Win choice back after a boot or sleep. Nothing is written until they have used the switch.</summary>
+        private void ScheduleReapplyFnWinSwap(int delayMs)
+        {
+            if (_acpi == null || !_acpi.CanWrite) return;
+            if (_settings.GetExtra(AppSettings.KeyFnWinSwap) == null) return;
+
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    Thread.Sleep(delayMs);
+                    for (int attempt = 0; attempt < 4; attempt++)
+                    {
+                        if (attempt > 0) Thread.Sleep(2000);
+                        if (IsDisposed || !_acpi.CanWrite) return;
+                        if (!_settings.GetCategories().ShowHardwareSwitches) return;
+                        bool want;
+                        if (!bool.TryParse(_settings.GetExtra(AppSettings.KeyFnWinSwap), out want)) return;
+
+                        if (!_acpi.SetFnWinSwap(want)) continue;
+                        ExtraSwitchState now = _acpi.ReadExtraSwitches();
+                        if (now.Ok && now.FnWinSwapped == want) return;
+                    }
+                }
+                catch { }
+            });
         }
 
         private void ScheduleAutoApplyCustomFan(int delayMs)

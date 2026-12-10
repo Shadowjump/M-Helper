@@ -121,6 +121,7 @@ namespace MHelper.Hardware
     public sealed class AppSettings : IDisposable
     {
         public const int StabilityGuardWindowMs = 60000;
+        public const string KeyFnWinSwap = "Kbd.FnWinSwap";   // absent until the user touches the switch
 
         private readonly object _gate = new object();
         private readonly string _settingsPath;
