@@ -17,3 +17,9 @@ To finish one: add `"<English>": "<translation>"` to each of the 13 files in `la
 | Key (English) | Where | Context |
 |---|---|---|
 | `Add Ctrl or Alt (only F-keys work alone or with Shift).` | `OverlayForm.cs`, hotkey recorder | Status line in the Overlay window when the recorded hotkey has no Ctrl/Alt and is not an F-key. Replaces `Add Ctrl, Alt or Shift (only F-keys work alone).`, which is no longer used (its rows can be removed from `lang/*.json`). |
+
+## Open (added 2026-12-10, undervolt diagnostics)
+
+| Key (English) | Where | Context |
+|---|---|---|
+| `Undervolt not accepted ({0}). Often Intel Undervolt Protection in the BIOS; details are in the Hardware Report.` | `IntelMsr.cs`, `UvLockedHint` | Status line in Fans + Power after Apply (two short lines, keep it short). {0} = short English technical reason, e.g. `core: status 0x05`. Replaces `Undervolting is blocked on this laptop (...)`, which is no longer used. |

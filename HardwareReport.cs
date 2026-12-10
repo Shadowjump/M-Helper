@@ -240,11 +240,13 @@ namespace MHelper
             else
                 w.WriteLine("  MMIO 0x59A0 (PL1 / PL2) : unavailable ({0})", mErr ?? "unknown");
 
-            int uvCore, uvCache; string uvErr;
-            if (intel.TryReadVoltageOffsets(out uvCore, out uvCache, out uvErr))
-                w.WriteLine("  Voltage offset (0x150)  : core {0} mV | cache {1} mV", uvCore, uvCache);
+            int uvCore, uvCache; string uvRaw, uvErr;
+            if (intel.TryReadVoltageOffsets(out uvCore, out uvCache, out uvRaw, out uvErr))
+                w.WriteLine("  Voltage offset (0x150)  : core {0} mV | cache {1} mV (raw: {2})", uvCore, uvCache, uvRaw);
             else
                 w.WriteLine("  Voltage offset (0x150)  : unavailable ({0})", uvErr ?? "unknown");
+            w.WriteLine("  Last undervolt attempt  : {0}", intel.LastUndervoltAttempt ?? "none since M-Helper started");
+            w.WriteLine("  Hypervisor / VBS        : {0}", DescribeVirtualization());
 
             // What M-Helper was asked to keep vs what the registers hold now: a mismatch means something reset them.
             try
@@ -273,6 +275,36 @@ namespace MHelper
             {
                 w.WriteLine("  CPU power now (1 s)     : unavailable (MSR 0x611 read failed)");
             }
+        }
+
+        /// <summary>Hypervisor, VBS and memory integrity state: a hypervisor can intercept MSR writes such as 0x150.</summary>
+        private static string DescribeVirtualization()
+        {
+            string hv = "unknown", vbs = "unknown", hvci = "unknown";
+            try
+            {
+                using (var q = new ManagementObjectSearcher("SELECT HypervisorPresent FROM Win32_ComputerSystem"))
+                using (ManagementObjectCollection col = q.Get())
+                    foreach (ManagementBaseObject o in col)
+                        using (o) hv = Convert.ToBoolean(o["HypervisorPresent"]) ? "running" : "off";
+            }
+            catch { }
+            try
+            {
+                using (var q = new ManagementObjectSearcher(@"root\Microsoft\Windows\DeviceGuard",
+                    "SELECT VirtualizationBasedSecurityStatus, SecurityServicesRunning FROM Win32_DeviceGuard"))
+                using (ManagementObjectCollection col = q.Get())
+                    foreach (ManagementBaseObject o in col)
+                        using (o)
+                        {
+                            uint st = Convert.ToUInt32(o["VirtualizationBasedSecurityStatus"]);
+                            vbs = st == 2 ? "running" : st == 1 ? "enabled, not running" : "off";
+                            var run = o["SecurityServicesRunning"] as uint[];
+                            if (run != null) hvci = Array.IndexOf(run, 2u) >= 0 ? "running" : "off"; // 2 = memory integrity (HVCI)
+                        }
+            }
+            catch { }
+            return "hypervisor " + hv + " | VBS " + vbs + " | memory integrity " + hvci;
         }
 
         /// <summary>Running programs/services that also write CPU power or temp limits (they can undo M-Helper's).</summary>

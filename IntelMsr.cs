@@ -89,7 +89,7 @@ namespace MHelper.Hardware
         private const uint MsrOcMailbox = 0x00000150;
         private const int PlaneCore = 0;
         private const int PlaneCache = 2;
-        private static readonly string UvLockedHint = L.N("Undervolting is blocked on this laptop (Intel Undervolt Protection in the BIOS, or not supported by this CPU).");
+        private static readonly string UvLockedHint = L.N("Undervolt not accepted ({0}). Often Intel Undervolt Protection in the BIOS; details are in the Hardware Report.");
 
         // Pinned upstream PawnIO.Modules v0.2.12 IntelMCHBAR.bin (read-only MCHBAR access) exact size & SHA-256
         public const int ExpectedMchbarModuleSizeBytes = 13332;
@@ -410,6 +410,8 @@ namespace MHelper.Hardware
             }
         }
 
+        [ThreadStatic] private static int _lastIoError; // Win32 error of the last ExecuteOn on this thread (0 = OK)
+
         private static bool ExecuteOn(SafeFileHandle device, string fnName, long[] inArgs, long[] outArgs)
         {
             if (device == null || device.IsInvalid || device.IsClosed) return false;
@@ -424,6 +426,7 @@ namespace MHelper.Hardware
             uint respLen = resp != null ? (uint)resp.Length : 0u;
             uint returned;
             bool ok = DeviceIoControl(device, IoctlExecuteFn, req, (uint)req.Length, resp, respLen, out returned, IntPtr.Zero);
+            _lastIoError = ok ? 0 : Marshal.GetLastWin32Error();
             if (!ok) return false;
 
             if (resp != null && outArgs.Length > 0)
@@ -579,18 +582,37 @@ namespace MHelper.Hardware
 
         // --- Voltage offset via the OC mailbox (MSR 0x150) ---
 
+        // Diagnostics only (all under _sync). Why the last mailbox call failed: short for the window, long for the report.
+        private string _ocFailShort = "", _ocFailLong = "";
+        private ulong _ocLastReply;
+        private string _lastUvAttempt;
+
+        private bool OcFail(string shortText, string longText)
+        {
+            _ocFailShort = shortText;
+            _ocFailLong = longText;
+            return false;
+        }
+
+        /// <summary>Result of the last undervolt apply in this M-Helper session, for the hardware report. Null = none yet.</summary>
+        public string LastUndervoltAttempt { get { lock (_sync) return _lastUvAttempt; } }
+
         /// <summary>Sends one OC mailbox command and waits for the busy bit (63) to clear. resp bits 39:32 = status (0 = OK).</summary>
         private bool OcMailboxLocked(ulong cmd, out ulong resp)
         {
             resp = 0;
-            if (!WriteMsrLocked(MsrOcMailbox, cmd)) return false;
+            _ocLastReply = 0;
+            if (!WriteMsrLocked(MsrOcMailbox, cmd))
+                return OcFail("driver error " + _lastIoError, string.Format("command 0x{0:X16}: MSR write refused, Win32 error {1}", cmd, _lastIoError));
             for (int i = 0; i < 50; i++)
             {
-                if (!ReadMsrLocked(MsrOcMailbox, out resp)) return false;
+                if (!ReadMsrLocked(MsrOcMailbox, out resp))
+                    return OcFail("driver error " + _lastIoError, string.Format("command 0x{0:X16}: MSR read refused, Win32 error {1}", cmd, _lastIoError));
+                _ocLastReply = resp;
                 if (((resp >> 63) & 1UL) == 0) return true;
                 System.Threading.Thread.Sleep(1);
             }
-            return false;
+            return OcFail("CPU busy", string.Format("command 0x{0:X16}: still busy after 50 polls, reply 0x{1:X16}", cmd, resp));
         }
 
         private bool ReadVoltageOffsetLocked(int plane, out int mv)
@@ -599,7 +621,9 @@ namespace MHelper.Hardware
             ulong resp;
             ulong cmd = (1UL << 63) | ((ulong)plane << 40) | (0x10UL << 32); // 0x10 = read voltage settings
             if (!OcMailboxLocked(cmd, out resp)) return false;
-            if (((resp >> 32) & 0xFFUL) != 0) return false; // mailbox status error
+            ulong status = (resp >> 32) & 0xFFUL;
+            if (status != 0) // mailbox status error
+                return OcFail(string.Format("read status 0x{0:X2}", status), string.Format("command 0x{0:X16}: status 0x{1:X2}, reply 0x{2:X16}", cmd, status, resp));
             int raw = (int)((resp >> 21) & 0x7FFUL);          // 11-bit two's complement, units of 1/1.024 mV
             if (raw >= 0x400) raw -= 0x800;
             mv = (int)Math.Round(raw / 1.024);
@@ -612,24 +636,28 @@ namespace MHelper.Hardware
             ulong cmd = (1UL << 63) | ((ulong)plane << 40) | (0x11UL << 32) | ((ulong)(raw & 0x7FF) << 21); // 0x11 = write
             ulong resp;
             if (!OcMailboxLocked(cmd, out resp)) return false;
-            if (((resp >> 32) & 0xFFUL) != 0) return false;
+            ulong status = (resp >> 32) & 0xFFUL;
+            if (status != 0)
+                return OcFail(string.Format("status 0x{0:X2}", status), string.Format("command 0x{0:X16}: status 0x{1:X2}, reply 0x{2:X16}", cmd, status, resp));
             int rb;
-            return ReadVoltageOffsetLocked(plane, out rb) && Math.Abs(rb - mv) <= 2;
+            if (!ReadVoltageOffsetLocked(plane, out rb)) return false;
+            if (Math.Abs(rb - mv) <= 2) return true;
+            return OcFail(string.Format("reads back {0} mV", rb), string.Format("command 0x{0:X16} accepted (reply 0x{1:X16}) but reads back {2} mV (reply 0x{3:X16})", cmd, resp, rb, _ocLastReply));
         }
 
-        /// <summary>Current core / cache voltage offsets in mV (read-only query of the OC mailbox).</summary>
-        public bool TryReadVoltageOffsets(out int coreMv, out int cacheMv, out string error)
+        /// <summary>Current core / cache voltage offsets in mV (read-only query of the OC mailbox). replies = raw mailbox replies, for the report.</summary>
+        public bool TryReadVoltageOffsets(out int coreMv, out int cacheMv, out string replies, out string error)
         {
             coreMv = cacheMv = 0;
+            replies = "";
             lock (_sync)
             {
                 if (_disposed) { error = "disposed"; return false; }
                 if (!EnsureLoadedLocked(out error)) return false;
-                if (!ReadVoltageOffsetLocked(PlaneCore, out coreMv) || !ReadVoltageOffsetLocked(PlaneCache, out cacheMv))
-                {
-                    error = "OC mailbox not available on this CPU";
-                    return false;
-                }
+                if (!ReadVoltageOffsetLocked(PlaneCore, out coreMv)) { error = "core: " + _ocFailLong; return false; }
+                replies = string.Format("core 0x{0:X16}", _ocLastReply);
+                if (!ReadVoltageOffsetLocked(PlaneCache, out cacheMv)) { error = replies + ", cache: " + _ocFailLong; return false; }
+                replies += string.Format(" | cache 0x{0:X16}", _ocLastReply);
                 error = null;
                 return true;
             }
@@ -815,6 +843,7 @@ namespace MHelper.Hardware
 
                 // --- 3. Core + cache voltage offset (undervolt) via OC mailbox (MSR 0x150) ---
                 bool uvBlocked = false;
+                string uvShort = "", uvLong = ""; // the first failure; taken before the restore writes, which can fail too
                 if (undervoltMv.HasValue)
                 {
                     int target = Math.Max(MinUvMv, Math.Min(MaxUvMv, undervoltMv.Value));
@@ -822,6 +851,7 @@ namespace MHelper.Hardware
                     int oldCore, oldCache;
                     if (!ReadVoltageOffsetLocked(PlaneCore, out oldCore) || !ReadVoltageOffsetLocked(PlaneCache, out oldCache))
                     {
+                        uvShort = "read: " + _ocFailShort; uvLong = "reading the current offsets, " + _ocFailLong;
                         uvBlocked = true;
                     }
                     else
@@ -829,11 +859,13 @@ namespace MHelper.Hardware
                         anyWritten = true;   // from here a failed write or a best-effort restore may still have landed
                         if (!WriteVoltageOffsetLocked(PlaneCore, target))
                         {
+                            uvShort = "core: " + _ocFailShort; uvLong = "core write, " + _ocFailLong;
                             WriteVoltageOffsetLocked(PlaneCore, oldCore); // best-effort restore
                             uvBlocked = true;
                         }
                         else if (!WriteVoltageOffsetLocked(PlaneCache, targetCache))
                         {
+                            uvShort = "cache: " + _ocFailShort; uvLong = "cache write (core was accepted), " + _ocFailLong;
                             WriteVoltageOffsetLocked(PlaneCore, oldCore); // all or nothing: put core back too
                             WriteVoltageOffsetLocked(PlaneCache, oldCache);
                             uvBlocked = true;
@@ -845,12 +877,14 @@ namespace MHelper.Hardware
                                 : L.FI("Undervolt core {0} / cache {1} mV", target, targetCache));
                         }
                     }
+                    _lastUvAttempt = string.Format("{0:HH:mm} UTC, asked core {1} / cache {2} mV: {3}", DateTime.UtcNow, target, targetCache,
+                        uvBlocked ? "FAILED at " + uvLong : "OK");
                 }
 
                 // Show the BIOS unlock hint once, even when both power and temp limits are locked.
                 string biosHint = biosFailure ? " " + L.T(BiosUnlockHint) : "";
                 // A blocked undervolt is reported but does not fail PL/temp limits that did apply.
-                string uvNote = uvBlocked ? " " + L.T(UvLockedHint) : "";
+                string uvNote = uvBlocked ? " " + L.F(UvLockedHint, uvShort) : "";
                 if (failures.Count == 0 && applied.Count > 0)
                     return new IntelApplyResult { Ok = true, Summary = string.Join(", ", applied.ToArray()) + (uvBlocked ? "." : "") + uvNote, PowerLimitsChanged = plChanged, UndervoltBlocked = uvBlocked, AnythingApplied = true, EffectivePl2W = effectivePl2 };
                 if (applied.Count > 0)
