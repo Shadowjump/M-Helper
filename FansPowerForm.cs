@@ -1252,6 +1252,17 @@ namespace MHelper
                 uvChecked = false;
             }
 
+            // The BIOS refused some limits but the others applied: untick the refused ones (they would fail on
+            // every boot too) and keep auto-apply on for the rest.
+            bool usable = res.Ok || res.PartlyApplied;
+            if (res.PartlyApplied)
+            {
+                _loading = true;
+                if (res.TempBlocked) _chkTemp.Checked = false;
+                if (res.PowerLimitsBlocked) { _chkCo.Checked = false; _chkTdp.Checked = false; }
+                _loading = false;
+            }
+
             // PL2 below PL1 is raised to PL1 by the CPU: show and remember the PL2 actually written, or the live
             // poll reports "Something changed your limits again".
             if (res.EffectivePl2W.HasValue && _chkTdp.Checked)
@@ -1261,8 +1272,8 @@ namespace MHelper
                 _intelWantPl2 = res.EffectivePl2W;
             }
 
-            bool enableAuto = _chkAutoApply.Checked && res.Ok;
-            if (_chkAutoApply.Checked && !res.Ok)
+            bool enableAuto = _chkAutoApply.Checked && usable;
+            if (_chkAutoApply.Checked && !usable)
             {
                 _loading = true;
                 _chkAutoApply.Checked = false;
@@ -1279,7 +1290,7 @@ namespace MHelper
             string saveErr;
             bool saved = _settings.Save(out saveErr);
 
-            if (!res.Ok)
+            if (!usable)
             {
                 _lblRyzenResult.Text = res.Summary;
                 _lblRyzenResult.ForeColor = AccentAmber;
@@ -1291,14 +1302,15 @@ namespace MHelper
             }
             else
             {
-                SetAppliedMessage(res.Summary, enableAuto);
-                if (res.UndervoltBlocked) _lblRyzenResult.ForeColor = AccentAmber;
+                SetAppliedMessage(res.PartlyApplied ? res.AppliedText : res.Summary, enableAuto);
+                if (res.PartlyApplied) _lblRyzenResult.Text += " " + res.RefusedText;
+                if (res.UndervoltBlocked || res.PartlyApplied) _lblRyzenResult.ForeColor = AccentAmber;
             }
 
             // Remember what was applied so the live poll can tell when something else resets it.
-            if (res.Ok)
+            if (usable)
             {
-                if (res.PowerLimitsChanged && saved) _lblRyzenResult.Text += " " + L.T(IntelApplyResult.HwinfoHint);
+                if (res.Ok && res.PowerLimitsChanged && saved) _lblRyzenResult.Text += " " + L.T(IntelApplyResult.HwinfoHint);
                 _intelWantPl1 = _chkCo.Checked ? (int?)_sldCo.Value : null;
                 _intelWantPl2 = _chkTdp.Checked ? (res.EffectivePl2W ?? (int?)_sldTdp.Value) : null;
                 _intelWantTemp = _chkTemp.Checked ? (int?)_sldTemp.Value : null;

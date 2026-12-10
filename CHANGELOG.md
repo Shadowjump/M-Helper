@@ -1,5 +1,12 @@
 # M-Helper changelog (handoff notes; newest on top)
 
+## 2026-12-11 (Intel: a BIOS-locked limit no longer turns Auto-apply off; released as v1.0.19)
+- Why: Vector 16 HX AI A2XWHG (255HX) has the temp limit locked. Every preset also sets the temp limit, so Apply counted as failed and unticked Auto-apply, and the PL1/PL2 that did land were lost at reboot.
+- `IntelApplyResult.PartlyApplied` / `TempBlocked` / `PowerLimitsBlocked` (`IntelMsr.cs`): some options applied and every failure was a BIOS refusal. `ApplyIntelTuning` then unticks the refused options and keeps Auto-apply for the rest. Other failures (read errors) and Ryzen: unchanged. `Ok` stays false, so the CLI still exits 1.
+- Tested: real build; the real Fans + Power form over simulated MSRs, 8 cases, saved ini checked. NOT tested: on a real Intel laptop.
+- Already-affected users must tick Auto-apply and Apply once after updating.
+- Next: tester confirmation.
+
 ## 2026-12-11 (Windows scroll when taller than the screen; GPU reading hidden without a dGPU; released as v1.0.18)
 - Tester report: at 150% text the windows ran off the screen. Settings was 1300 px tall (96 DPI units), Overlay 997; only the main window and Fans + Power could scroll.
 - `UiScroll.SetHeight(form, bottom, footer)` (Lang.cs) replaces the final `ClientSize =` in Settings, Overlay, Hotkeys, Keyboard RGB, GPU Tuning, Extra, Updates. Too tall = content moves into a scroll panel under the header; Settings' buttons are a fixed footer. Windows that fit are untouched. New windows: use it too, and keep relayout positions relative to other controls.

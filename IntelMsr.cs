@@ -20,6 +20,12 @@ namespace MHelper.Hardware
         public bool UndervoltBlocked;
         /// <summary>At least one MSR / OC-mailbox write may have changed the hardware (also when Ok is false: partial apply).</summary>
         public bool AnythingApplied;
+        /// <summary>PL1/PL2 or the temp limit was refused by the BIOS (not a one-off read error).</summary>
+        public bool PowerLimitsBlocked, TempBlocked;
+        /// <summary>Some options applied and every failure was a BIOS refusal: the applied ones are safe to auto-apply.</summary>
+        public bool PartlyApplied;
+        /// <summary>PartlyApplied only: what applied, and what was refused with the unlock hint (both translated).</summary>
+        public string AppliedText, RefusedText;
         /// <summary>PL2 in watts actually written and verified (may be higher than requested: PL2 is raised to match PL1). Null when PL2 was not written.</summary>
         public int? EffectivePl2W;
 
@@ -664,7 +670,7 @@ namespace MHelper.Hardware
 
                 var applied = new List<string>();
                 var failures = new List<string>();
-                bool biosFailure = false;   // a failure caused by a BIOS lock: add the unlock hint once
+                bool plBlocked = false, tempBlocked = false;   // refused by the BIOS: adds the unlock hint once
                 bool plChanged = false;
                 bool anyWritten = false;    // crash guard: a write went through, even if its read-back then failed
                 int? effectivePl2 = null;
@@ -680,7 +686,7 @@ namespace MHelper.Hardware
                     else if (((r610 >> 63) & 1UL) != 0)
                     {
                         failures.Add(L.T("Power limits are locked by the BIOS."));
-                        biosFailure = true;
+                        plBlocked = true;
                     }
                     else
                     {
@@ -716,7 +722,7 @@ namespace MHelper.Hardware
                         if (!WriteMsrLocked(MsrPkgPowerLimit, next610))
                         {
                             failures.Add(L.T("Power limits were rejected by the BIOS."));
-                            biosFailure = true;
+                            plBlocked = true;
                         }
                         else
                         {
@@ -751,7 +757,7 @@ namespace MHelper.Hardware
                                 else
                                 {
                                     failures.Add(L.T("Power limits were ignored by the BIOS."));
-                                    biosFailure = true;
+                                    plBlocked = true;
                                 }
                             }
                         }
@@ -785,7 +791,7 @@ namespace MHelper.Hardware
                             if (!WriteMsrLocked(MsrTemperatureTarget, next1a2))
                             {
                                 failures.Add(L.T("Temp limit was rejected by the BIOS."));
-                                biosFailure = true;
+                                tempBlocked = true;
                             }
                             else
                             {
@@ -805,7 +811,7 @@ namespace MHelper.Hardware
                                     else
                                     {
                                         failures.Add(L.T("Temp limit is locked by the BIOS."));
-                                        biosFailure = true;
+                                        tempBlocked = true;
                                     }
                                 }
                             }
@@ -848,13 +854,20 @@ namespace MHelper.Hardware
                 }
 
                 // Show the BIOS unlock hint once, even when both power and temp limits are locked.
-                string biosHint = biosFailure ? " " + L.T(BiosUnlockHint) : "";
+                string biosHint = plBlocked || tempBlocked ? " " + L.T(BiosUnlockHint) : "";
                 // A blocked undervolt is reported but does not fail PL/temp limits that did apply.
                 string uvNote = uvBlocked ? " " + L.T(UvLockedHint) : "";
                 if (failures.Count == 0 && applied.Count > 0)
                     return new IntelApplyResult { Ok = true, Summary = string.Join(", ", applied.ToArray()) + (uvBlocked ? "." : "") + uvNote, PowerLimitsChanged = plChanged, UndervoltBlocked = uvBlocked, AnythingApplied = true, EffectivePl2W = effectivePl2 };
                 if (applied.Count > 0)
-                    return new IntelApplyResult { Ok = false, Summary = L.F("Partly applied ({0}). {1}", string.Join(", ", applied.ToArray()), string.Join(" ", failures.ToArray()) + biosHint + uvNote), PowerLimitsChanged = plChanged, UndervoltBlocked = uvBlocked, AnythingApplied = true, EffectivePl2W = effectivePl2 };
+                {
+                    string appliedText = string.Join(", ", applied.ToArray());
+                    string refusedText = string.Join(" ", failures.ToArray()) + biosHint + uvNote;
+                    // PL1/PL2 and the temp limit each add at most one failure, so equal counts = only BIOS refusals.
+                    bool onlyRefusals = failures.Count == (plBlocked ? 1 : 0) + (tempBlocked ? 1 : 0);
+                    return new IntelApplyResult { Ok = false, Summary = L.F("Partly applied ({0}). {1}", appliedText, refusedText), PowerLimitsChanged = plChanged, UndervoltBlocked = uvBlocked, AnythingApplied = true, EffectivePl2W = effectivePl2,
+                        PowerLimitsBlocked = plBlocked, TempBlocked = tempBlocked, PartlyApplied = onlyRefusals, AppliedText = appliedText, RefusedText = refusedText };
+                }
                 return new IntelApplyResult { Ok = false, Summary = (string.Join(" ", failures.ToArray()) + biosHint + uvNote).Trim(), UndervoltBlocked = uvBlocked, AnythingApplied = anyWritten };
             }
         }
