@@ -139,6 +139,7 @@ namespace MHelper
                         using (var intel = new IntelMsrController())
                         using (var rgb = new KeyboardRgbController())
                         {
+                            settings.SyncStockFanTable(acpi);   // before MainForm auto-applies a custom curve
                             bool startHidden = isTrayLaunch;
                             Application.Run(new MainForm(acpi, smu, intel, rgb, settings, activateEvent, acpiError, startHidden));
                         }

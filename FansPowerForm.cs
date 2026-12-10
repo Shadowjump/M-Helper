@@ -844,8 +844,11 @@ namespace MHelper
                                 _liveCoolerBoost = false;
                             }
                             UpdateManualFanLabels();
-                            _lblFanResult.Text = L.T("Automatic fan control restored — fans will slow down over a few seconds.");
-                            _lblFanResult.ForeColor = AccentGreen;
+                            bool ownTable = _acpi.StockFanTableKnown;
+                            _lblFanResult.Text = ownTable
+                                ? L.T("Automatic fan control restored — fans will slow down over a few seconds.")
+                                : L.T("Fans are on automatic. Restart the laptop to get its own fan curve back.");
+                            _lblFanResult.ForeColor = ownTable ? AccentGreen : AccentAmber;
                         }
                         else
                         {

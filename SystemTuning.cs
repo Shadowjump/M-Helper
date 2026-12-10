@@ -126,6 +126,7 @@ namespace MHelper.Hardware
         private readonly string _settingsPath;
         private readonly Dictionary<string, int> _msiServiceOriginalStart = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         // Namespaced feature settings ("Area.Key", e.g. "Gpu.CoreMhz", "Ovl.Row1Color"): kept as text, written back as-is.
+        private bool _loadedFromFile;   // false = no ini yet, or it could not be read (then these are only defaults)
         private readonly SortedDictionary<string, string> _extra = new SortedDictionary<string, string>(StringComparer.Ordinal);
         private UiCategorySettings _categories = new UiCategorySettings();
         private Timer _stabilityTimer;
@@ -631,9 +632,54 @@ namespace MHelper.Hardware
             }
         }
 
+        /// <summary>
+        /// Remembers the laptop's own Auto fan table (one ini line per EC firmware), so "back to Auto" restores it even
+        /// when M-Helper starts while a custom curve is active and cannot read it. The first table seen wins: later ones
+        /// could be a custom table another tool left under Auto. Call once, before anything writes the fans.
+        /// </summary>
+        public void SyncStockFanTable(MsiAcpi acpi)
+        {
+            if (acpi == null || !acpi.CanWrite || string.IsNullOrEmpty(acpi.EcFirmware)) return;
+            var key = new StringBuilder("Fan.Stock_");
+            foreach (char ch in acpi.EcFirmware)
+                key.Append((ch >= '0' && ch <= '9') || (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') ? ch : '_');
+
+            int[] cpu, gpu;
+            string[] saved = (GetExtra(key.ToString()) ?? "").Split(';');
+            if (saved.Length == 2 && TryParseSeven(saved[0], out cpu) && TryParseSeven(saved[1], out gpu)
+                && acpi.SetStockFanTable(cpu, gpu)) return;
+
+            if (!acpi.TryGetStockFanTable(out cpu, out gpu)) return;
+            lock (_gate)
+            {
+                // The user's own curve sitting under Auto: not proof of what the laptop's table is, so do not keep it.
+                if (SameCurve(cpu, _customFanCpuSpeeds) && SameCurve(gpu, _customFanGpuSpeeds)) return;
+            }
+            SetExtra(key.ToString(), FormatFanCurve(cpu) + ";" + FormatFanCurve(gpu));
+            // No ini yet, or it could not be read: saving now would write defaults over the user's settings.
+            // The line then goes out with the next ordinary save.
+            if (!_loadedFromFile) return;
+            string ignoreErr;
+            Save(out ignoreErr);
+        }
+
+        private static bool SameCurve(int[] a, int[] b)
+        {
+            if (a == null || b == null || a.Length != b.Length) return false;
+            for (int i = 0; i < a.Length; i++) if (a[i] != b[i]) return false;
+            return true;
+        }
+
         private static bool TryParseFanCurve(string raw, out int[] speeds)
         {
-            speeds = null;
+            int[] parsed;
+            speeds = TryParseSeven(raw, out parsed) ? MsiAcpi.SanitizeFanSpeeds(parsed) : null;
+            return speeds != null;
+        }
+
+        private static bool TryParseSeven(string raw, out int[] values)
+        {
+            values = null;
             if (string.IsNullOrEmpty(raw)) return false;
             string[] parts = raw.Split(',');
             if (parts.Length != 7) return false;
@@ -645,7 +691,7 @@ namespace MHelper.Hardware
                     return false;
                 parsed[i] = val;
             }
-            speeds = MsiAcpi.SanitizeFanSpeeds(parsed);
+            values = parsed;
             return true;
         }
 
@@ -788,6 +834,7 @@ namespace MHelper.Hardware
 
                     ParseKey(s, k, v);
                 }
+                s._loadedFromFile = true;
 
                 if (!s._categories.ShowRyzenTuning)
                 {

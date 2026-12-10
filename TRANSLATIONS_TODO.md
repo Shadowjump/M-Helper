@@ -17,3 +17,9 @@ To finish one: add `"<English>": "<translation>"` to each of the 13 files in `la
 | Key (English) | Where | Context |
 |---|---|---|
 | `Add Ctrl or Alt (only F-keys work alone or with Shift).` | `OverlayForm.cs`, hotkey recorder | Status line in the Overlay window when the recorded hotkey has no Ctrl/Alt and is not an F-key. Replaces `Add Ctrl, Alt or Shift (only F-keys work alone).`, which is no longer used (its rows can be removed from `lang/*.json`). |
+
+## Open (added 2026-12-10, fan reset fix, v1.0.16)
+
+| Key (English) | Where | Context |
+|---|---|---|
+| `Fans are on automatic. Restart the laptop to get its own fan curve back.` | `FansPowerForm.cs` (Switch Back to Auto), `MainForm.cs` (`ApplyFanMode`) | Amber status line after switching the fans back to automatic, only when M-Helper does not know the laptop's original fan curve. |

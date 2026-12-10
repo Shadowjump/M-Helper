@@ -434,8 +434,63 @@ namespace MHelper.Hardware
             }
 
             if (c[0] == c[1] && c[1] == c[2] && c[2] == c[3]) return;
+            if (!IsPlausibleStockTable(c) || !IsPlausibleStockTable(g)) return;
+            // On any other model this exact table is what an earlier fallback restore wrote, not the laptop's own.
+            if (!BuiltInTableIsOwn && IsBuiltInTable(c, g)) return;
             _stockAutoCpu = c;
             _stockAutoGpu = g;
+        }
+
+        /// <summary>The built-in default tables were read from the Vector A18 (EC 182L...); elsewhere they are only a fallback.</summary>
+        private bool BuiltInTableIsOwn
+        {
+            get { return EcFirmware != null && EcFirmware.StartsWith("182L", StringComparison.Ordinal); }
+        }
+
+        private static bool IsBuiltInTable(byte[] cpu, byte[] gpu)
+        {
+            for (int i = 0; i < 7; i++)
+                if (cpu[i] != DefaultAutoCpuSpeeds[i] || gpu[i] != DefaultAutoGpuSpeeds[i]) return false;
+            return true;
+        }
+
+        private static bool IsPlausibleStockTable(byte[] speeds)
+        {
+            foreach (byte b in speeds) if (b > MaxFanSpeedPct) return false;
+            return speeds[6] > 0;
+        }
+
+        /// <summary>True when going back to Auto/Silent writes this laptop's own fan table, not the built-in fallback.</summary>
+        public bool StockFanTableKnown
+        {
+            get { return (_stockAutoCpu != null && _stockAutoGpu != null) || BuiltInTableIsOwn; }
+        }
+
+        /// <summary>The laptop's own Auto fan table, if it has been read (see SetStockFanTable).</summary>
+        public bool TryGetStockFanTable(out int[] cpu, out int[] gpu)
+        {
+            byte[] c = _stockAutoCpu, g = _stockAutoGpu;
+            cpu = c == null ? null : Array.ConvertAll(c, delegate(byte b) { return (int)b; });
+            gpu = g == null ? null : Array.ConvertAll(g, delegate(byte b) { return (int)b; });
+            return cpu != null && gpu != null;
+        }
+
+        /// <summary>Uses the Auto fan table saved on an earlier start. Call before anything writes the fans.</summary>
+        public bool SetStockFanTable(int[] cpu, int[] gpu)
+        {
+            if (cpu == null || gpu == null || cpu.Length != 7 || gpu.Length != 7) return false;
+            var c = new byte[7];
+            var g = new byte[7];
+            for (int i = 0; i < 7; i++)
+            {
+                if (cpu[i] < 0 || cpu[i] > MaxFanSpeedPct || gpu[i] < 0 || gpu[i] > MaxFanSpeedPct) return false;
+                c[i] = (byte)cpu[i];
+                g[i] = (byte)gpu[i];
+            }
+            if (!IsPlausibleStockTable(c) || !IsPlausibleStockTable(g)) return false;
+            _stockAutoCpu = c;
+            _stockAutoGpu = g;
+            return true;
         }
 
         private static bool TryBind(string acpiClassName, string pkgClassName, out ManagementScope scope, out ManagementObject inst, out ManagementClass pkgClass, out string error)
@@ -999,9 +1054,9 @@ namespace MHelper.Hardware
 
         /// <summary>
         /// Clears Cooler Boost, writes the speed tables, then switches to Auto/Silent. Tables: cpuSpeeds/gpuSpeeds if given
-        /// (read from this EC earlier, written as-is), else the stock Auto tables captured this session, else the
-        /// built-in A18 defaults (every slot at or above MinSafeFanFloor; kept: skipping the write would leave the custom
-        /// table live under Auto, and the next stock capture would take it as stock).
+        /// (read from this EC earlier, written as-is), else this laptop's own Auto tables (captured now or saved on an
+        /// earlier start, see AppSettings.SyncStockFanTable), else the built-in A18 defaults. That last case is only a
+        /// laptop that has never started M-Helper in Auto; skipping the write would leave the custom table live under Auto.
         /// </summary>
         public bool RestoreAutoFanMode(FanMode targetMode = FanMode.Auto, int[] cpuSpeeds = null, int[] gpuSpeeds = null)
         {

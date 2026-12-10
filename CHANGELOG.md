@@ -1,5 +1,19 @@
 # M-Helper changelog (handoff notes; newest on top)
 
+## 2026-12-10 (Fan reset goes back to each laptop's own curve: audit #18 fixed; released as v1.0.16)
+- `AppSettings.SyncStockFanTable` (called in Program.cs before MainForm): saves the Auto fan table as ini `Fan.Stock_<EC firmware>=cpu;gpu`, first one seen wins, and hands it to `MsiAcpi.SetStockFanTable` on later starts. So Switch Back to Auto is right even when M-Helper starts with a custom curve active.
+- Not saved: a table equal to the user's custom curve. Not taken as stock: the built-in A18 table on any EC other than `182L*` (it is our own old fallback).
+- Nothing known yet (first start of this version with a custom curve on): still the A18 fallback, but both reset buttons now say to restart the laptop (`StockFanTableKnown`).
+- 1 new UI string in `TRANSLATIONS_TODO.md`.
+- Tested on the A18 (scratch build, reflection): save / reload / damaged ini line / rejected A18 table; one real EC restore with the Titan's numbers read back right, then the A18's own put back. NOT tested: another laptop, the two new messages on screen, whether every EC reloads its own table on restart, whether the stock table differs per performance mode.
+- Released as v1.0.16 (tag push -> Actions); this is the only change in it.
+- Next: tester confirmation on a non-A18 laptop.
+
+## 2026-12-10 (Titan 18 HX AI A2XWJG: first report; analysis only, no code)
+- MS-1824, 285HX, EC 1824EMS1.108, v1.0.13 without PawnIO: EC map standard, Write Safety OK, MUX reads. No Intel limit / lock / undervolt data. Fans were off, so RPM is unproven. Keyboard has `1038:1122` (KLC PID), layout unverified.
+- Audit #18 matters here: this Titan's Auto table (presumed stock) tops out at 75 %, the built-in A18 fallback at 65 %. Starting M-Helper with a custom curve active and then Switch Back to Auto would leave weaker cooling. Fixed, see the entry above.
+- Next: tester sends a v1.0.15 report with PawnIO, before tuning.
+
 ## 2026-12-09 (EC dump tool for laptops without MSI ACPI-WMI)
 - Why: Reddit tester, Alpha 15 B5EEK (Ryzen 5800H, BIOS E158LAMS.108): M-Helper report says `MSI ACPI-WMI: NOT AVAILABLE (Not supported)`, so no EC dump. msi-ec already maps this EC firmware (`158LEMS1.1`, conf G1_2: shift 0xF2, fan mode 0xF4, charge 0xEF, cooler boost 0x98 bit 7) = different addresses from the WMI2 models M-Helper supports.
 - New `tools/ec-dumper/` (own `build.ps1`, single exe `M-Helper-EC-Dump.exe`, admin manifest, LpcACPIEC.bin from PawnIO.Modules 0.2.12 embedded + SHA-256 pinned). Read-only: system block, PNP0C14/PNP0C09 devices, `_WDG` GUID blocks parsed from DSDT/SSDT, root\WMI bind tests + class definitions (no method called), EC RAM 0x00-0xFF over ports 0x62/0x66 (RD_EC 0x80 only, `Global\Access_EC` mutex, two passes), DSDT as gzip+base64. Writes `M-Helper-EC-dump.txt` to the Desktop (~37 KB on the A18), opens Notepad. `--quiet --out <path>` for tests.

@@ -2750,7 +2750,10 @@ namespace MHelper
                 string ignoreErr;
                 _settings.Save(out ignoreErr);
             }
-            SetStatus(ok ? L.F("Fan mode set to {0}.", FanModeName(mode)) : L.T("Failed to set fan mode."), !ok);
+            if (ok && mode != FanMode.Advanced && !_acpi.StockFanTableKnown)
+                SetStatus(L.T("Fans are on automatic. Restart the laptop to get its own fan curve back."), true);
+            else
+                SetStatus(ok ? L.F("Fan mode set to {0}.", FanModeName(mode)) : L.T("Failed to set fan mode."), !ok);
             RefreshHardwareStateAsync(false);
         }
 
