@@ -1,7 +1,7 @@
 # M-Helper
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-[![Release](https://img.shields.io/badge/Release-v1.0.21-E11D48)](https://github.com/Shadowjump/M-Helper/releases/latest)
+[![Release](https://img.shields.io/badge/Release-v1.0.22-E11D48)](https://github.com/Shadowjump/M-Helper/releases/latest)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D4)](https://github.com/Shadowjump/M-Helper)
 [![HVCI Compatible](https://img.shields.io/badge/HVCI%20%2F%20Core%20Isolation-Compatible-10B981)](SECURITY.md)
 
@@ -200,6 +200,17 @@ M-Helper stands on the shoulders of awesome open-source projects and hardware re
 - **[OpenRGB](https://gitlab.com/CalcProgrammer1/OpenRGB)** (`MSIKeyboard1565Controller`), **[LightShow](https://github.com/nixfred/lightshow)** (`nixfred`), & **[mystickeys](https://github.com/blue0x1/mystickeys)** (`blue0x1`): Documentation of MSI's 64-byte USB HID Mystic Light keyboard protocol (`0DB0:1605` / `MS-1565` / `MS-1603` / `MS-1801`).
 
 See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for full license attributions and checksums.
+
+### Testers
+
+Thank you to everyone who tries M-Helper on their own laptop and reports back:
+
+- **[tomek98543](https://github.com/tomek98543)** (Vector 16 HX AI): Intel power limits, undervolting and separate fan control ([#1](https://github.com/Shadowjump/M-Helper/issues/1))
+- **[cesarcamps](https://github.com/cesarcamps)** (Crosshair A16 HX): hardware report ([#2](https://github.com/Shadowjump/M-Helper/issues/2))
+- **[juniorventer1200-byte](https://github.com/juniorventer1200-byte)** (Crosshair 17 HX AI): keyboard colours and hotkeys ([#3](https://github.com/Shadowjump/M-Helper/issues/3))
+- **[raizt88](https://github.com/raizt88)** (Stealth A16 AI+): SteelSeries keyboard report ([#4](https://github.com/Shadowjump/M-Helper/issues/4))
+
+Helped test and want to be listed, or listed and want to be removed? Message **u/Shadowjump** on Reddit or open an issue.
 
 ---
 

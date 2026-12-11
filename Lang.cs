@@ -484,36 +484,29 @@ namespace MHelper
             }
             f.Controls.Add(st.Body);
             if (footer != null) { st.Body.TabIndex = footer.TabIndex; footer.TabIndex++; }   // buttons stay last in tab order
-            HookCombos(st.Body);
         }
 
-        // The wheel over a closed drop-down would change its choice while scrolling past it.
-        private static void HookCombos(Control parent)
+        /// <summary>
+        /// For drop-downs and number boxes, which change their value on the mouse wheel: a scroll (easily an accidental
+        /// touchpad one) must never change a setting. It scrolls the window instead, or does nothing when all of it fits.
+        /// An open drop-down list still scrolls. ModernSlider ignores the wheel by itself.
+        /// </summary>
+        public static void KeepWheelOff(Control c)
         {
-            foreach (Control c in parent.Controls)
+            c.MouseWheel += delegate(object sender, MouseEventArgs e)
             {
                 var cb = c as ComboBox;
-                if (cb == null) { HookCombos(c); continue; }
-                cb.MouseWheel += delegate(object sender, MouseEventArgs e)
+                var he = e as HandledMouseEventArgs;
+                if (he == null || (cb != null && cb.DroppedDown)) return;
+                he.Handled = true;
+                for (Control p = c.Parent; p != null; p = p.Parent)
                 {
-                    Panel body = ScrollPanelOf(cb);
-                    var he = e as HandledMouseEventArgs;
-                    if (cb.DroppedDown || body == null || he == null) return;
-                    he.Handled = true;
-                    body.AutoScrollPosition = new Point(0, -body.AutoScrollPosition.Y - e.Delta);
-                };
-            }
-        }
-
-        /// <summary>True when the control sits in a window that is scrolling because it does not fit the screen.</summary>
-        public static bool ScrollsAround(Control c) { return ScrollPanelOf(c) != null; }
-
-        private static Panel ScrollPanelOf(Control c)
-        {
-            Form f = c.FindForm();
-            State st;
-            if (f == null || !States.TryGetValue(f, out st) || st.Body == null || !st.Body.AutoScroll) return null;
-            return st.Body.Contains(c) ? st.Body : null;
+                    var sc = p as ScrollableControl;
+                    if (sc == null || !sc.AutoScroll) continue;
+                    sc.AutoScrollPosition = new Point(-sc.AutoScrollPosition.X, -sc.AutoScrollPosition.Y - e.Delta);
+                    return;
+                }
+            };
         }
     }
 }

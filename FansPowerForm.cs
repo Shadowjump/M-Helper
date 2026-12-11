@@ -1834,12 +1834,11 @@ namespace MHelper
             }
         }
 
-        // Wheel and arrow/Home/End keys move a slider without IsDragging, so the label refresh snapped it back to the
+        // Arrow/Home/End keys move a slider without IsDragging, so the label refresh snapped it back to the
         // live speed before ValueCommitted applied it. ModernSlider raises these events before it moves: flag the
         // change as user input until this message is handled. Programmatic refreshes never set the flag.
         private void HookFanSliderInput(ModernSlider s)
         {
-            s.MouseWheel += delegate { MarkFanKeyInput(); };
             s.KeyDown += delegate { MarkFanKeyInput(); };
         }
 
@@ -2046,7 +2045,7 @@ namespace MHelper
 
         private NumericUpDown CreateFanInput(int x, int y, int w, int val, bool enabled)
         {
-            return new NumericUpDown
+            var n = new NumericUpDown
             {
                 Minimum = 0, Maximum = MsiAcpi.MaxFanSpeedPct, Increment = 5,
                 Value = Math.Max(0, Math.Min(MsiAcpi.MaxFanSpeedPct, val)),
@@ -2056,6 +2055,8 @@ namespace MHelper
                 BorderStyle = BorderStyle.FixedSingle,
                 TextAlign = HorizontalAlignment.Center
             };
+            UiScroll.KeepWheelOff(n);
+            return n;
         }
 
         private void StyleButton(Button btn, bool active, Color activeColor)

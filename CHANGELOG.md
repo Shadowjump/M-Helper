@@ -1,5 +1,12 @@
 # M-Helper changelog (handoff notes; newest on top)
 
+## 2026-12-11 (The mouse wheel / touchpad scroll never changes a setting; README Testers section; released as v1.0.22)
+- Tester report (Prestige 16 AI+): a touchpad scroll over a slider changes it. The v1.0.18 guard only knew `UiScroll` windows; Fans + Power and the main window scroll by themselves, so their sliders still moved. Fan speed and battery limit were applied at once; CPU limits only with Apply.
+- `ModernSlider` no longer handles the wheel (the window scrolls instead). `UiScroll.KeepWheelOff(control)` does the same for the fan-curve number boxes and the Settings drop-downs (an open list still scrolls). New drop-downs / number boxes: call it too. `ScrollsAround` is gone. Click, drag and arrow keys work as before.
+- README: "Testers" under Credits. Only people who posted on GitHub so far; ask the others before adding them.
+- Tested (scratch build): real wheel messages to every slider / box / drop-down of Fans + Power and Settings, fitting and scrolling, plus a slider in a self-scrolling window like the main one: 1180 checks pass, the old code fails 425. NOT tested: a real touchpad, the Intel sliders (same class), the real main window.
+- Next: tester confirmation.
+
 ## 2026-12-11 (GPU card says why the MUX buttons are locked; released as v1.0.21)
 - Tester report (Alpha 17 C7VG): all three buttons greyed, text only "Active: MSHybrid". Their `MsiDCVarData[5]` is 0x00 (firmware flag off).
 - `MainForm.RenderHardwareState`: flag off = "Firmware reports GPU MUX switch is not supported."; EC writes locked = "EC writes are disabled on this system." Both amber, both already translated. A pending switch still shows first. The label ends in "…" when too long.

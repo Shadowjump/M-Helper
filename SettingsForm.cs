@@ -346,6 +346,7 @@ namespace MHelper
             };
             c.Items.AddRange(items);
             c.SelectedIndex = 0;
+            UiScroll.KeepWheelOff(c);
             // Owner-drawn so the closed box and the list stay dark.
             c.DrawMode = DrawMode.OwnerDrawFixed;
             c.DrawItem += (s, e) =>

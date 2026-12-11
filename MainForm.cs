@@ -290,7 +290,8 @@ namespace MHelper
 
     /// <summary>
     /// Minimal dark-themed slider replacing legacy white Win32 TrackBar.
-    /// Supports click-to-seek, drag, mouse wheel, keyboard arrows, and step snapping.
+    /// Supports click-to-seek, drag, keyboard arrows, and step snapping. Deliberately not the mouse wheel: a touchpad
+    /// scroll over a slider would change a fan or power value by accident. The wheel goes on to the window, which scrolls.
     /// </summary>
     internal sealed class ModernSlider : Control
     {
@@ -478,18 +479,6 @@ namespace MHelper
                 Invalidate();
                 if (ValueCommitted != null) ValueCommitted(this, EventArgs.Empty);
             }
-        }
-
-        protected override void OnMouseWheel(MouseEventArgs e)
-        {
-            base.OnMouseWheel(e);
-            if (!Enabled || e.Delta == 0) return;
-            if (UiScroll.ScrollsAround(this)) return;   // the wheel scrolls the window, it must not change values on the way
-            int dir = e.Delta > 0 ? 1 : -1;
-            int before = _value;
-            SetInternal(_value + dir * _step, true);
-            if (_value != before && ValueCommitted != null)
-                ValueCommitted(this, EventArgs.Empty);
         }
 
         protected override bool IsInputKey(Keys keyData)
