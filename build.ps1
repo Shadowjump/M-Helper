@@ -47,6 +47,7 @@ $langRes = @(Get-ChildItem -Path (Join-Path $dir 'lang') -Filter '*.json' -Error
     "$(Join-Path $dir 'KeyboardRgbForm.cs')" `
     "$(Join-Path $dir 'FansPowerForm.cs')" `
     "$(Join-Path $dir 'ExtraForm.cs')" `
+    "$(Join-Path $dir 'OledCare.cs')" `
     "$(Join-Path $dir 'HardwareReport.cs')" `
     "$(Join-Path $dir 'MainForm.cs')" `
     "$(Join-Path $dir 'MainForm.Power.cs')" `

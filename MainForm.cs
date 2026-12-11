@@ -896,6 +896,7 @@ namespace MHelper
             };
 
             SystemEvents.PowerModeChanged += OnPowerModeChanged;
+            OledCare.Shared.Update(_settings);
 
             RyzenSnapshotSettings snap = _settings.GetSnapshot();
             IntelSnapshotSettings intelSnap = _settings.GetIntelSnapshot();
@@ -1169,6 +1170,7 @@ namespace MHelper
             {
                 _cleanedUp = true;
                 SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+                OledCare.Shared.Dispose();   // windows go back before we leave
                 DisposePowerFeatures();
                 if (_activateWaitReg != null) _activateWaitReg.Unregister(null);
                 _refreshTimer.Stop();

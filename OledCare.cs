@@ -1,0 +1,352 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Management;
+using System.Runtime.InteropServices;
+using System.Text;
+using MHelper.Hardware;
+
+namespace MHelper
+{
+    /// <summary>
+    /// OLED care: pixel shift while the PC is idle. After some minutes without mouse or keyboard input every
+    /// visible window is moved by one pixel (left, up, right, down, back) every few seconds, so window edges
+    /// and text do not sit on the same pixels. On the next input every window goes back to where it was.
+    /// Plain Windows calls only: no firmware, EC or panel command. UI thread only.
+    /// </summary>
+    public sealed class OledCare : IDisposable
+    {
+        public const string KeyEnabled = "Oled.PixelShift";
+        public const string KeyIdleMinutes = "Oled.PixelShiftIdleMin";
+        public const int DefaultIdleMinutes = 3;
+        private const int StepSeconds = 3;
+        private const int TestSeconds = 20;
+        private const int TestStepPx = 10;
+
+        public static readonly OledCare Shared = new OledCare();
+
+        private struct RECT { public int Left, Top, Right, Bottom; }
+        private struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
+        private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+        [DllImport("user32.dll")] private static extern bool GetLastInputInfo(ref LASTINPUTINFO plii);
+        [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc cb, IntPtr lParam);
+        [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr h);
+        [DllImport("user32.dll")] private static extern bool IsWindow(IntPtr h);
+        [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr h);
+        [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr h, out RECT r);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr h, StringBuilder sb, int max);
+        [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
+        [DllImport("shell32.dll")] private static extern int SHQueryUserNotificationState(out int state);
+        [DllImport("user32.dll")] private static extern bool IsHungAppWindow(IntPtr h);
+        [DllImport("user32.dll")] private static extern IntPtr SendMessageTimeout(IntPtr h, uint msg, IntPtr wp, IntPtr lp, uint flags, uint ms, out IntPtr result);
+        [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr h, int attr, out int value, int size);
+        private const uint SWP_NOSIZE = 0x1, SWP_NOZORDER = 0x4, SWP_NOACTIVATE = 0x10, SWP_NOOWNERZORDER = 0x200, SWP_NOSENDCHANGING = 0x400;
+
+        private sealed class Win
+        {
+            public int HomeX, HomeY;   // where the window was before we touched it
+            public int SetX, SetY;     // where we last put it
+            public bool Seen;
+        }
+
+        // Left, up, right, down, home: the same round MSI's OLED Care makes.
+        private static readonly int[] StepDx = { 0, -1, 0, 1, 0 };
+        private static readonly int[] StepDy = { 0, 0, -1, 0, 1 };
+
+        private readonly Dictionary<IntPtr, Win> _wins = new Dictionary<IntPtr, Win>();
+        private AppSettings _settings;
+        private System.Windows.Forms.Timer _timer;
+        private bool _shifting;
+        private int _phase;
+        private int _secsToStep;
+        private int _testSecsLeft;
+        private Action<string> _testDone;
+
+        // Shown in the Hardware Report, so a tester can prove it ran.
+        private DateTime _startedUtc;
+        private int _activations, _steps, _restores, _pausedFullscreen;
+        private int _lastMoved, _lastFailed, _maxMoved, _skippedBusy;
+        private bool _heldOff;
+        private int _lastRestoreBack, _lastRestoreLeft, _lastRestoreWrong;
+        private DateTime _lastActivationUtc;
+        private string _testResult = "not run";
+
+        private OledCare() { }
+
+        public bool Running { get { return _timer != null; } }
+        public bool TestRunning { get { return _testSecsLeft > 0; } }
+        /// <summary>Tests only: pretend the PC has been idle for this long (ms). Negative = ask Windows.</summary>
+        internal long IdleOverrideMs = -1;
+
+        /// <summary>Start / stop to match the saved setting (UI thread). Call once at startup and after a change.</summary>
+        public void Update(AppSettings settings)
+        {
+            _settings = settings;
+            bool want = settings != null && settings.GetExtraBool(KeyEnabled, false);
+            if (want || TestRunning) EnsureTimer();
+            else StopTimer();
+        }
+
+        private int IdleMinutes
+        {
+            get
+            {
+                int m = _settings != null ? _settings.GetExtraInt(KeyIdleMinutes, DefaultIdleMinutes) : DefaultIdleMinutes;
+                return Math.Max(1, Math.Min(60, m));
+            }
+        }
+
+        private bool Enabled { get { return _settings != null && _settings.GetExtraBool(KeyEnabled, false); } }
+
+        private void EnsureTimer()
+        {
+            if (_timer != null) return;
+            if (_startedUtc == default(DateTime)) _startedUtc = DateTime.UtcNow;
+            _timer = new System.Windows.Forms.Timer { Interval = 1000 };
+            _timer.Tick += delegate { Tick(); };
+            _timer.Start();
+        }
+
+        private void StopTimer()
+        {
+            if (_timer == null) return;
+            _timer.Stop(); _timer.Dispose(); _timer = null;
+            if (_shifting) EndShift();
+        }
+
+        /// <summary>
+        /// Shows the effect now: for 20 seconds every window moves by 10 pixels once a second, input or not,
+        /// then everything goes back. <paramref name="done"/> gets a one-line result (UI thread).
+        /// </summary>
+        public void RunTest(Action<string> done)
+        {
+            if (TestRunning) return;
+            if (_shifting) EndShift();
+            _testDone = done;
+            _testSecsLeft = TestSeconds;
+            _phase = 0;
+            _testMoved = 0; _testFailed = 0;
+            EnsureTimer();
+            Step(TestStepPx);
+            _testMoved = _lastMoved; _testFailed = _lastFailed;
+        }
+
+        private int _testMoved, _testFailed;
+
+        internal void Tick()
+        {
+            if (TestRunning)
+            {
+                _testSecsLeft--;
+                if (_testSecsLeft > 0) { Step(TestStepPx); _testMoved = Math.Max(_testMoved, _lastMoved); _testFailed = Math.Max(_testFailed, _lastFailed); return; }
+                Restore();
+                _testResult = string.Format(CultureInfo.InvariantCulture, "{0:HH:mm} UTC: {1} windows moved, {2} refused, {3} back in place, {4} not back",
+                    DateTime.UtcNow, _testMoved, _testFailed, _lastRestoreBack, _lastRestoreWrong);
+                Action<string> cb = _testDone; _testDone = null;
+                string msg = _lastRestoreWrong == 0
+                    ? L.F("Test done: {0} windows moved and all are back in place.", _testMoved)
+                    : L.F("Test done: {0} windows moved, {1} did not go back.", _testMoved, _lastRestoreWrong);
+                if (!Enabled) StopTimer();
+                if (cb != null) { try { cb(msg); } catch { } }
+                return;
+            }
+
+            if (!Enabled) { StopTimer(); return; }
+
+            bool idle = IdleMs() >= IdleMinutes * 60000L;
+            if (idle && !_shifting)
+            {
+                // A game or a fullscreen video moves its own picture, and a moved game window can drop out of fullscreen.
+                if (FullscreenAppInFront()) { if (!_heldOff) { _heldOff = true; _pausedFullscreen++; } return; }
+                _heldOff = false;
+                _shifting = true;
+                _activations++;
+                _lastActivationUtc = DateTime.UtcNow;
+                _phase = 0;
+                _secsToStep = 0;
+            }
+            else if (!idle)
+            {
+                _heldOff = false;
+                if (_shifting) EndShift();
+                return;
+            }
+            if (!_shifting) return;
+
+            if (_secsToStep > 0) { _secsToStep--; return; }
+            _secsToStep = StepSeconds - 1;
+            if (FullscreenAppInFront()) { EndShift(); _heldOff = true; _pausedFullscreen++; return; }
+            Step(1);
+        }
+
+        private void EndShift()
+        {
+            _shifting = false;
+            Restore();
+        }
+
+        private long IdleMs()
+        {
+            if (IdleOverrideMs >= 0) return IdleOverrideMs;
+            var lii = new LASTINPUTINFO();
+            lii.cbSize = (uint)Marshal.SizeOf(typeof(LASTINPUTINFO));
+            if (!GetLastInputInfo(ref lii)) return 0;
+            return unchecked((uint)Environment.TickCount - lii.dwTime);
+        }
+
+        private static bool FullscreenAppInFront()
+        {
+            int state;
+            // 2 = a fullscreen app, 3 = fullscreen Direct3D, 4 = presentation mode
+            if (SHQueryUserNotificationState(out state) != 0) return false;
+            return state == 2 || state == 3 || state == 4;
+        }
+
+        /// <summary>Moves every visible window to the next place of the round.</summary>
+        private void Step(int px)
+        {
+            _phase = (_phase + 1) % StepDx.Length;
+            int dx = StepDx[_phase] * px, dy = StepDy[_phase] * px;
+            int moved = 0, failed = 0;
+            foreach (Win w in _wins.Values) w.Seen = false;
+
+            foreach (IntPtr h in VisibleWindows())
+            {
+                RECT r;
+                if (!GetWindowRect(h, out r) || r.Right == r.Left || r.Bottom == r.Top) continue;
+                Win w;
+                if (!_wins.TryGetValue(h, out w))
+                {
+                    w = new Win { HomeX = r.Left, HomeY = r.Top };
+                    _wins[h] = w;
+                }
+                else if (r.Left != w.SetX || r.Top != w.SetY)
+                {
+                    // Something else moved it since our last step: that place is its new home.
+                    w.HomeX = r.Left; w.HomeY = r.Top;
+                }
+                w.Seen = true;
+                int x = w.HomeX + dx, y = w.HomeY + dy;
+                if (Move(h, x, y)) moved++; else failed++;
+                // What Windows really did (a maximized or snapped window may not move): compare against that later.
+                if (GetWindowRect(h, out r)) { w.SetX = r.Left; w.SetY = r.Top; } else { w.SetX = x; w.SetY = y; }
+            }
+
+            var gone = new List<IntPtr>();
+            foreach (KeyValuePair<IntPtr, Win> kv in _wins) if (!kv.Value.Seen) gone.Add(kv.Key);
+            foreach (IntPtr h in gone) _wins.Remove(h);   // closed or hidden meanwhile: nothing to put back
+
+            _steps++;
+            _lastMoved = moved; _lastFailed = failed;
+            if (moved > _maxMoved) _maxMoved = moved;
+        }
+
+        /// <summary>Puts every window we moved back where it was, unless something else moved it meanwhile.</summary>
+        private void Restore()
+        {
+            int back = 0, left = 0, wrong = 0;
+            foreach (KeyValuePair<IntPtr, Win> kv in _wins)
+            {
+                IntPtr h = kv.Key; Win w = kv.Value;
+                RECT r;
+                if (!IsWindow(h) || !GetWindowRect(h, out r)) continue;
+                if (r.Left != w.SetX || r.Top != w.SetY) { left++; continue; }   // the user or the app moved it: leave it
+                if (r.Left != w.HomeX || r.Top != w.HomeY) { if (!Answers(h)) { wrong++; continue; } Move(h, w.HomeX, w.HomeY); }
+                if (GetWindowRect(h, out r) && r.Left == w.HomeX && r.Top == w.HomeY) back++; else wrong++;
+            }
+            _wins.Clear();
+            _phase = 0;
+            _restores++;
+            _lastRestoreBack = back; _lastRestoreLeft = left; _lastRestoreWrong = wrong;
+        }
+
+        private static bool Answers(IntPtr h)
+        {
+            IntPtr res;
+            return !IsHungAppWindow(h) && SendMessageTimeout(h, 0 /* WM_NULL */, IntPtr.Zero, IntPtr.Zero, 0x2 /* SMTO_ABORTIFHUNG */, 100, out res) != IntPtr.Zero;
+        }
+
+        private static bool Move(IntPtr h, int x, int y)
+        {
+            return SetWindowPos(h, IntPtr.Zero, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_NOSENDCHANGING);
+        }
+
+        private List<IntPtr> VisibleWindows()
+        {
+            var list = new List<IntPtr>();
+            var sb = new StringBuilder(64);
+            EnumWindows(delegate(IntPtr h, IntPtr l)
+            {
+                if (!IsWindowVisible(h) || IsIconic(h)) return true;
+                sb.Length = 0;
+                GetClassName(h, sb, sb.Capacity);
+                string cls = sb.ToString();
+                // The desktop and the taskbar place themselves; Windows puts them straight back.
+                if (cls == "Progman" || cls == "WorkerW" || cls == "Shell_TrayWnd" || cls == "Shell_SecondaryTrayWnd") return true;
+                // "Visible" but not on screen (a suspended Store app, another virtual desktop): nothing to protect.
+                int cloaked;
+                if (DwmGetWindowAttribute(h, 14 /* DWMWA_CLOAKED */, out cloaked, 4) == 0 && cloaked != 0) return true;
+                // Moving a window waits for its program. One that does not answer would freeze M-Helper: leave it.
+                if (!Answers(h)) { _skippedBusy++; return true; }
+                list.Add(h);
+                return true;
+            }, IntPtr.Zero);
+            return list;
+        }
+
+        public void Dispose()
+        {
+            StopTimer();
+            if (_wins.Count > 0) Restore();
+        }
+
+        // ---------------------------------------------------------------- Hardware Report
+
+        /// <summary>Panel IDs of the connected displays, e.g. "SDC4191". Read-only.</summary>
+        public static List<string> DescribePanels()
+        {
+            var ids = new List<string>();
+            try
+            {
+                using (var s = new ManagementObjectSearcher("root\\wmi", "SELECT InstanceName FROM WmiMonitorID WHERE Active = TRUE"))
+                using (ManagementObjectCollection col = s.Get())
+                    foreach (ManagementBaseObject o in col)
+                    {
+                        // DISPLAY\SDC4191\4&12345&0&UID8388688_0 -> SDC4191 (the rest is a device instance id: not printed)
+                        string[] parts = Convert.ToString(o["InstanceName"], CultureInfo.InvariantCulture).Split('\\');
+                        if (parts.Length >= 2 && !ids.Contains(parts[1].ToUpperInvariant())) ids.Add(parts[1].ToUpperInvariant());
+                        o.Dispose();
+                    }
+            }
+            catch { }
+            return ids;
+        }
+
+        public void WriteReport(TextWriter w, AppSettings settings)
+        {
+            List<string> panels = DescribePanels();
+            w.WriteLine("  Display(s)    : {0}", panels.Count == 0 ? "not read" : string.Join(", ", panels.ToArray()));
+            AppSettings s = settings ?? _settings;
+            if (s == null) { w.WriteLine("  Pixel shift   : not running in this process (save the report from the tray icon of the running M-Helper)"); return; }
+            w.WriteLine("  Pixel shift   : {0}, after {1} min idle, one step every {2} s",
+                s.GetExtraBool(KeyEnabled, false) ? "ON" : "OFF", Math.Max(1, Math.Min(60, s.GetExtraInt(KeyIdleMinutes, DefaultIdleMinutes))), StepSeconds);
+            if (_startedUtc == default(DateTime))
+            {
+                w.WriteLine("  This run      : pixel shift has not run in this M-Helper process (save the report from the tray icon of the running M-Helper)");
+                return;
+            }
+            w.WriteLine("  Watching since: {0:yyyy-MM-dd HH:mm} UTC ({1} min ago), timer {2}", _startedUtc,
+                (int)(DateTime.UtcNow - _startedUtc).TotalMinutes, Running ? "running" : "stopped");
+            w.WriteLine("  Idle now      : {0} s{1}", IdleMs() / 1000, _shifting ? " (shifting right now)" : "");
+            w.WriteLine("  Kicked in     : {0} time(s){1}", _activations,
+                _activations > 0 ? string.Format(CultureInfo.InvariantCulture, ", last at {0:HH:mm} UTC", _lastActivationUtc) : "");
+            w.WriteLine("  Steps         : {0} (last step: {1} windows moved, {2} refused; most in one step: {3}; skipped because the program did not answer: {4})", _steps, _lastMoved, _lastFailed, _maxMoved, _skippedBusy);
+            w.WriteLine("  Put back      : {0} time(s) (last: {1} back in place, {2} moved by something else, {3} NOT back)",
+                _restores, _lastRestoreBack, _lastRestoreLeft, _lastRestoreWrong);
+            w.WriteLine("  Held off      : {0} time(s) because a fullscreen app was in front", _pausedFullscreen);
+            w.WriteLine("  Test button   : {0}", _testResult);
+        }
+    }
+}

@@ -137,6 +137,10 @@ namespace MHelper
                 : "None (no known MSI Mystic Light keyboard)");
             w.WriteLine();
 
+            w.WriteLine("[OLED care: pixel shift]");
+            Section(w, () => OledCare.Shared.WriteReport(w, null));
+            w.WriteLine();
+
             w.WriteLine("[MSI / SteelSeries USB + HID devices]");
             Section(w, () => WriteMsiDevices(w));
             w.WriteLine();

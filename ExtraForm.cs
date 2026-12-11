@@ -29,6 +29,8 @@ namespace MHelper
         private Button _btnStopSvc;
         private Button _btnStartSvc;
         private Label _lblStatus;
+        private CheckBox _chkPixelShift;
+        private Button _btnShiftTest;
         private bool _loading;
         private bool _busyServices;
         private int _refreshInFlight;
@@ -213,6 +215,55 @@ namespace MHelper
                 cardSvc.Controls.AddRange(new Control[] { _lblMsiSvc, _btnStopSvc, _btnStartSvc });
                 Controls.Add(cardSvc);
                 y += cardSvc.Height + S(10);
+            }
+
+            // --- CARD 3: OLED CARE (plain Windows calls, so it needs no MSI firmware) ---
+            {
+                var cardOled = CreateCard(pad, y, w, S(124), L.T("OLED CARE"));
+                int idleMin = Math.Max(1, Math.Min(60, _settings.GetExtraInt(OledCare.KeyIdleMinutes, OledCare.DefaultIdleMinutes)));
+                _chkPixelShift = new CheckBox
+                {
+                    Text = L.F("Pixel shift after {0} minutes idle", idleMin),
+                    ForeColor = TextPrimary,
+                    Location = new Point(cpad, S(32)),
+                    AutoSize = true,
+                    UseMnemonic = false,
+                    Checked = _settings.GetExtraBool(OledCare.KeyEnabled, false)
+                };
+                _chkPixelShift.CheckedChanged += delegate
+                {
+                    _settings.SetExtra(OledCare.KeyEnabled, _chkPixelShift.Checked);
+                    string err;
+                    bool saved = _settings.Save(out err);
+                    OledCare.Shared.Update(_settings);
+                    SetStatus(!saved ? L.T("Could not save the setting.") : (_chkPixelShift.Checked ? L.T("Pixel shift ON.") : L.T("Pixel shift OFF.")), !saved);
+                };
+                var lblOledNote = new Label
+                {
+                    Text = L.T("While you are away, every window moves by 1 pixel every few seconds and goes back when you return."),
+                    Font = UiFonts.Regular80,
+                    ForeColor = TextMuted,
+                    Location = new Point(cpad, S(56)),
+                    Size = new Size(w - cpad * 2, S(32)),
+                    UseMnemonic = false
+                };
+                _btnShiftTest = CreateButton(L.T("Test now (20 s, 10 pixels)"), cpad, S(88), w - cpad * 2, S(28));
+                _btnShiftTest.Click += delegate
+                {
+                    if (OledCare.Shared.TestRunning) return;
+                    _btnShiftTest.Enabled = false;
+                    SetStatus(L.T("Testing: watch the windows move for 20 seconds..."), false);
+                    OledCare.Shared.Update(_settings);
+                    OledCare.Shared.RunTest(msg =>
+                    {
+                        if (IsDisposed || _btnShiftTest == null) return;
+                        _btnShiftTest.Enabled = true;
+                        SetStatus(msg, false);
+                    });
+                };
+                cardOled.Controls.AddRange(new Control[] { _chkPixelShift, lblOledNote, _btnShiftTest });
+                Controls.Add(cardOled);
+                y += cardOled.Height + S(10);
             }
 
             _lblStatus = new Label
