@@ -820,12 +820,14 @@ namespace MHelper.Hardware
         // CO is never re-sent. Every Strix apply replaces the watch; StopLimitWatch ends it.
         internal static int WatchPeriodMs = 5000;
         private const int WatchMaxLog = 40;
+        private const int WatchKeepFirst = 10;      // the first reset is the line that matters: never roll it out
         private const int WatchMaxReadFails = 12;   // about a minute of unreadable tables: give up
         private const int WatchMaxMisses = 6;      // re-sent and still high right after, this many times in a row: give up
         private Timer _watchTimer;
         private int? _watchTdp, _watchTemp;
         private DateTime _watchStartUtc;
-        private int _watchChecks, _watchResends, _watchReadFails, _watchMisses;
+        private int _watchChecks, _watchResends, _watchReadFails, _watchMisses, _watchStale;
+        private DateTime _watchLastReadUtc;
         private float[] _watchLast;
         private string _watchState;   // null = never started
         private readonly System.Collections.Generic.List<string> _watchLog = new System.Collections.Generic.List<string>();
@@ -851,7 +853,8 @@ namespace MHelper.Hardware
             _watchTdp = tdp;
             _watchTemp = temp;
             _watchStartUtc = DateTime.UtcNow;
-            _watchChecks = _watchResends = _watchReadFails = _watchMisses = 0;
+            _watchChecks = _watchResends = _watchReadFails = _watchMisses = _watchStale = 0;
+            _watchLastReadUtc = DateTime.MinValue;
             _watchLast = now;
             _watchLog.Clear();
             _watchState = "active";
@@ -862,9 +865,19 @@ namespace MHelper.Hardware
 
         private void WatchNoteLocked(string text)
         {
-            if (_watchLog.Count >= WatchMaxLog) _watchLog.RemoveAt(1);   // keep the start line
+            if (_watchLog.Count >= WatchMaxLog) _watchLog.RemoveAt(WatchKeepFirst);
             TimeSpan t = DateTime.UtcNow - _watchStartUtc;
             _watchLog.Add(string.Format("{0:HH:mm:ss} (+{1}:{2:00}) {3}", DateTime.UtcNow, (int)t.TotalMinutes, t.Seconds, text));
+        }
+
+        private static bool IsStale(float[] a, float[] b)
+        {
+            return a != null && b != null && a.Length >= 7 && b.Length >= 7 && a[4] == b[4] && a[5] == b[5] && a[6] == b[6];
+        }
+
+        private static string Draw(float[] v)
+        {
+            return v == null || v.Length < 7 ? "" : string.Format(System.Globalization.CultureInfo.InvariantCulture, ", drawing {0:0.#} / {1:0.#} / {2:0.#} W", v[4], v[5], v[6]);
         }
 
         private static bool SameLimits(float[] a, float[] b)
@@ -903,22 +916,37 @@ namespace MHelper.Hardware
         {
             _watchChecks++;
             float[] now = ReadStrixLimitsLocked();
+            bool stale = now != null && IsStale(now, _watchLast);
+            if (stale)
+            {
+                // A report on this laptop once got an old table from a "successful" refresh: the measured watts
+                // never repeat bit for bit in a fresh one. Don't act on it.
+                _watchStale++;
+                if (_watchStale == 1) WatchNoteLocked("power table did not change since the last read (old data?)");
+                now = null;
+            }
             if (now == null)
             {
                 _watchReadFails++;
-                if (_watchReadFails == 1) WatchNoteLocked("power table not readable");
-                if (_watchReadFails >= WatchMaxReadFails) StopWatchLocked("power table not readable");
+                if (_watchReadFails == 1 && !stale) WatchNoteLocked("power table not readable");
+                if (_watchReadFails >= WatchMaxReadFails) StopWatchLocked(stale ? "power table gives old data" : "power table not readable");
                 return;
             }
             _watchReadFails = 0;
-            if (!SameLimits(now, _watchLast)) WatchNoteLocked("limits changed to " + FormatLimits(now));
+            _watchLastReadUtc = DateTime.UtcNow;
+            if (!SameLimits(now, _watchLast)) WatchNoteLocked("limits changed to " + FormatLimits(now) + Draw(now));
             _watchLast = now;
 
             bool tdpHigh = _watchTdp.HasValue && (now[0] > _watchTdp.Value + 0.6f || now[1] > _watchTdp.Value + 0.6f || now[2] > _watchTdp.Value + 0.6f);
             bool tempHigh = _watchTemp.HasValue && now[3] > _watchTemp.Value + 0.6f;
             if (!tdpHigh && !tempHigh) return;
 
-            if (!SmuSelfTestLocked(StrixMp1Msg, StrixMp1Rsp, StrixMp1Arg)) { WatchNoteLocked("mailbox test FAILED, nothing sent"); return; }
+            if (!SmuSelfTestLocked(StrixMp1Msg, StrixMp1Rsp, StrixMp1Arg))
+            {
+                WatchNoteLocked("mailbox test FAILED, nothing sent");
+                if (++_watchMisses >= WatchMaxMisses) StopWatchLocked("mailbox test fails");
+                return;
+            }
             var sb = new StringBuilder("sent again:");
             if (tdpHigh)
             {
@@ -937,7 +965,8 @@ namespace MHelper.Hardware
             _watchResends++;
             Thread.Sleep(100);
             float[] back = ReadStrixLimitsLocked();
-            if (back != null) { _watchLast = back; sb.Append(" -> ").Append(FormatLimits(back)); }
+            if (back != null && IsStale(back, now)) { _watchStale++; sb.Append(" -> old table, not checked"); back = null; }
+            else if (back != null) { _watchLast = back; sb.Append(" -> ").Append(FormatLimits(back)).Append(Draw(back)); }
             WatchNoteLocked(sb.ToString());
             bool stillHigh = back != null && ((_watchTdp.HasValue && (back[0] > _watchTdp.Value + 0.6f || back[1] > _watchTdp.Value + 0.6f || back[2] > _watchTdp.Value + 0.6f))
                 || (_watchTemp.HasValue && back[3] > _watchTemp.Value + 0.6f));
@@ -948,9 +977,11 @@ namespace MHelper.Hardware
         private void WriteWatchReport(TextWriter w)
         {
             if (_watchState == null) { w.WriteLine("  Limit watch      : not started since M-Helper started"); return; }
-            w.WriteLine("  Limit watch      : {0}, keeping {1}{2} | checks {3}, sent again {4} times, every {5} s",
+            w.WriteLine("  Limit watch      : {0}, keeping {1}{2} | checks {3}, sent again {4} times, old tables {5}, every {6} s",
                 _watchState, _watchTdp.HasValue ? _watchTdp.Value + " W" : "-", _watchTemp.HasValue ? " / " + _watchTemp.Value + " C" : "",
-                _watchChecks, _watchResends, WatchPeriodMs / 1000);
+                _watchChecks, _watchResends, _watchStale, WatchPeriodMs / 1000);
+            w.WriteLine("  Limit watch last : {0}{1}{2}", _watchLastReadUtc == DateTime.MinValue ? "no good read yet" : _watchLastReadUtc.ToString("HH:mm:ss") + " UTC ",
+                _watchLastReadUtc == DateTime.MinValue ? "" : FormatLimits(_watchLast), _watchLastReadUtc == DateTime.MinValue ? "" : Draw(_watchLast));
             foreach (string line in _watchLog) w.WriteLine("    {0}", line);
         }
 
@@ -959,7 +990,8 @@ namespace MHelper.Hardware
             return v == null ? "not read" : string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:0.#}/{1:0.#}/{2:0.#} W, {3:0.#} C", v[0], v[1], v[2], v[3]);
         }
 
-        /// <summary>STAPM / fast / slow limits (W) and Tctl limit (C) from the PM table; null when it can't be read fresh.
+        /// <summary>STAPM / fast / slow limits (W) and Tctl limit (C) from the PM table, then the measured STAPM / fast / slow W;
+        /// null when it can't be read fresh.
         /// Only for tables 0x5D0009 and 0x5D000B (BIOS E15FLAMS.103 / .10C of a Stealth A16 AI+): both have
         /// 75 / 75 / 75 W and 95 C at 0x00 / 0x08 / 0x10 / 0x40 in real reports.</summary>
         private float[] ReadStrixLimitsLocked()
@@ -982,9 +1014,10 @@ namespace MHelper.Hardware
             if (!Execute("ioctl_read_pm_table", new long[0], q)) return null;
             byte[] raw = new byte[q.Length * 8];
             Buffer.BlockCopy(q, 0, raw, 0, raw.Length);
-            float[] r = { BitConverter.ToSingle(raw, 0x00), BitConverter.ToSingle(raw, 0x08), BitConverter.ToSingle(raw, 0x10), BitConverter.ToSingle(raw, 0x40) };
-            foreach (float f in r)
-                if (float.IsNaN(f) || f < 1f || f > 250f) return null;
+            float[] r = { BitConverter.ToSingle(raw, 0x00), BitConverter.ToSingle(raw, 0x08), BitConverter.ToSingle(raw, 0x10), BitConverter.ToSingle(raw, 0x40),
+                BitConverter.ToSingle(raw, 0x04), BitConverter.ToSingle(raw, 0x0C), BitConverter.ToSingle(raw, 0x14) };   // + STAPM / fast / slow measured W
+            for (int i = 0; i < 4; i++)
+                if (float.IsNaN(r[i]) || r[i] < 1f || r[i] > 250f) return null;
             return r;
         }
 
