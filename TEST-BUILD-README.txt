@@ -19,6 +19,7 @@ Before you start
 1. Plug in the charger. Exit any M-Helper that is running (tray icon -> Exit).
 2. Unzip this folder anywhere and run M-Helper.exe. Choose Extreme.
 3. Open Fans + Power. Leave "Auto-apply on startup" UNTICKED for the whole test.
+4. Keep Cooler Boost the same (off) for every Cinebench run, so the scores compare.
 
 What to test (about 15 minutes)
 -------------------------------
