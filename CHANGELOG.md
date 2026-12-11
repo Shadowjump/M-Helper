@@ -1,5 +1,11 @@
 # M-Helper changelog (handoff notes; newest on top)
 
+## 2026-12-11 (GPU card says why the MUX buttons are locked; released as v1.0.21)
+- Tester report (Alpha 17 C7VG): all three buttons greyed, text only "Active: MSHybrid". Their `MsiDCVarData[5]` is 0x00 (firmware flag off).
+- `MainForm.RenderHardwareState`: flag off = "Firmware reports GPU MUX switch is not supported."; EC writes locked = "EC writes are disabled on this system." Both amber, both already translated. A pending switch still shows first. The label ends in "…" when too long.
+- Tested: scratch build, the real method over simulated states (flag off, normal, EC locked, pending). Widths: fits at normal text (translations shrink to fit); cut off at 150% text except zh. NOT tested: the whole window on screen, hovering over the cut-off text.
+- Next: tester confirmation.
+
 ## 2026-12-11 (Intel: "(power mode cap)" no longer cut off; released as v1.0.20)
 - Fans + Power, Intel: the limits line and "Using N W" shared one row (294 px for a text that needs 302 to 416). "Using N W" now has its own row (`_lblIntelLive`, card and window 19 px taller, Intel only).
 - Tested: rendered with simulated Intel values; the text fits in en / de / el / fr / it / ru. NOT tested: on a real Intel laptop, 150% text.

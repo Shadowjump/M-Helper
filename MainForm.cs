@@ -1352,6 +1352,7 @@ namespace MHelper
                 ForeColor = TextMuted,
                 Location = new Point(cardPad, S(28)),
                 Size = new Size(innerW - cardPad * 2, S(18)),
+                AutoEllipsis = true,
                 UseMnemonic = false
             };
             _btnGpuHybrid = CreateToggleButton("MSHybrid", cardPad, S(50), bw3, S(30));
@@ -2556,6 +2557,17 @@ namespace MHelper
                     if (_cachedGpuInfo.SwitchPending)
                     {
                         _lblGpuStatus.Text = L.F("Active: {0}  →  Pending: {1} (Shut down to apply)", curName, reqName);
+                        _lblGpuStatus.ForeColor = AccentAmber;
+                    }
+                    else if (!_cachedGpuInfo.SwitchSupported)
+                    {
+                        // the mode bits can't be trusted either, so the reason replaces "Active: ..."
+                        _lblGpuStatus.Text = L.T("Firmware reports GPU MUX switch is not supported.");
+                        _lblGpuStatus.ForeColor = AccentAmber;
+                    }
+                    else if (_acpi == null || !_acpi.CanWrite)
+                    {
+                        _lblGpuStatus.Text = L.T("EC writes are disabled on this system.");
                         _lblGpuStatus.ForeColor = AccentAmber;
                     }
                     else
