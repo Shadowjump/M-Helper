@@ -1159,6 +1159,7 @@ namespace MHelper
 
             if (!_chkCo.Checked && !_chkTdp.Checked && !_chkTemp.Checked)
             {
+                if (_smu != null) _smu.StopLimitWatch("all options unticked");
                 if (!_chkAutoApply.Checked)
                 {
                     _settings.UpdateRyzenPreferences(false, false, _sldCo.Value, false, _sldTdp.Value, false, _sldTemp.Value);

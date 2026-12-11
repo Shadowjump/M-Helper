@@ -734,9 +734,11 @@ namespace MHelper.Hardware
                 return new RyzenApplyResult { Ok = false, Summary = L.T("The CPU's tuning mailbox didn't pass the safety test, so nothing was changed.") };
             }
 
+            StopWatchLocked("new apply");
             float[] before = ReadStrixLimitsLocked();
             var notes = new StringBuilder();
             bool anyOk = false, anyFail = false, anyWritten = false;
+            bool tdpAccepted = false, tempAccepted = false;
 
             if (tdpWatts.HasValue)
             {
@@ -753,7 +755,7 @@ namespace MHelper.Hardware
                 byte stSlow = SendCommandLocked(StrixMp1Msg, StrixMp1Rsp, StrixMp1Arg, StrixCmdSlow, mw);
                 log.AppendFormat(" fast 0x{0:X2} slow 0x{1:X2}", stFast, stSlow);
                 if (MayHaveApplied(stStapm) || MayHaveApplied(stFast) || MayHaveApplied(stSlow)) anyWritten = true;
-                if (stStapm == 1 && stFast == 1 && stSlow == 1) { anyOk = true; notes.AppendFormat("TDP={0}W ", tdpWatts.Value); }
+                if (stStapm == 1 && stFast == 1 && stSlow == 1) { anyOk = true; tdpAccepted = true; notes.AppendFormat("TDP={0}W ", tdpWatts.Value); }
                 else { anyFail = true; notes.AppendFormat("TDP=ERR(STAPM:0x{0:X2},Fast:0x{1:X2},Slow:0x{2:X2}) ", stStapm, stFast, stSlow); }
             }
 
@@ -762,7 +764,7 @@ namespace MHelper.Hardware
                 byte st = SendCommandLocked(StrixMp1Msg, StrixMp1Rsp, StrixMp1Arg, StrixCmdTctl, (uint)tempLimitC.Value);
                 log.AppendFormat(" | Tctl 0x{0:X2}", st);
                 if (MayHaveApplied(st)) anyWritten = true;
-                if (st == 1) { anyOk = true; notes.AppendFormat("Temp={0}C ", tempLimitC.Value); }
+                if (st == 1) { anyOk = true; tempAccepted = true; notes.AppendFormat("Temp={0}C ", tempLimitC.Value); }
                 else { anyFail = true; notes.AppendFormat("Temp=ERR(0x{0:X2}) ", st); }
             }
 
@@ -803,10 +805,154 @@ namespace MHelper.Hardware
             log.Append(" | limits before: ").Append(FormatLimits(before)).Append(" | after: ").Append(FormatLimits(after));
             _lastStrixApply = log.ToString();
 
+            if (tdpAccepted || tempAccepted)
+                StartWatchLocked(tdpAccepted ? tdpWatts : null, tempAccepted ? tempLimitC : null, after ?? before);
+
             return new RyzenApplyResult { Ok = anyOk && !anyFail, Summary = notes.ToString().Trim(), AnythingApplied = anyWritten || anyOk };
         }
 
         private static bool Near(float a, int b) { return Math.Abs(a - b) < 0.6f; }
+
+        // ---- Strix limit watch ----
+        // On a Stealth A16 AI+ the stock limits came back within minutes of an accepted 35 W. After each accepted
+        // power / temp limit the PM table is read every few seconds; when a limit is HIGHER than the one asked
+        // for, it is sent again. A lower limit (battery, Eco, firmware protection) is only logged, never raised.
+        // CO is never re-sent. Every Strix apply replaces the watch; StopLimitWatch ends it.
+        internal static int WatchPeriodMs = 5000;
+        private const int WatchMaxLog = 40;
+        private const int WatchMaxReadFails = 12;   // about a minute of unreadable tables: give up
+        private const int WatchMaxMisses = 6;      // re-sent and still high right after, this many times in a row: give up
+        private Timer _watchTimer;
+        private int? _watchTdp, _watchTemp;
+        private DateTime _watchStartUtc;
+        private int _watchChecks, _watchResends, _watchReadFails, _watchMisses;
+        private float[] _watchLast;
+        private string _watchState;   // null = never started
+        private readonly System.Collections.Generic.List<string> _watchLog = new System.Collections.Generic.List<string>();
+
+        /// <summary>Stops re-sending the last Strix limits (the user unticked everything, or the mode profile changes).</summary>
+        public void StopLimitWatch(string why)
+        {
+            lock (_sync) { StopWatchLocked(why); }
+        }
+
+        private void StopWatchLocked(string why)
+        {
+            if (_watchTimer == null) return;
+            _watchTimer.Dispose();
+            _watchTimer = null;
+            WatchNoteLocked("stopped: " + why);
+            _watchState = "stopped (" + why + ")";
+        }
+
+        private void StartWatchLocked(int? tdp, int? temp, float[] now)
+        {
+            if (_disposed) return;
+            _watchTdp = tdp;
+            _watchTemp = temp;
+            _watchStartUtc = DateTime.UtcNow;
+            _watchChecks = _watchResends = _watchReadFails = _watchMisses = 0;
+            _watchLast = now;
+            _watchLog.Clear();
+            _watchState = "active";
+            WatchNoteLocked(string.Format("started, keeping {0}{1}; limits now {2}",
+                tdp.HasValue ? tdp.Value + " W" : "", temp.HasValue ? (tdp.HasValue ? ", " : "") + temp.Value + " C" : "", FormatLimits(now)));
+            _watchTimer = new Timer(WatchTick, null, WatchPeriodMs, WatchPeriodMs);
+        }
+
+        private void WatchNoteLocked(string text)
+        {
+            if (_watchLog.Count >= WatchMaxLog) _watchLog.RemoveAt(1);   // keep the start line
+            TimeSpan t = DateTime.UtcNow - _watchStartUtc;
+            _watchLog.Add(string.Format("{0:HH:mm:ss} (+{1}:{2:00}) {3}", DateTime.UtcNow, (int)t.TotalMinutes, t.Seconds, text));
+        }
+
+        private static bool SameLimits(float[] a, float[] b)
+        {
+            if (a == null || b == null) return a == b;
+            for (int i = 0; i < 4; i++) if (Math.Abs(a[i] - b[i]) >= 0.6f) return false;
+            return true;
+        }
+
+        private void WatchTick(object state)
+        {
+            try
+            {
+                lock (_sync)
+                {
+                    if (_disposed || _watchTimer == null) return;
+                    if (_pciMutex == null) _pciMutex = OpenPciMutex();
+                    bool locked = false;
+                    try
+                    {
+                        try { locked = _pciMutex != null && _pciMutex.WaitOne(1000); }
+                        catch (AbandonedMutexException) { locked = true; }
+                        if (!locked) return;   // another tool is busy: try at the next tick
+                        WatchCheckLocked();
+                    }
+                    finally
+                    {
+                        if (locked) { try { _pciMutex.ReleaseMutex(); } catch { } }
+                    }
+                }
+            }
+            catch { }
+        }
+
+        private void WatchCheckLocked()
+        {
+            _watchChecks++;
+            float[] now = ReadStrixLimitsLocked();
+            if (now == null)
+            {
+                _watchReadFails++;
+                if (_watchReadFails == 1) WatchNoteLocked("power table not readable");
+                if (_watchReadFails >= WatchMaxReadFails) StopWatchLocked("power table not readable");
+                return;
+            }
+            _watchReadFails = 0;
+            if (!SameLimits(now, _watchLast)) WatchNoteLocked("limits changed to " + FormatLimits(now));
+            _watchLast = now;
+
+            bool tdpHigh = _watchTdp.HasValue && (now[0] > _watchTdp.Value + 0.6f || now[1] > _watchTdp.Value + 0.6f || now[2] > _watchTdp.Value + 0.6f);
+            bool tempHigh = _watchTemp.HasValue && now[3] > _watchTemp.Value + 0.6f;
+            if (!tdpHigh && !tempHigh) return;
+
+            if (!SmuSelfTestLocked(StrixMp1Msg, StrixMp1Rsp, StrixMp1Arg)) { WatchNoteLocked("mailbox test FAILED, nothing sent"); return; }
+            var sb = new StringBuilder("sent again:");
+            if (tdpHigh)
+            {
+                uint mw = (uint)(_watchTdp.Value * 1000);
+                byte s1 = SendCommandLocked(StrixMp1Msg, StrixMp1Rsp, StrixMp1Arg, StrixCmdStapm, mw);
+                if (s1 != 1) s1 = SendCommandLocked(StrixPsmuMsg, StrixPsmuRsp, StrixPsmuArg, StrixPsmuCmdStapm, mw);
+                byte s2 = SendCommandLocked(StrixMp1Msg, StrixMp1Rsp, StrixMp1Arg, StrixCmdFast, mw);
+                byte s3 = SendCommandLocked(StrixMp1Msg, StrixMp1Rsp, StrixMp1Arg, StrixCmdSlow, mw);
+                sb.AppendFormat(" {0} W (0x{1:X2} 0x{2:X2} 0x{3:X2})", _watchTdp.Value, s1, s2, s3);
+            }
+            if (tempHigh)
+            {
+                byte st = SendCommandLocked(StrixMp1Msg, StrixMp1Rsp, StrixMp1Arg, StrixCmdTctl, (uint)_watchTemp.Value);
+                sb.AppendFormat(" {0} C (0x{1:X2})", _watchTemp.Value, st);
+            }
+            _watchResends++;
+            Thread.Sleep(100);
+            float[] back = ReadStrixLimitsLocked();
+            if (back != null) { _watchLast = back; sb.Append(" -> ").Append(FormatLimits(back)); }
+            WatchNoteLocked(sb.ToString());
+            bool stillHigh = back != null && ((_watchTdp.HasValue && (back[0] > _watchTdp.Value + 0.6f || back[1] > _watchTdp.Value + 0.6f || back[2] > _watchTdp.Value + 0.6f))
+                || (_watchTemp.HasValue && back[3] > _watchTemp.Value + 0.6f));
+            _watchMisses = stillHigh ? _watchMisses + 1 : 0;
+            if (_watchMisses >= WatchMaxMisses) StopWatchLocked("limits do not take");
+        }
+
+        private void WriteWatchReport(TextWriter w)
+        {
+            if (_watchState == null) { w.WriteLine("  Limit watch      : not started since M-Helper started"); return; }
+            w.WriteLine("  Limit watch      : {0}, keeping {1}{2} | checks {3}, sent again {4} times, every {5} s",
+                _watchState, _watchTdp.HasValue ? _watchTdp.Value + " W" : "-", _watchTemp.HasValue ? " / " + _watchTemp.Value + " C" : "",
+                _watchChecks, _watchResends, WatchPeriodMs / 1000);
+            foreach (string line in _watchLog) w.WriteLine("    {0}", line);
+        }
 
         private static string FormatLimits(float[] v)
         {
@@ -814,13 +960,15 @@ namespace MHelper.Hardware
         }
 
         /// <summary>STAPM / fast / slow limits (W) and Tctl limit (C) from the PM table; null when it can't be read fresh.
-        /// Only for table 0x5D0009, the one layout checked on a real laptop.</summary>
+        /// Only for tables 0x5D0009 and 0x5D000B (BIOS E15FLAMS.103 / .10C of a Stealth A16 AI+): both have
+        /// 75 / 75 / 75 W and 95 C at 0x00 / 0x08 / 0x10 / 0x40 in real reports.</summary>
         private float[] ReadStrixLimitsLocked()
         {
             if (TestLimits != null) return TestLimits();
             long[] two = new long[2];
             if (!Execute("ioctl_resolve_pm_table", new long[0], two)) return null;
-            if (unchecked((uint)two[0]) != 0x005D0009u) return null;
+            uint ver = unchecked((uint)two[0]);
+            if (ver != 0x005D0009u && ver != 0x005D000Bu) return null;
             bool fresh = false;
             int[] waitMs = { 10, 100, 0 };  // the first refresh often answers "busy" (Win32 1359)
             for (int t = 0; t < waitMs.Length && !fresh; t++)
@@ -881,7 +1029,10 @@ namespace MHelper.Hardware
                     else w.WriteLine("  SMU firmware     : failed ({0})", _lastExecError);
 
                     if (_cpuKind == RyzenCpuKind.StrixPoint)
+                    {
                         w.WriteLine("  Last CPU tuning  : {0}", _lastStrixApply ?? "none since M-Helper started");
+                        WriteWatchReport(w);
+                    }
 
                     // Read-only peek at the mailbox registers (no command is sent).
                     var regs = new[] {
@@ -1123,6 +1274,7 @@ namespace MHelper.Hardware
             lock (_sync)
             {
                 if (_disposed) return;
+                if (_watchTimer != null) { _watchTimer.Dispose(); _watchTimer = null; }
                 _disposed = true;
                 if (_device != null) { _device.Dispose(); _device = null; }
                 if (_pciMutex != null) { _pciMutex.Close(); _pciMutex = null; }
