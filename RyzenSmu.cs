@@ -754,7 +754,7 @@ namespace MHelper.Hardware
                 return new RyzenApplyResult { Ok = false, Summary = L.T("The CPU's tuning mailbox didn't pass the safety test, so nothing was changed.") };
             }
 
-            StopWatchLocked("new apply");
+            StopStrixWatchLocked("new apply");
             float[] before = ReadStrixLimitsLocked();
             var notes = new StringBuilder();
             bool anyOk = false, anyFail = false, anyWritten = false;
@@ -838,27 +838,21 @@ namespace MHelper.Hardware
         // power / temp limit the PM table is read every few seconds; when a limit is HIGHER than the one asked
         // for, it is sent again. A lower limit (battery, Eco, firmware protection) is only logged, never raised.
         // CO is never re-sent. Every Strix apply replaces the watch; StopLimitWatch ends it.
-        internal static int WatchPeriodMs = 5000;
+        internal static int StrixWatchPeriodMs = 250;   // 1.0.16.2 used 5 s: the firmware puts 75 W back every few seconds, so 75 W ran up to 5 s each time
         private const int WatchMaxLog = 40;
         private const int WatchKeepFirst = 10;      // the first reset is the line that matters: never roll it out
-        private const int WatchMaxReadFails = 12;   // about a minute of unreadable tables: give up
-        private const int WatchMaxMisses = 6;      // re-sent and still high right after, this many times in a row: give up
+        private const int WatchMaxReadFails = 120;  // about 30 s of unreadable tables: give up
+        private const int WatchMaxMisses = 40;     // re-sent and still high right after, this many times in a row (~10 s): give up
         private Timer _watchTimer;
         private int? _watchTdp, _watchTemp;
         private DateTime _watchStartUtc;
-        private int _watchChecks, _watchResends, _watchReadFails, _watchMisses, _watchStale;
+        private int _watchChecks, _watchResends, _watchReadFails, _watchMisses, _watchStale, _watchAtLimit, _watchGood;
         private DateTime _watchLastReadUtc;
         private float[] _watchLast;
         private string _watchState;   // null = never started
         private readonly System.Collections.Generic.List<string> _watchLog = new System.Collections.Generic.List<string>();
 
-        /// <summary>Stops re-sending the last Strix limits (the user unticked everything, or the mode profile changes).</summary>
-        public void StopLimitWatch(string why)
-        {
-            lock (_sync) { StopWatchLocked(why); }
-        }
-
-        private void StopWatchLocked(string why)
+        private void StopStrixWatchLocked(string why)
         {
             if (_watchTimer == null) return;
             _watchTimer.Dispose();
@@ -873,14 +867,14 @@ namespace MHelper.Hardware
             _watchTdp = tdp;
             _watchTemp = temp;
             _watchStartUtc = DateTime.UtcNow;
-            _watchChecks = _watchResends = _watchReadFails = _watchMisses = _watchStale = 0;
+            _watchChecks = _watchResends = _watchReadFails = _watchMisses = _watchStale = _watchAtLimit = _watchGood = 0;
             _watchLastReadUtc = DateTime.MinValue;
             _watchLast = now;
             _watchLog.Clear();
             _watchState = "active";
             WatchNoteLocked(string.Format("started, keeping {0}{1}; limits now {2}",
                 tdp.HasValue ? tdp.Value + " W" : "", temp.HasValue ? (tdp.HasValue ? ", " : "") + temp.Value + " C" : "", FormatLimits(now)));
-            _watchTimer = new Timer(WatchTick, null, WatchPeriodMs, WatchPeriodMs);
+            _watchTimer = new Timer(WatchTick, null, StrixWatchPeriodMs, Timeout.Infinite);
         }
 
         private void WatchNoteLocked(string text)
@@ -926,6 +920,7 @@ namespace MHelper.Hardware
                     finally
                     {
                         if (locked) { try { _pciMutex.ReleaseMutex(); } catch { } }
+                        if (_watchTimer != null) { try { _watchTimer.Change(StrixWatchPeriodMs, Timeout.Infinite); } catch (ObjectDisposedException) { } }
                     }
                 }
             }
@@ -949,7 +944,7 @@ namespace MHelper.Hardware
             {
                 _watchReadFails++;
                 if (_watchReadFails == 1 && !stale) WatchNoteLocked("power table not readable");
-                if (_watchReadFails >= WatchMaxReadFails) StopWatchLocked(stale ? "power table gives old data" : "power table not readable");
+                if (_watchReadFails >= WatchMaxReadFails) StopStrixWatchLocked(stale ? "power table gives old data" : "power table not readable");
                 return;
             }
             _watchReadFails = 0;
@@ -957,6 +952,10 @@ namespace MHelper.Hardware
             if (!SameLimits(now, _watchLast)) WatchNoteLocked("limits changed to " + FormatLimits(now) + Draw(now));
             _watchLast = now;
 
+            _watchGood++;
+            bool tdpHighNow = _watchTdp.HasValue && (now[0] > _watchTdp.Value + 0.6f || now[1] > _watchTdp.Value + 0.6f || now[2] > _watchTdp.Value + 0.6f);
+            bool tempHighNow = _watchTemp.HasValue && now[3] > _watchTemp.Value + 0.6f;
+            if (!tdpHighNow && !tempHighNow) _watchAtLimit++;
             bool tdpHigh = _watchTdp.HasValue && (now[0] > _watchTdp.Value + 0.6f || now[1] > _watchTdp.Value + 0.6f || now[2] > _watchTdp.Value + 0.6f);
             bool tempHigh = _watchTemp.HasValue && now[3] > _watchTemp.Value + 0.6f;
             if (!tdpHigh && !tempHigh) return;
@@ -964,7 +963,7 @@ namespace MHelper.Hardware
             if (!SmuSelfTestLocked(StrixMp1Msg, StrixMp1Rsp, StrixMp1Arg))
             {
                 WatchNoteLocked("mailbox test FAILED, nothing sent");
-                if (++_watchMisses >= WatchMaxMisses) StopWatchLocked("mailbox test fails");
+                if (++_watchMisses >= WatchMaxMisses) StopStrixWatchLocked("mailbox test fails");
                 return;
             }
             var sb = new StringBuilder("sent again:");
@@ -991,15 +990,18 @@ namespace MHelper.Hardware
             bool stillHigh = back != null && ((_watchTdp.HasValue && (back[0] > _watchTdp.Value + 0.6f || back[1] > _watchTdp.Value + 0.6f || back[2] > _watchTdp.Value + 0.6f))
                 || (_watchTemp.HasValue && back[3] > _watchTemp.Value + 0.6f));
             _watchMisses = stillHigh ? _watchMisses + 1 : 0;
-            if (_watchMisses >= WatchMaxMisses) StopWatchLocked("limits do not take");
+            if (_watchMisses >= WatchMaxMisses) StopStrixWatchLocked("limits do not take");
         }
 
         private void WriteWatchReport(TextWriter w)
         {
             if (_watchState == null) { w.WriteLine("  Limit watch      : not started since M-Helper started"); return; }
-            w.WriteLine("  Limit watch      : {0}, keeping {1}{2} | checks {3}, sent again {4} times, old tables {5}, every {6} s",
+            TimeSpan ran = DateTime.UtcNow - _watchStartUtc;
+            w.WriteLine("  Limit watch      : {0}, keeping {1}{2} | checks {3}, sent again {4} times, old tables {5}, every {6} ms, running {7} s",
                 _watchState, _watchTdp.HasValue ? _watchTdp.Value + " W" : "-", _watchTemp.HasValue ? " / " + _watchTemp.Value + " C" : "",
-                _watchChecks, _watchResends, _watchStale, WatchPeriodMs / 1000);
+                _watchChecks, _watchResends, _watchStale, StrixWatchPeriodMs, (int)ran.TotalSeconds);
+            w.WriteLine("  Limit watch held : at the asked limit in {0} of {1} good reads ({2:0} %)",
+                _watchAtLimit, _watchGood, _watchGood == 0 ? 0.0 : 100.0 * _watchAtLimit / _watchGood);
             w.WriteLine("  Limit watch last : {0}{1}{2}", _watchLastReadUtc == DateTime.MinValue ? "no good read yet" : _watchLastReadUtc.ToString("HH:mm:ss") + " UTC ",
                 _watchLastReadUtc == DateTime.MinValue ? "" : FormatLimits(_watchLast), _watchLastReadUtc == DateTime.MinValue ? "" : Draw(_watchLast));
             foreach (string line in _watchLog) w.WriteLine("    {0}", line);
@@ -1041,18 +1043,11 @@ namespace MHelper.Hardware
             return r;
         }
 
-        private static readonly string[] ModuleCodeNames = {
-            "Colfax", "Renoir", "Picasso", "Matisse", "Threadripper", "CastlePeak", "RavenRidge", "RavenRidge2", "SummitRidge",
-            "PinnacleRidge", "Rembrandt", "Vermeer", "Vangogh", "Cezanne", "Milan", "Dali", "Raphael", "GraniteRidge", "Naples",
-            "FireFlight", "Rome", "Chagall", "Lucienne", "Phoenix", "Phoenix2", "Mendocino", "Genoa", "StormPeak", "DragonRange",
-            "Mero", "HawkPoint", "StrixPoint", "StrixHalo", "KrackanPoint", "KrackanPoint2", "Turin", "TurinD", "Bergamo",
-            "ShimadaPeak", "Carrizo", "BristolRidge", "StoneyRidge" };
-
         /// <summary>
         /// Read-only SMU diagnostics for the hardware report: module code name, SMU firmware version and the
         /// full PM table (the same table monitoring tools read: current power limits, temps, clocks).
         /// </summary>
-        public void WriteDiagnostics(TextWriter w)
+        private void WriteStrixDiagnostics(TextWriter w)
         {
             lock (_sync)
             {
@@ -1170,12 +1165,6 @@ namespace MHelper.Hardware
                     if (locked) { try { _pciMutex.ReleaseMutex(); } catch { } }
                 }
             }
-        }
-
-        private static string FormatPm(float f)
-        {
-            if (float.IsNaN(f) || float.IsInfinity(f) || Math.Abs(f) > 1e7f) return "     n/a";
-            return f.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture).PadLeft(8);
         }
 
         /// <summary>RyzenAdj smu_service_test: arg0 must be writable/readable and test message 0x1 must answer OK (1).</summary>
@@ -1447,7 +1436,7 @@ namespace MHelper.Hardware
         /// <summary>Stops the limit watch (mode switch, "nothing ticked" Apply). Safe to call any time.</summary>
         public void StopLimitWatch(string reason)
         {
-            lock (_sync) { StopWatchLocked(reason); }
+            lock (_sync) { StopWatchLocked(reason); StopStrixWatchLocked(reason); }
         }
 
         private void StopWatchLocked(string reason)
@@ -1633,6 +1622,7 @@ namespace MHelper.Hardware
         {
             lock (_sync)
             {
+                if (_cpuKind == RyzenCpuKind.StrixPoint) { WriteStrixDiagnostics(w); return; }   // own table layout, mailbox and watch
                 string err;
                 if (!EnsureLoaded(out err)) { w.WriteLine("  Unavailable: " + err); return; }
 
