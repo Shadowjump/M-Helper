@@ -102,6 +102,12 @@ namespace MHelper.Hardware
             };
         }
 
+        /// <summary>Whole variable as stored, for the hardware report (read-only). Null + error when unreadable.</summary>
+        public static byte[] ReadRaw(out uint attributes, out string error)
+        {
+            return ReadVariable(out attributes, out error);
+        }
+
         public static string RequestMode(FirmwareGpuMode mode, MsiAcpi acpi)
         {
             lock (Gate)

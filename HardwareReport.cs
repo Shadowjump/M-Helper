@@ -124,6 +124,27 @@ namespace MHelper
             }
             w.WriteLine();
 
+            // Whole variable, not just byte 5: on some models (Alpha 17 C7VG) byte 5 stays 0x00 in every mode.
+            w.WriteLine("[GPU MUX firmware variable MsiDCVarData] (read-only)");
+            Section(w, () =>
+            {
+                uint muxAttrs;
+                string muxErr;
+                byte[] mux = FirmwareGpuSwitch.ReadRaw(out muxAttrs, out muxErr);
+                if (mux == null)
+                {
+                    w.WriteLine("  Unavailable   : {0}", muxErr);
+                    return;
+                }
+                w.WriteLine("  Length        : {0} | Attributes: 0x{1:X}", mux.Length, muxAttrs);
+                int shown = Math.Min(mux.Length, 256);
+                for (int i = 0; i < shown; i += 16)
+                    w.WriteLine("  0x{0:X2}: {1}", i, BitConverter.ToString(mux, i, Math.Min(16, shown - i)).Replace('-', ' '));
+                if (shown < mux.Length)
+                    w.WriteLine("  ... {0} more bytes not shown", mux.Length - shown);
+            });
+            w.WriteLine();
+
             if (intel != null && intel.IsCpuSupported)
             {
                 w.WriteLine("[Intel MSR Diagnostics (read-only)]");
