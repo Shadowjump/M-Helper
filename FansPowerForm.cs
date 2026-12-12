@@ -756,9 +756,11 @@ namespace MHelper
                     Visible = false
                 };
 
-                // "Both fans follow the hotter chip" raises the live tables above the saved curve: edit the saved one.
+                // Edit the saved curve whenever there is one, not the live tables: "follow the hotter chip" raises them above
+                // it, and Auto / Silent (here or in the main window) leave Auto's table there. Showing that table made it look
+                // like the user's curve had changed, and Apply then saved it over theirs (tomek #1).
                 CustomFanSettings savedFans = _settings.GetCustomFanSettings();
-                bool showSaved = savedFans.Enabled && _settings.GetExtraBool(FanLink.KeyFollowHotter, false);
+                bool showSaved = HasSavedCurve(savedFans);
 
                 int leftLabelW = S(64);
                 int colW = (w - leftLabelW - cpad) / 7;
@@ -819,8 +821,9 @@ namespace MHelper
                             string ignoreErr;
                             _settings.Save(out ignoreErr);
 
+                            // Keep the saved curve in the editor (Apply turns it back on); only without one show Auto's table.
                             FanTables restoredTables;
-                            if (_acpi.TryReadFanTables(out restoredTables))
+                            if (!HasSavedCurve(_settings.GetCustomFanSettings()) && _acpi.TryReadFanTables(out restoredTables))
                             {
                                 for (int i = 0; i < 7; i++)
                                 {
@@ -1562,6 +1565,13 @@ namespace MHelper
             });
         }
 
+        /// <summary>A drawn curve is saved (not a manual slider speed, which the Manual tab shows).</summary>
+        private static bool HasSavedCurve(CustomFanSettings fs)
+        {
+            return fs.CpuSpeeds != null && fs.GpuSpeeds != null &&
+                   !(FanLink.IsManualSpeed(fs.CpuSpeeds) && FanLink.IsManualSpeed(fs.GpuSpeeds));
+        }
+
         internal void SetFanTab(bool manualMode)
         {
             _fanManualMode = manualMode;
@@ -1602,8 +1612,11 @@ namespace MHelper
                 }
                 else
                 {
+                    CustomFanSettings saved = _settings.GetCustomFanSettings();
+                    bool savedIdle = HasSavedCurve(saved) && !saved.Enabled;
                     _lblFanResult.Text = manualMode
                         ? L.T("Applies on release (0–100% normal, 101–150% boost). Hover ⓘ for details.")
+                        : savedIdle ? L.T("Your saved curve, not in use now. Click Apply Custom Curves to use it.")
                         : L.T("Edit speeds (0–150%) per temp, then click Apply. Hover ⓘ for details.");
                     _lblFanResult.ForeColor = TextMuted;
                 }

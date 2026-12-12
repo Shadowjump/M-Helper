@@ -182,6 +182,8 @@ namespace MHelper
     /// <summary>
     /// "Both fans follow the hotter chip" (separate fans + custom curve only): every 2 s, works out what each curve wants
     /// for its own chip and raises the other fan's curve to at least that speed. Only writes when the floor changes.
+    /// A raise needs RaiseAfterTicks samples in a row (~4-6 s of heat), so a short spike leaves the other fan alone;
+    /// each chip's own fan still follows its own curve in the EC at once.
     /// If M-Helper stops, the tables keep a floor no higher than what the hotter chip needed; the EC still ramps up with temps.
     /// </summary>
     internal sealed class FanFollowHotter : IDisposable
@@ -192,12 +194,15 @@ namespace MHelper
         private int _busy;
         private int _lastFloor = -1;
         private int _lowerTicks;
+        private int _raiseTicks;
         private int[] _cpuTemps, _gpuTemps;
         private int[] _lastCpu, _lastGpu;
         private int _n;
         private int _cpuIdx = -1, _gpuIdx = -1;
         private const int HystC = 6;          // °C a chip must cool below a step before its fan counts as stepped down
         private const int LowerAfterTicks = 8; // ~16 s of a lower floor before slowing the other fan
+        private const int RaiseAfterTicks = 3; // 3 samples in a row (~4-6 s) before speeding the other fan up (tomek #1:
+                                               // a 2 s spike made both fans ramp after the temp was already back down)
         public FanFollowHotter(MsiAcpi acpi, AppSettings settings) { _acpi = acpi; _settings = settings; }
 
         public bool Running { get { return _timer != null; } }
@@ -219,7 +224,7 @@ namespace MHelper
             bool want = Wanted(out fs);
             if (want && _timer == null)
             {
-                _lastFloor = -1; _cpuTemps = null; _gpuTemps = null; _cpuIdx = -1; _gpuIdx = -1;
+                _lastFloor = -1; _cpuTemps = null; _gpuTemps = null; _cpuIdx = -1; _gpuIdx = -1; _lowerTicks = 0; _raiseTicks = 0;
                 _timer = new System.Threading.Timer(delegate { Tick(); }, null, 500, 2000);
             }
             else if (!want && _timer != null)
@@ -274,13 +279,12 @@ namespace MHelper
                                      MsiAcpi.SanitizeFanSpeeds(fs.GpuSpeeds)[_gpuIdx]);
                 if (floor == _lastFloor)
                 {
-                    _lowerTicks = 0;
+                    _lowerTicks = 0; _raiseTicks = 0;
                     // Every ~10 s make sure nothing (wake, mode change) replaced our tables.
                     if (++_n % 5 != 0 || TablesMatch()) return;
                     _lastFloor = -1;
                 }
-                if (_lastFloor >= 0 && floor < _lastFloor && ++_lowerTicks < LowerAfterTicks) return;
-                _lowerTicks = 0;
+                if (!FloorChangeDue(_lastFloor, floor, ref _lowerTicks, ref _raiseTicks)) return;
 
                 int[] cpu = new int[7], gpu = new int[7];
                 for (int i = 0; i < 7; i++)
@@ -294,6 +298,26 @@ namespace MHelper
             }
             catch { }
             finally { Interlocked.Exchange(ref _busy, 0); }
+        }
+
+        /// <summary>
+        /// Whether a new floor (different from lastFloor, or lastFloor -1 = nothing written yet) should be written now.
+        /// Lower: after LowerAfterTicks samples in a row. Higher: after RaiseAfterTicks in a row.
+        /// </summary>
+        internal static bool FloorChangeDue(int lastFloor, int floor, ref int lowerTicks, ref int raiseTicks)
+        {
+            if (lastFloor >= 0 && floor < lastFloor)
+            {
+                raiseTicks = 0;
+                if (++lowerTicks < LowerAfterTicks) return false;
+            }
+            else if (lastFloor >= 0 && floor > lastFloor)
+            {
+                lowerTicks = 0;
+                if (++raiseTicks < RaiseAfterTicks) return false;
+            }
+            lowerTicks = 0; raiseTicks = 0;
+            return true;
         }
 
         private bool TablesMatch()
