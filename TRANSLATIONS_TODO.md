@@ -6,6 +6,12 @@ English in every language (missing keys fall back to English). The key is the En
 To finish one: add `"<English>": "<translation>"` to each of the 13 files in `lang/`, then run
 `tools/validate.py` (in `D:\AI Cloud Drive\Claude\Random\m-helper-i18n\tools`) and delete the row here.
 
+## Open (added 2026-12-12, msi-ec layouts, v1.0.22 update)
+
+| Key (English) | Where | Context |
+|---|---|---|
+| `This EC keeps its settings at other addresses (msi-ec layout {0}); writes locked until M-Helper supports it.` | `MsiAcpi.cs`, `WriteDisabledReason` | Why EC writes are locked, shown where the other lock reasons show. {0} = a layout name such as `G1_2`: keep as is. "msi-ec" is a Linux driver's name: do not translate. |
+
 ## Open (added in v1.0.12)
 
 | Key (English) | Where | Context |

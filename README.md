@@ -136,7 +136,7 @@ M-Helper follows your Windows display language. To pick another one, open `⚙ S
 > The report is read-only (it changes nothing) and contains no serial numbers, computer name or user name.
 
 - **Other MSI Models & CPUs (Expected / Unverified):**
-  - **EC Controls:** Designed for modern MSI laptops exposing MSI ACPI-WMI `v2.x` (`{ABBC0F6E-8EA1-11d1-00A0-C90629100000}`) with standard Gen-2 EC layout (`msi-ec` `CONF_G2_*`). On unrecognized WMI versions or unexpected register values, M-Helper **automatically locks EC writes** (`Write Safety: LOCKED`) to protect hardware.
+  - **EC Controls:** Designed for modern MSI laptops exposing MSI ACPI-WMI `v2.x` (`{ABBC0F6E-8EA1-11d1-00A0-C90629100000}`) with standard Gen-2 EC layout (`msi-ec` `CONF_G2_*`). On unrecognized WMI versions or unexpected register values, M-Helper **automatically locks EC writes** (`Write Safety: LOCKED`) to protect hardware. M-Helper also looks up the EC firmware in msi-ec's tables (182 firmwares): one that msi-ec lists with an older register map keeps writes locked, and the hardware report names the layout (`EC Layout`).
   - **Keyboard RGB (`KeyboardRgb.cs`):** Built against the MSI Mystic Light 64-byte USB HID protocol (`0DB0:1605`, `MS-1565`, `MS-1603`, `MS-1801`). Desktop board PIDs (`0x7B00–0x7FFF`) are explicitly excluded.
   - **CPU Tuning (AMD Ryzen SMU & Intel MSR via PawnIO):**
     - **AMD Ryzen:** Supports **AMD Socket AM5** mobile HX & desktop processors (`Family 26 Model 64–79` Fire Range / Granite Ridge such as `Ryzen 9 9955HX`, and `Family 25 Model 96–111` Dragon Range / Raphael such as `Ryzen 9 7945HX`) for Curve Optimizer, TDP, and Temp limits.

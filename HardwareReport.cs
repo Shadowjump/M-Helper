@@ -36,6 +36,9 @@ namespace MHelper
             if (header) w.WriteLine("M-Helper Status");
             w.WriteLine("  WMI Version   : {0}.{1}", acpi.WmiMajor, acpi.WmiMinor);
             w.WriteLine("  EC Firmware   : {0}", acpi.EcFirmware);
+            w.WriteLine("  EC Layout     : {0}", acpi.Layout != null
+                ? string.Format("{0} ({1}{2}; {3})", acpi.Layout.Name, acpi.LayoutModels, acpi.Layout.MatchesMHelperMap ? "" : ", other register map", EcLayouts.Source)
+                : "not listed (" + EcLayouts.Source + ")");
             w.WriteLine("  Write Safety  : {0}", acpi.CanWrite ? "OK" : ("LOCKED (" + acpi.WriteDisabledReason + ")"));
             w.WriteLine("  CPU / GPU     : CPU {0}C ({1} RPM) | GPU {2}C ({3} RPM)", s.CpuTempC, s.CpuFanRpm, s.GpuTempC, s.GpuFanRpm);
             w.WriteLine("  Battery       : {0}% ({1}) | Rate: {2:F1}W | Health: {3:F1}% | Limit: {4}%",

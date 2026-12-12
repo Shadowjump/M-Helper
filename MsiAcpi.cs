@@ -344,8 +344,12 @@ namespace MHelper.Hardware
             get { return EcFirmware != null && EcFirmware.Length >= 12 ? EcFirmware.Substring(0, 12) : (EcFirmware ?? ""); }
         }
         public bool CanWrite { get; private set; }
+        /// <summary>This EC firmware's register layout from the Linux msi-ec driver (EcLayouts), or null when msi-ec doesn't list it.</summary>
+        public EcLayout Layout { get; private set; }
+        /// <summary>The models msi-ec lists for this EC firmware (null when not listed).</summary>
+        public string LayoutModels { get; private set; }
         // Why EC writes are locked: kept as raw data and worded at read time (L.English() in the report keeps it English).
-        private enum WriteLockKind { None, WmiVersion, EcFirmware, EcUnreadable, EcSanity }
+        private enum WriteLockKind { None, WmiVersion, EcFirmware, EcUnreadable, EcSanity, EcLayout }
         private WriteLockKind _writeLock;
         private byte _sanityCharge;
         private byte _sanityShift;
@@ -360,6 +364,7 @@ namespace MHelper.Hardware
                     case WriteLockKind.EcFirmware: return L.F("Unrecognized EC firmware version '{0}'; writes locked for safety.", EcFirmware ?? "");
                     case WriteLockKind.EcUnreadable: return L.T("Could not read EC registers for safety validation.");
                     case WriteLockKind.EcSanity: return L.F("EC sanity check failed (0xD7=0x{0:X2}, 0xD2=0x{1:X2}); writes locked to protect hardware.", _sanityCharge, _sanityShift);
+                    case WriteLockKind.EcLayout: return L.F("This EC keeps its settings at other addresses (msi-ec layout {0}); writes locked until M-Helper supports it.", Layout != null ? Layout.Name : "");
                     default: return null;
                 }
             }
@@ -407,6 +412,9 @@ namespace MHelper.Hardware
             {
                 acpi.EcFirmware = Encoding.ASCII.GetString(ec, 2, 28).TrimEnd('\0', ' ');
             }
+            string models;
+            acpi.Layout = EcLayouts.Find(acpi.EcFirmware, out models);
+            acpi.LayoutModels = models;
 
             acpi.ValidateWriteSafety();
             if (acpi.CanWrite)
@@ -552,6 +560,14 @@ namespace MHelper.Hardware
             {
                 CanWrite = false;
                 _writeLock = WriteLockKind.EcFirmware;
+                return;
+            }
+
+            // msi-ec lists this firmware with a different register map: never write M-Helper's addresses there.
+            if (Layout != null && !Layout.MatchesMHelperMap)
+            {
+                CanWrite = false;
+                _writeLock = WriteLockKind.EcLayout;
                 return;
             }
 

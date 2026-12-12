@@ -36,6 +36,8 @@ $langRes = @(Get-ChildItem -Path (Join-Path $dir 'lang') -Filter '*.json' -Error
     "$(Join-Path $dir 'Lang.cs')" `
     "$(Join-Path $dir 'AssemblyInfo.cs')" `
     "$(Join-Path $dir 'MsiAcpi.cs')" `
+    "$(Join-Path $dir 'EcLayout.cs')" `
+    "$(Join-Path $dir 'EcLayouts.Data.cs')" `
     "$(Join-Path $dir 'FirmwareGpuSwitch.cs')" `
     "$(Join-Path $dir 'KeyboardRgb.cs')" `
     "$(Join-Path $dir 'RyzenSmu.cs')" `
