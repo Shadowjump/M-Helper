@@ -26,6 +26,13 @@ namespace MHelper.Hardware
         public int VariableLength;
         public uint Attributes;
 
+        /// <summary>
+        /// Mode read from EC 0x2E bit 6, only when the variable is unused (byte 5 = 0x00) and EC 0x2F bit 6 says the
+        /// laptop has a MUX. Display only: nothing is ever written from it. Null when not read.
+        /// Seen on the Alpha 17 C7VG: 0x19 Hybrid / 0x59 Discrete (12-12); the A18 in Discrete has the bit set too.
+        /// </summary>
+        public FirmwareGpuMode? EcMode;
+
         public bool SwitchPending { get { return Requested != Current; } }
     }
 
@@ -100,6 +107,20 @@ namespace MHelper.Hardware
                 VariableLength = data.Length,
                 Attributes = attrs
             };
+        }
+
+        /// <summary>
+        /// Fills info.EcMode on laptops whose firmware leaves MsiDCVarData unused (older MSI, e.g. Alpha 17 C7VG).
+        /// Read-only. Leaves it null when the variable is in use, the EC has no MUX flag, or a read fails.
+        /// </summary>
+        public static void ReadEcModeFallback(FirmwareGpuInfo info, MsiAcpi acpi)
+        {
+            if (info == null || acpi == null || info.SwitchSupported || info.RawByte5 != 0x00) return;
+            byte? caps = acpi.ReadEc(MsiAcpi.RegCapabilities);
+            if (caps == null || (caps.Value & 0x40) == 0) return;
+            byte? state = acpi.ReadEc(MsiAcpi.RegWebcam);   // same byte: bit 1 webcam, bit 6 MUX in discrete
+            if (state == null) return;
+            info.EcMode = (state.Value & 0x40) != 0 ? FirmwareGpuMode.Discrete : FirmwareGpuMode.Hybrid;
         }
 
         /// <summary>Whole variable as stored, for the hardware report (read-only). Null + error when unreadable.</summary>

@@ -23,3 +23,9 @@ To finish one: add `"<English>": "<translation>"` to each of the 13 files in `la
 | Key (English) | Where | Context |
 |---|---|---|
 | `Fans are on automatic. Restart the laptop to get its own fan curve back.` | `FansPowerForm.cs` (Switch Back to Auto), `MainForm.cs` (`ApplyFanMode`) | Amber status line after switching the fans back to automatic, only when M-Helper does not know the laptop's original fan curve. |
+
+## Open (added 2026-12-12, MUX mode from the EC)
+
+| Key (English) | Where | Context |
+|---|---|---|
+| `Active: {0} (switch it in MSI Center)` | `MainForm.cs`, GPU card status line | Older MSI laptops (Alpha 17) where M-Helper can read the GPU mode but not switch it. `{0}` = "MSHybrid" or "Discrete" (already translated). Keep "MSI Center" as is. |

@@ -25,6 +25,7 @@ namespace MHelper
             EcSnapshot s = acpi.ReadSnapshot();
             string gpuErr;
             FirmwareGpuInfo gpu = FirmwareGpuSwitch.Read(out gpuErr);
+            FirmwareGpuSwitch.ReadEcModeFallback(gpu, acpi);
             int msiInstalled;
             int msiRunning = SystemTuning.CountRunningMsiServices(out msiInstalled);
             string pawnVer = RyzenSmuController.GetInstalledPawnIoVersion();
@@ -62,6 +63,8 @@ namespace MHelper
             {
                 w.WriteLine("  GPU MUX Mode  : Active={0}, Requested={1} (MsiDCVarData[5]=0x{2:X2}, Supported={3}, FastStartup={4})",
                     gpu.Current, gpu.Requested, gpu.RawByte5, gpu.SwitchSupported, FirmwareGpuSwitch.IsFastStartupEnabled() ? "ON" : "OFF");
+                if (gpu.EcMode.HasValue)
+                    w.WriteLine("  GPU MUX (EC)  : {0} (EC 0x2E bit 6; MsiDCVarData unused, display only)", gpu.EcMode.Value);
             }
             else
             {

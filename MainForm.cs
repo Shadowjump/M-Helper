@@ -2435,6 +2435,7 @@ namespace MHelper
                     if (readGpu)
                     {
                         gpu = FirmwareGpuSwitch.Read(out gpuErr);
+                        FirmwareGpuSwitch.ReadEcModeFallback(gpu, _acpi);
                     }
 
                     if (!IsDisposed && IsHandleCreated)
@@ -2548,6 +2549,12 @@ namespace MHelper
                         _lblGpuStatus.Text = L.F("Active: {0}  →  Pending: {1} (Shut down to apply)", curName, reqName);
                         _lblGpuStatus.ForeColor = AccentAmber;
                     }
+                    else if (!_cachedGpuInfo.SwitchSupported && _cachedGpuInfo.EcMode.HasValue)
+                    {
+                        // older MSI firmware: the mode is known from the EC, switching is left to MSI Center
+                        _lblGpuStatus.Text = L.F("Active: {0} (switch it in MSI Center)", FormatGpuModeName(_cachedGpuInfo.EcMode.Value));
+                        _lblGpuStatus.ForeColor = TextMuted;
+                    }
                     else if (!_cachedGpuInfo.SwitchSupported)
                     {
                         // the mode bits can't be trusted either, so the reason replaces "Active: ..."
@@ -2570,9 +2577,10 @@ namespace MHelper
                     _btnGpuDiscrete.Enabled = canMux && _cachedGpuInfo.DiscreteSupported;
                     _btnGpuIntegrated.Enabled = canMux && _cachedGpuInfo.IntegratedSupported;
 
-                    StyleButton(_btnGpuHybrid, _cachedGpuInfo.Requested == FirmwareGpuMode.Hybrid, AccentBlue);
-                    StyleButton(_btnGpuDiscrete, _cachedGpuInfo.Requested == FirmwareGpuMode.Discrete, AccentRed);
-                    StyleButton(_btnGpuIntegrated, _cachedGpuInfo.Requested == FirmwareGpuMode.Integrated, AccentGreen);
+                    FirmwareGpuMode shown = _cachedGpuInfo.EcMode ?? _cachedGpuInfo.Requested;
+                    StyleButton(_btnGpuHybrid, shown == FirmwareGpuMode.Hybrid, AccentBlue);
+                    StyleButton(_btnGpuDiscrete, shown == FirmwareGpuMode.Discrete, AccentRed);
+                    StyleButton(_btnGpuIntegrated, shown == FirmwareGpuMode.Integrated, AccentGreen);
                 }
                 else
                 {
