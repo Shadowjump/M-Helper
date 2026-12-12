@@ -19,6 +19,7 @@ namespace MHelper
     {
         public const string KeyEnabled = "Oled.PixelShift";
         public const string KeyIdleMinutes = "Oled.PixelShiftIdleMin";
+        public const string KeyWholeScreen = "Oled.PixelShiftScreen";   // experimental: move the picture, not the windows
         public const int DefaultIdleMinutes = 3;
         private const int StepSeconds = 3;
         private const int TestSeconds = 20;
@@ -42,6 +43,10 @@ namespace MHelper
         [DllImport("user32.dll")] private static extern bool IsHungAppWindow(IntPtr h);
         [DllImport("user32.dll")] private static extern IntPtr SendMessageTimeout(IntPtr h, uint msg, IntPtr wp, IntPtr lp, uint flags, uint ms, out IntPtr result);
         [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr h, int attr, out int value, int size);
+        [DllImport("magnification.dll")] private static extern bool MagInitialize();
+        [DllImport("magnification.dll")] private static extern bool MagUninitialize();
+        [DllImport("magnification.dll")] private static extern bool MagSetFullscreenTransform(float mag, int x, int y);
+        [DllImport("magnification.dll")] private static extern bool MagGetFullscreenTransform(out float mag, out int x, out int y);
         private const uint SWP_NOSIZE = 0x1, SWP_NOZORDER = 0x4, SWP_NOACTIVATE = 0x10, SWP_NOOWNERZORDER = 0x200, SWP_NOSENDCHANGING = 0x400;
 
         private sealed class Win
@@ -128,18 +133,34 @@ namespace MHelper
             _testSecsLeft = TestSeconds;
             _phase = 0;
             _testMoved = 0; _testFailed = 0;
+            _testScreen = WholeScreen;
             EnsureTimer();
+            if (_testScreen) { ScreenStep(true); return; }
             Step(TestStepPx);
             _testMoved = _lastMoved; _testFailed = _lastFailed;
         }
 
         private int _testMoved, _testFailed;
+        private bool _testScreen;
 
         internal void Tick()
         {
             if (TestRunning)
             {
                 _testSecsLeft--;
+                if (_testScreen)
+                {
+                    if (_testSecsLeft > 0) { ScreenStep(true); return; }
+                    bool back = ScreenReset();
+                    _testResult = string.Format(CultureInfo.InvariantCulture, "{0:HH:mm} UTC: whole screen, {1} of {2} steps accepted by Windows, reset {3}",
+                        DateTime.UtcNow, _scrTestOk, TestSeconds, back ? "ok" : "FAILED");
+                    Action<string> cbs = _testDone; _testDone = null;
+                    string m = _scrTestOk == 0 ? L.T("Test done: Windows refused to move the screen.")
+                        : L.T("Test done. Did the whole screen move, taskbar too?");
+                    if (!Enabled) StopTimer();
+                    if (cbs != null) { try { cbs(m); } catch { } }
+                    return;
+                }
                 if (_testSecsLeft > 0) { Step(TestStepPx); _testMoved = Math.Max(_testMoved, _lastMoved); _testFailed = Math.Max(_testFailed, _lastFailed); return; }
                 Restore();
                 _testResult = string.Format(CultureInfo.InvariantCulture, "{0:HH:mm} UTC: {1} windows moved, {2} refused, {3} back in place, {4} not back",
@@ -178,13 +199,15 @@ namespace MHelper
             if (_secsToStep > 0) { _secsToStep--; return; }
             _secsToStep = StepSeconds - 1;
             if (FullscreenAppInFront()) { EndShift(); _heldOff = true; _pausedFullscreen++; return; }
-            Step(1);
+            if (WholeScreen) { if (_wins.Count > 0) Restore(); ScreenStep(false); }
+            else { if (_scrActive) ScreenReset(); Step(1); }
         }
 
         private void EndShift()
         {
             _shifting = false;
-            Restore();
+            if (_scrActive) ScreenReset();
+            if (_wins.Count > 0 || !WholeScreen) Restore();
         }
 
         private long IdleMs()
@@ -300,7 +323,74 @@ namespace MHelper
         {
             StopTimer();
             if (_wins.Count > 0) Restore();
+            if (_scrActive) ScreenReset();
+            if (_magInit) { try { MagUninitialize(); } catch { } _magInit = false; }
         }
+
+        // ---------------------------------------------------------------- whole screen (experimental)
+        // Windows' magnifier can slide the whole picture, taskbar and wallpaper included, but only while it is
+        // zoomed in: at exactly 1.0 it ignores the offsets. So the picture is enlarged by about 0.2 %, just
+        // enough to slide it 4 pixels each way, and the offsets walk left, up, right, down around the middle.
+        // The mouse is not re-mapped while zoomed, which is why this only runs while nobody is at the PC.
+        // Windows drops the zoom by itself when M-Helper exits or is killed.
+
+        private const int ScreenOrbitPx = 2;      // real use: +-2 px around the middle
+        private const int ScreenTestOrbitPx = 20; // test button: +-20 px, easy to see
+        private bool _magInit, _scrActive;
+        private int _scrSteps, _scrRefused, _scrResets, _scrTestOk;
+        private string _scrLast = "never set";
+
+        private bool WholeScreen { get { return _settings != null && _settings.GetExtraBool(KeyWholeScreen, false); } }
+
+        private bool ScreenStep(bool test)
+        {
+            int orbit = test ? ScreenTestOrbitPx : ScreenOrbitPx;
+            System.Drawing.Rectangle b = System.Windows.Forms.Screen.PrimaryScreen.Bounds;
+            // Room to slide 2 * orbit pixels on the tighter axis: size - size / zoom >= 2 * orbit.
+            int smaller = Math.Min(b.Width, b.Height);
+            if (smaller <= orbit * 4) return false;
+            float zoom = (float)smaller / (smaller - 2 * orbit);
+            if (_phase == 0 && !_scrActive) _scrTestOk = 0;
+            _phase = (_phase + 1) % StepDx.Length;
+            int x = orbit + StepDx[_phase] * orbit, y = orbit + StepDy[_phase] * orbit;
+            bool ok = false;
+            try
+            {
+                if (!_magInit) _magInit = MagInitialize();
+                ok = _magInit && MagSetFullscreenTransform(zoom, x, y);
+            }
+            catch (Exception ex) { _scrLast = "error: " + ex.GetType().Name; }
+            _steps++; _scrSteps++;
+            if (ok)
+            {
+                _scrActive = true;
+                if (test) _scrTestOk++;
+                _scrLast = string.Format(CultureInfo.InvariantCulture, "zoom {0:0.0000}, offset {1},{2} on {3}x{4}; Windows reads back {5}", zoom, x, y, b.Width, b.Height, ScreenReadBack());
+            }
+            else { _scrRefused++; if (!_scrLast.StartsWith("error", StringComparison.Ordinal)) _scrLast = _magInit ? "Windows refused the last step" : "the magnifier could not be started"; }
+            return ok;
+        }
+
+        private bool ScreenReset()
+        {
+            bool ok = false;
+            try { ok = _magInit && MagSetFullscreenTransform(1.0f, 0, 0); } catch { }
+            _scrActive = false;
+            _phase = 0;
+            _scrResets++;
+            if (!ok) _scrRefused++;
+            return ok;
+        }
+
+        private static string ScreenReadBack()
+        {
+            float m; int x, y;
+            try { if (MagGetFullscreenTransform(out m, out x, out y)) return string.Format(CultureInfo.InvariantCulture, "{0:0.0000} {1},{2}", m, x, y); } catch { }
+            return "nothing";
+        }
+
+        /// <summary>Tests only: what Windows says the screen transform is right now.</summary>
+        internal static string ScreenNow() { try { MagInitialize(); } catch { } return ScreenReadBack(); }
 
         // ---------------------------------------------------------------- Hardware Report
 
@@ -330,8 +420,9 @@ namespace MHelper
             w.WriteLine("  Display(s)    : {0}", panels.Count == 0 ? "not read" : string.Join(", ", panels.ToArray()));
             AppSettings s = settings ?? _settings;
             if (s == null) { w.WriteLine("  Pixel shift   : not running in this process (save the report from the tray icon of the running M-Helper)"); return; }
-            w.WriteLine("  Pixel shift   : {0}, after {1} min idle, one step every {2} s",
-                s.GetExtraBool(KeyEnabled, false) ? "ON" : "OFF", Math.Max(1, Math.Min(60, s.GetExtraInt(KeyIdleMinutes, DefaultIdleMinutes))), StepSeconds);
+            w.WriteLine("  Pixel shift   : {0} ({3}), after {1} min idle, one step every {2} s",
+                s.GetExtraBool(KeyEnabled, false) ? "ON" : "OFF", Math.Max(1, Math.Min(60, s.GetExtraInt(KeyIdleMinutes, DefaultIdleMinutes))), StepSeconds,
+                s.GetExtraBool(KeyWholeScreen, false) ? "whole screen, experimental" : "windows");
             if (_startedUtc == default(DateTime))
             {
                 w.WriteLine("  This run      : pixel shift has not run in this M-Helper process (save the report from the tray icon of the running M-Helper)");
@@ -346,6 +437,7 @@ namespace MHelper
             w.WriteLine("  Put back      : {0} time(s) (last: {1} back in place, {2} moved by something else, {3} NOT back)",
                 _restores, _lastRestoreBack, _lastRestoreLeft, _lastRestoreWrong);
             w.WriteLine("  Held off      : {0} time(s) because a fullscreen app was in front", _pausedFullscreen);
+            w.WriteLine("  Whole screen  : {0} step(s), {1} refused, {2} reset(s); last: {3}", _scrSteps, _scrRefused, _scrResets, _scrLast);
             w.WriteLine("  Test button   : {0}", _testResult);
         }
     }
