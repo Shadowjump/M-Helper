@@ -191,6 +191,22 @@ namespace MHelper
             };
             Controls.AddRange(new Control[] { _lblNow, _lblStatus });
             y += S(60);
+
+            // --- CARD: GPU CURVE LAB (separate app: open it, or download it on click; show what it applied) ---
+            var labCard = CreateCard(pad, y, w, S(118), L.T("GPU CURVE LAB"));
+            _lblLab = new Label
+            {
+                Font = UiFonts.Regular82, ForeColor = TextPrimary, Location = new Point(cpad, S(30)),
+                Size = new Size(iw, S(38)), UseMnemonic = false
+            };
+            _btnLab = CreateButton(L.T("Open GPU Curve Lab"), cpad, S(74), iw, S(30));
+            _btnLab.Click += delegate { LabButton(); };
+            labCard.Controls.AddRange(new Control[] { _lblLab, _btnLab });
+            Controls.Add(labCard);
+            y += labCard.Height + S(10);
+            _tips.SetToolTip(_btnLab, L.T("Automatic undervolting for NVIDIA RTX GPUs, a separate free app by the same author.\nM-Helper only starts it and shows what it applied."));
+            RefreshLab();
+
             UiScroll.SetHeight(this, y, null);
 
             _tips.SetToolTip(_sCore, L.T("Raise in small steps; if a game crashes or glitches, lower it."));
@@ -212,6 +228,78 @@ namespace MHelper
         }
 
         private bool _labInUse;
+
+        private Label _lblLab;
+        private Button _btnLab;
+        private string _labExe;
+        private bool _labBusy;
+
+        // Looks for the lab off the UI thread (the startup-task lookup runs schtasks), then fills the card.
+        private void RefreshLab()
+        {
+            _lblLab.Text = L.T("Looking for GPU Curve Lab...");
+            _lblLab.ForeColor = TextMuted;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string exe = CurveLabLink.FindExe();
+                CurveLabState st = CurveLabLink.ReadState();
+                OnUi(delegate
+                {
+                    _labExe = exe;
+                    if (_labBusy) return;
+                    _btnLab.Text = exe != null ? L.T("Open GPU Curve Lab") : L.T("Download GPU Curve Lab");
+                    _lblLab.ForeColor = st.Mv > 0 ? TextPrimary : TextMuted;
+                    _lblLab.Text = exe != null || st.Mv > 0 ? CurveLabLink.StateText(st)
+                        : L.T("Not found. GPU Curve Lab finds the lowest stable voltage for each GPU clock and applies it (less heat and fan noise).");
+                });
+            });
+        }
+
+        private void LabButton()
+        {
+            if (_labBusy) return;
+            if (_labExe != null && System.IO.File.Exists(_labExe))
+            {
+                try { CurveLabLink.Open(_labExe); }
+                catch (Exception ex) { SetLabMessage(L.F("Could not start GPU Curve Lab: {0}", ex.Message), true); }
+                return;
+            }
+            DialogResult ok = MessageBox.Show(this,
+                L.F("Download GPU Curve Lab from its GitHub page ({0})?\n\nIt is saved in a GpuCurveLab folder next to M-Helper and checked against the release's SHA-256 before it runs. It updates itself after that.", CurveLabLink.PageUrl),
+                L.T("GPU Curve Lab"), MessageBoxButtons.OKCancel, MessageBoxIcon.Question);
+            if (ok != DialogResult.OK) return;
+            _labBusy = true;
+            _btnLab.Enabled = false;
+            SetLabMessage(L.T("Checking the latest release..."), false);
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string exe = null, err = null;
+                try
+                {
+                    CurveLabRelease r = CurveLabLink.Latest();
+                    if (r == null) err = L.T("no release with a verifiable download was found");
+                    else exe = CurveLabLink.Download(r, pct => OnUi(delegate { _lblLab.Text = L.F("Downloading GPU Curve Lab... {0} %", pct); }));
+                }
+                catch (Exception ex) { err = ex.Message; }
+                OnUi(delegate
+                {
+                    _labBusy = false;
+                    _btnLab.Enabled = true;
+                    if (exe == null) { SetLabMessage(L.F("Download failed: {0}", err), true); return; }
+                    _labExe = exe;
+                    _btnLab.Text = L.T("Open GPU Curve Lab");
+                    SetLabMessage(L.T("Downloaded and verified. Starting GPU Curve Lab..."), false);
+                    try { CurveLabLink.Open(exe); }
+                    catch (Exception ex) { SetLabMessage(L.F("Could not start GPU Curve Lab: {0}", ex.Message), true); }
+                });
+            });
+        }
+
+        private void SetLabMessage(string msg, bool warn)
+        {
+            _lblLab.Text = msg;
+            _lblLab.ForeColor = warn ? AccentAmber : AccentGreen;
+        }
 
         // Amber-edged card: what happened, what is paused, how to get M-Helper's tuning back.
         private Panel LabBanner(int x, int y, int w, string detail)

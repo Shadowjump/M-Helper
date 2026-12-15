@@ -6,6 +6,36 @@ English in every language (missing keys fall back to English). The key is the En
 To finish one: add `"<English>": "<translation>"` to each of the 13 files in `lang/`, then run
 `tools/validate.py` (in `D:\AI Cloud Drive\Claude\Random\m-helper-i18n\tools`) and delete the row here.
 
+## Open (not released yet: GPU Curve Lab launcher, branch `feat/curvelab-launcher`)
+
+| Key (English) | Where | Context |
+|---|---|---|
+| `GPU CURVE LAB` | GpuTuningForm card heading | All caps like the other card headings |
+| `GPU Curve Lab` | download question title | App name; keep in English |
+| `Open GPU Curve Lab` | card button |  |
+| `Download GPU Curve Lab` | card button when not found |  |
+| `Looking for GPU Curve Lab...` | card, while searching |  |
+| `Not found. GPU Curve Lab finds the lowest stable voltage for each GPU clock and applies it (less heat and fan noise).` | card text when not found |  |
+| `Automatic undervolting for NVIDIA RTX GPUs, a separate free app by the same author.\nM-Helper only starts it and shows what it applied.` | button tooltip | \n = line break |
+| `Download GPU Curve Lab from its GitHub page ({0})?\n\nIt is saved in a GpuCurveLab folder next to M-Helper and checked against the release's SHA-256 before it runs. It updates itself after that.` | download question | {0} = GitHub link; keep "GpuCurveLab" as is (folder name) |
+| `Checking the latest release...` | card |  |
+| `Downloading GPU Curve Lab... {0} %` | card | {0} = percent |
+| `Downloaded and verified. Starting GPU Curve Lab...` | card |  |
+| `Download failed: {0}` | card | {0} = one of the lower-case reasons below |
+| `Could not start GPU Curve Lab: {0}` | card | {0} = Windows error text |
+| `No lab curve applied. The GPU runs its stock curve.` | card, `CurveLabLink.StateText` |  |
+| `Lab curve: {0} MHz at {1} mV` | card | {0} = clock, {1} = voltage |
+| `memory {0}{1} MHz` | card, after a · | {0} = + or empty, {1} = offset |
+| `reapplied at startup` | card, after a · |  |
+| `not reapplied at startup` | card, after a · |  |
+| `no release with a verifiable download was found` | download error | lower case, no full stop |
+| `the GpuCurveLab folder is a link` | download error | same |
+| `the download was redirected away from GitHub` | download error | same |
+| `the download is far larger than the app` | download error | same |
+| `the download is incomplete` | download error | same |
+| `the download does not match the release's SHA-256` | download error | same |
+| `the downloaded file is not GPU Curve Lab` | download error | same |
+
 ## Open (not released yet: undervolt message detail)
 
 | Key (English) | Where | Context |

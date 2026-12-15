@@ -27,3 +27,6 @@ reddit/
 
 # Personal build (GPU curve undervolt + auto-tuner): never public
 Personal M-Helper/
+
+# GPU Curve Lab downloaded by the launcher (CurveLabLink)
+GpuCurveLab/
