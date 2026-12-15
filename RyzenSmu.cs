@@ -581,7 +581,7 @@ namespace MHelper.Hardware
                 if (!EnsureLoaded(out err))
                     return new RyzenApplyResult { Ok = false, Summary = err };
 
-                // Test build: power table before any command (the table refresh is the only extra SMU message), then per-command status, then a 30 s trace.
+                // Power table before any command (the table refresh is the only extra SMU message), then per-command status, then a 30 s trace for the report.
                 var trace = new HxTrace { Started = DateTime.Now, Asked = DescribeAsk(coAllCore, tdpWatts, tempLimitC) };
                 trace.Samples.Add(SamplePmTable(0));
                 StopWatchLocked("stopped: a new Apply");
@@ -781,7 +781,7 @@ namespace MHelper.Hardware
             return true;
         }
 
-        // ---------------- Test build 1.0.27.1: HX power table trace (read-only) ----------------
+        // ---------------- Power table trace for the hardware report (read-only; from test build 1.0.27.1) ----------------
         // Crosshair A16 HX (8940HX): every command answers but HWiNFO shows the stock limits. This records
         // the PM table before Apply, right after it and once a second for 30 s, so the report shows
         // whether the limits never change, change and come back, or change and are not obeyed.
@@ -889,7 +889,7 @@ namespace MHelper.Hardware
             th.Start();
         }
 
-        // ---------------- Test build 1.0.27.4: HX limit watch (always on) ----------------
+        // ---------------- Limit watch: re-sends the power limit when the firmware puts its own back (issue #7) ----------------
         // 1.0.27.1 showed on the Crosshair A16 HX (8940HX) that STAPM / fast / slow (table 0x000 / 0x008 / 0x010) take
         // the asked value, then go back to stock within 1-2 s (1.0.27.3: again and again, every ~2 s). Until stopped this reads the table every 250 ms,
         // sends the same four TDP commands again when a limit is above the asked value, and logs how long each one held.

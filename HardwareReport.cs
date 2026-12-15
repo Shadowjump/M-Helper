@@ -161,7 +161,7 @@ namespace MHelper
 
             if (smu != null && smu.CpuKind != RyzenCpuKind.Unsupported)
             {
-                w.WriteLine("[AMD CPU power table + limit watch (test build)]");
+                w.WriteLine("[AMD CPU power table + limit watch]");
                 if (!RyzenSmuController.IsPawnIoInstalled())
                     w.WriteLine("  Skipped: PawnIO driver not installed (Fans + Power -> Install PawnIO, then save this report again).");
                 else
