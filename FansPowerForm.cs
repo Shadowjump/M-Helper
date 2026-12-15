@@ -1192,6 +1192,8 @@ namespace MHelper
             // The power limit has no normal value to send: a mode round trip makes the firmware send its own again.
             if (undoTdp)
             {
+                // Without this the watch would see the laptop's own limit come back and send the old one again.
+                if (_smu != null) _smu.StopLimitWatch("stopped: power limit unticked");
                 Cursor = Cursors.WaitCursor;
                 bool cycled = false;
                 try { cycled = _acpi != null && _acpi.CyclePerformanceMode(); } catch { }
