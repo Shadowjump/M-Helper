@@ -94,12 +94,13 @@ namespace MHelper
 
         // ---------- finding the lab ----------
 
-        /// <summary>The lab exe to start: M-Helper's own copy, else the one the lab's (admin-made) startup task points at.
+        /// <summary>The lab exe to start: M-Helper's own copy (GpuCurveLab subfolder), else one put right next to
+        /// M-Helper.exe by hand, else the one the lab's (admin-made) startup task points at.
         /// Null = not found. A running process's file is never used as a path to start: M-Helper runs elevated, and any
         /// unelevated program could be named GpuCurveLab. Every candidate must be a real GpuCurveLab assembly.</summary>
         public static string FindExe()
         {
-            foreach (string p in new[] { OwnCopyPath, TaskExe() })
+            foreach (string p in new[] { OwnCopyPath, Path.Combine(AppDir, ExeName), TaskExe() })
                 if (IsLab(p)) return p;
             return null;
         }
