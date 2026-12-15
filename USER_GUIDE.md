@@ -132,6 +132,7 @@ Click **Keyboard RGB** on the main popup to configure MSI Mystic Light USB keybo
 - **Wave / Cycle colours:** By default Wave and Cycle run through the rainbow. Click **+** to use your own colours instead (up to 6). Click a colour to change it, right-click it to remove it, or click **Rainbow** to go back. With one colour, Wave runs a single-colour band across the keyboard.
 - **Per-key keyboards:** The effect covers the whole keyboard. Different colours for individual keys aren't supported yet.
 - **Quick Off:** Right-click the M-Helper tray icon and click **Keyboard RGB: Off** at any time.
+- **SteelSeries per-key keyboards (`1038:1122`, e.g. Stealth A16 AI+):** `Off` and `Static` only, with brightness. Pick one colour for the whole keyboard, then under **Per-key colours** choose a paint colour and click or drag over the keyboard picture to colour single keys (right-click a key to reset it, **Reset all keys** to clear them). The picture is a general layout, not your laptop's exact one. These keyboards store nothing, so M-Helper sends your colour again at startup and after sleep — it must be running. Close SteelSeries GG, or it will override the colour. If white looks bluish, lower **Blue** (and a little **Green**) under **White balance**. To hand the keyboard back to SteelSeries GG, untick **Keyboard RGB Button** in Settings: M-Helper then stops sending the colour.
 
 ---
 

@@ -504,8 +504,22 @@ namespace MHelper
             {
                 if (!rgb.IsSupported)
                 {
-                    Console.Error.WriteLine("ERROR: No supported MSI Mystic Light USB HID keyboard detected.");
+                    Console.Error.WriteLine("ERROR: No supported keyboard detected (MSI Mystic Light or SteelSeries 1038:1122).");
                     return 1;
+                }
+                if (!rgb.SupportsEffects)
+                {
+                    if (mode != KeyboardRgbMode.Off && mode != KeyboardRgbMode.Static)
+                    {
+                        Console.Error.WriteLine("ERROR: " + rgb.DeviceName + " supports only: off | static");
+                        return 1;
+                    }
+                    // White balance saved in the Keyboard RGB window. Not stored in the keyboard: lasts until restart / sleep.
+                    using (AppSettings ro = AppSettings.LoadReadOnly())
+                    {
+                        KeyboardRgbSettings saved = ro.GetRgbSettings();
+                        rgb.SetWhiteBalance(saved.WhiteR, saved.WhiteG, saved.WhiteB);
+                    }
                 }
                 string err;
                 if (!rgb.Apply(mode, color, brightness, speed, true, out err))
