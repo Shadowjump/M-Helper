@@ -1,3 +1,7 @@
+## 2026-12-15 (Release v1.0.30: Ryzen power limit watch)
+- After a Ryzen Apply with a TDP, `RyzenSmu` reads the PM table every 250 ms and re-sends the TDP (STAPM / fast / slow / PPT) when the firmware puts a higher limit back; stops on a new Apply, untick, M-Helper mode switch, another limit set, 3 refused re-sends or 30 s unreadable table. Starts only if 0x000 / 0x008 / 0x010 show the asked W right after Apply. Report: `[AMD CPU power table + limit watch]` (30 s Apply trace + watch stats).
+- Confirmed: Crosshair A16 HX (8940HX, #7) on test 1.0.28.2: 95 % of reads at 35 W over 24 min, Cinebench 36 W vs 51 W stock. A18 (9955HX) report: same table layout; the watch itself not run there. Not tested: desktop AM5, Extreme / games.
+
 ## 2026-12-15 (Release v1.0.29: SteelSeries per-key keyboards)
 - SteelSeries KLC keyboards (`1038:1122`) in Keyboard RGB: Off / Static, brightness, white balance (scales every colour), per-key colours from a clickable key picture; re-sent at startup (1.5 s) and after resume (2.5 s, up to 4 tries) once the user has applied lighting from M-Helper (`RgbSteelSeriesReapply`). Mystic Light is still looked for first. Stealth A16 AI+ (BIOS E15FL / MS-15FL) gets its own key picture, others the generic one.
 - Confirmed: Raider 18 HX A14VIG (#6) and Stealth A16 AI+ A3XWIG (#4): colours, per-key on the right key, back after sleep + restart. Mystic Light window rendered unchanged on the A18; A18 report still picks 0DB0:1605.

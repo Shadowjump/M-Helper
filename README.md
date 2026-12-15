@@ -1,7 +1,7 @@
 # M-Helper
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-[![Release](https://img.shields.io/badge/Release-v1.0.29-E11D48)](https://github.com/Shadowjump/M-Helper/releases/latest)
+[![Release](https://img.shields.io/badge/Release-v1.0.30-E11D48)](https://github.com/Shadowjump/M-Helper/releases/latest)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D4)](https://github.com/Shadowjump/M-Helper)
 [![HVCI Compatible](https://img.shields.io/badge/HVCI%20%2F%20Core%20Isolation-Compatible-10B981)](SECURITY.md)
 
@@ -97,7 +97,7 @@ M-Helper follows your Windows display language. To pick another one, open `⚙ S
 - **Fans + Power Sub-Window**
   - **AMD Ryzen SMU Tuning** via WHQL-signed **[PawnIO](https://pawnio.eu/)** + signed `RyzenSMU.bin`:
     - **All-Core Curve Optimizer (Undervolt):** `0` to `-30`
-    - **TDP Watt Limiter (`STAPM` / `Fast` / `Slow` / `PPT`):** `15 W` to `115 W`
+    - **TDP Watt Limiter (`STAPM` / `Fast` / `Slow` / `PPT`):** `15 W` to `115 W`. If the laptop puts its own limit back (seen on Dragon Range HX every couple of seconds), M-Helper sends yours again for as long as it runs
     - **CPU Temperature Limit (`Tctl` / `cHTC`):** `65 °C` to `95 °C`
     - **1-Click PawnIO Auto-Installer** (pinned `v2.2.0` SHA-256 + `WinVerifyTrust` + signer certificate pinning)
     - **Kept after reboot & sleep:** auto-apply is on by default (needs **Run on Startup**), protected by a **60-second boot crash-loop guard** (a normal restart or shutdown never trips it; only a real crash or power loss does)
@@ -211,7 +211,7 @@ See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for full license attributio
 Thank you to everyone who tries M-Helper on their own laptop and reports back:
 
 - **[tomek98543](https://github.com/tomek98543)** (Vector 16 HX AI): Intel power limits, undervolting and separate fan control ([#1](https://github.com/Shadowjump/M-Helper/issues/1))
-- **[cesarcamps](https://github.com/cesarcamps)** (Crosshair A16 HX): hardware report ([#2](https://github.com/Shadowjump/M-Helper/issues/2))
+- **[cesarcamps](https://github.com/cesarcamps)** (Crosshair A16 HX): hardware report and Ryzen power limit tests ([#2](https://github.com/Shadowjump/M-Helper/issues/2), [#7](https://github.com/Shadowjump/M-Helper/issues/7))
 - **[juniorventer1200-byte](https://github.com/juniorventer1200-byte)** (Crosshair 17 HX AI): keyboard colours and hotkeys ([#3](https://github.com/Shadowjump/M-Helper/issues/3))
 - **[raizt88](https://github.com/raizt88)** (Stealth A16 AI+): SteelSeries keyboard, key layout and per-key colours ([#4](https://github.com/Shadowjump/M-Helper/issues/4))
 - **[FoKss-LTS](https://github.com/FoKss-LTS)** (Raider 18 HX): SteelSeries keyboard ([#6](https://github.com/Shadowjump/M-Helper/issues/6))
