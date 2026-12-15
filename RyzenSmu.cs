@@ -581,6 +581,12 @@ namespace MHelper.Hardware
                 if (!EnsureLoaded(out err))
                     return new RyzenApplyResult { Ok = false, Summary = err };
 
+                // Test build: power table before any command (the table refresh is the only extra SMU message), then per-command status, then a 30 s trace.
+                var trace = new HxTrace { Started = DateTime.Now, Asked = DescribeAsk(coAllCore, tdpWatts, tempLimitC) };
+                trace.Samples.Add(SamplePmTable(0));
+                StopWatchLocked("stopped: a new Apply");
+                bool tdpAccepted = false;
+
                 var notes = new StringBuilder();
                 bool anyOk = false;
                 bool anyFail = false;
@@ -597,6 +603,7 @@ namespace MHelper.Hardware
                         st = SendCommandLocked(Mp1AddrMsg, Mp1AddrRsp, Mp1AddrArg, CmdMp1SetCoAll, arg);
                     }
                     if (MayHaveApplied(st)) anyWritten = true;
+                    trace.Status.AppendFormat("CO 0x{0:X2}  ", st);
 
                     if (st == 1)
                     {
@@ -618,6 +625,7 @@ namespace MHelper.Hardware
                     byte stSlow = SendCommandLocked(Mp1AddrMsg, Mp1AddrRsp, Mp1AddrArg, CmdMp1SlowLimit, mw);
                     byte stPpt = SendCommandLocked(RsmuAddrMsg, RsmuAddrRsp, RsmuAddrArg, CmdRsmuPptLimit, mw);
                     if (MayHaveApplied(stStapm) || MayHaveApplied(stFast) || MayHaveApplied(stSlow) || MayHaveApplied(stPpt)) anyWritten = true;
+                    trace.Status.AppendFormat("STAPM 0x{0:X2}  Fast 0x{1:X2}  Slow 0x{2:X2}  PPT(RSMU) 0x{3:X2}  ", stStapm, stFast, stSlow, stPpt);
 
                     bool stapmAcceptable = stStapm == 1 || (_cpuKind == RyzenCpuKind.DesktopAm5 && stStapm == 0xFE);
                     bool allTdpOk = stapmAcceptable && stFast == 1 && stSlow == 1 && stPpt == 1;
@@ -625,6 +633,7 @@ namespace MHelper.Hardware
                     if (allTdpOk)
                     {
                         anyOk = true;
+                        tdpAccepted = true;
                         notes.AppendFormat("TDP={0}W ", tdpWatts.Value);
                     }
                     else
@@ -640,6 +649,7 @@ namespace MHelper.Hardware
                     byte stTctl = SendCommandLocked(Mp1AddrMsg, Mp1AddrRsp, Mp1AddrArg, CmdMp1TctlTemp, tc);
                     byte stChtc = SendCommandLocked(RsmuAddrMsg, RsmuAddrRsp, RsmuAddrArg, CmdRsmuChtcTemp, tc);
                     if (MayHaveApplied(stTctl) || MayHaveApplied(stChtc)) anyWritten = true;
+                    trace.Status.AppendFormat("Tctl 0x{0:X2}  cHTC(RSMU) 0x{1:X2}", stTctl, stChtc);
 
                     if (stTctl == 1 && stChtc == 1)
                     {
@@ -652,6 +662,10 @@ namespace MHelper.Hardware
                         notes.AppendFormat("Temp=ERR(Tctl:0x{0:X2},cHTC:0x{1:X2}) ", stTctl, stChtc);
                     }
                 }
+
+                trace.Samples.Add(SamplePmTable(0));
+                StartTrace(trace);
+                if (tdpWatts.HasValue) StartLimitWatch(tdpWatts.Value, tdpAccepted, trace.Samples[trace.Samples.Count - 1]);
 
                 return new RyzenApplyResult
                 {
@@ -738,9 +752,12 @@ namespace MHelper.Hardware
             return Execute("ioctl_write_smu_register", new long[] { unchecked((long)reg), unchecked((long)value) }, new long[0]);
         }
 
+        private string _lastExecError;
+
         private bool Execute(string fnName, long[] inArgs, long[] outArgs)
         {
-            if (!IsLoaded) return false;
+            _lastExecError = null;
+            if (!IsLoaded) { _lastExecError = "driver not loaded"; return false; }
 
             byte[] req = new byte[FunctionNameBytes + (inArgs.Length * 8)];
             byte[] nameBytes = Encoding.ASCII.GetBytes(fnName);
@@ -754,14 +771,425 @@ namespace MHelper.Hardware
             uint respLen = resp != null ? (uint)resp.Length : 0u;
             uint returned;
             bool ok = DeviceIoControl(_device, IoctlExecuteFn, req, (uint)req.Length, resp, respLen, out returned, IntPtr.Zero);
-            if (!ok) return false;
+            if (!ok) { _lastExecError = "Win32 error " + Marshal.GetLastWin32Error(); return false; }
 
             if (resp != null && outArgs.Length > 0)
             {
-                if (returned < respLen) return false;
+                if (returned < respLen) { _lastExecError = "short reply " + returned + "/" + respLen + " bytes"; return false; }
                 Buffer.BlockCopy(resp, 0, outArgs, 0, outArgs.Length * 8);
             }
             return true;
+        }
+
+        // ---------------- Test build 1.0.27.1: HX power table trace (read-only) ----------------
+        // Crosshair A16 HX (8940HX): every command answers but HWiNFO shows the stock limits. This records
+        // the PM table before Apply, right after it and once a second for 30 s, so the report shows
+        // whether the limits never change, change and come back, or change and are not obeyed.
+
+        private sealed class HxSample
+        {
+            public double Sec;
+            public uint Version;
+            public float[] T;
+            public string Note;
+        }
+
+        private sealed class HxTrace
+        {
+            public DateTime Started;
+            public string Asked;
+            public readonly Stopwatch Clock = Stopwatch.StartNew();
+            public readonly StringBuilder Status = new StringBuilder();
+            public readonly System.Collections.Generic.List<HxSample> Samples = new System.Collections.Generic.List<HxSample>();
+            public bool Done;
+        }
+
+        private const int TraceSeconds = 30;
+        private const int TraceGridFloats = 96; // first 0x180 bytes: the limits sit at the start of every known AMD table
+        private HxTrace _trace;
+        private int _traceGen;
+
+        private static string DescribeAsk(int? co, int? tdp, int? temp)
+        {
+            var sb = new StringBuilder();
+            if (co.HasValue) sb.AppendFormat("CO {0}  ", co.Value);
+            if (tdp.HasValue) sb.AppendFormat("TDP {0} W  ", tdp.Value);
+            if (temp.HasValue) sb.AppendFormat("Temp {0} C", temp.Value);
+            return sb.ToString().Trim();
+        }
+
+        /// <summary>Reads the PM table (caller holds _sync). Never sends a tuning command.</summary>
+        private HxSample SamplePmTable(double sec)
+        {
+            var s = new HxSample { Sec = sec };
+            if (!IsLoaded) { s.Note = "driver not loaded"; return s; }
+            if (_pciMutex == null) _pciMutex = OpenPciMutex();
+            bool locked = false;
+            try
+            {
+                try { locked = _pciMutex != null && _pciMutex.WaitOne(1000); }
+                catch (AbandonedMutexException) { locked = true; }
+                if (!locked) { s.Note = "Access_PCI busy"; return s; }
+
+                long[] two = new long[2];
+                if (!Execute("ioctl_resolve_pm_table", new long[0], two)) { s.Note = "table not located (" + _lastExecError + ")"; return s; }
+                s.Version = unchecked((uint)two[0]);
+                bool fresh = false;
+                int[] waitMs = { 10, 100, 0 };
+                string refreshErr = null;
+                for (int t = 0; t < waitMs.Length && !fresh; t++)
+                {
+                    fresh = Execute("ioctl_update_pm_table", new long[0], new long[0]);
+                    if (!fresh) { refreshErr = _lastExecError; if (waitMs[t] > 0) Thread.Sleep(waitMs[t]); }
+                }
+                if (!fresh) s.Note = "NOT refreshed (" + refreshErr + "), values may be old";
+                long[] q = new long[512]; // 4 KB, the module maps one page
+                if (!Execute("ioctl_read_pm_table", new long[0], q)) { s.Note = "read failed (" + _lastExecError + ")"; return s; }
+                var f = new float[q.Length * 2];
+                for (int i = 0; i < q.Length; i++)
+                {
+                    f[2 * i] = BitConverter.ToSingle(BitConverter.GetBytes(unchecked((int)(q[i] & 0xFFFFFFFF))), 0);
+                    f[2 * i + 1] = BitConverter.ToSingle(BitConverter.GetBytes(unchecked((int)((q[i] >> 32) & 0xFFFFFFFF))), 0);
+                }
+                s.T = f;
+                return s;
+            }
+            catch (Exception ex)
+            {
+                s.Note = "error: " + ex.Message;
+                return s;
+            }
+            finally
+            {
+                if (locked) { try { _pciMutex.ReleaseMutex(); } catch { } }
+            }
+        }
+
+        private void StartTrace(HxTrace trace)
+        {
+            trace.Samples[0].Sec = 0;
+            trace.Samples[trace.Samples.Count - 1].Sec = trace.Clock.Elapsed.TotalSeconds;
+            _trace = trace;
+            int gen = ++_traceGen;
+            var th = new Thread(() =>
+            {
+                for (int i = 1; i <= TraceSeconds; i++)
+                {
+                    Thread.Sleep(1000);
+                    lock (_sync)
+                    {
+                        if (_disposed || gen != _traceGen) return;
+                        trace.Samples.Add(SamplePmTable(trace.Clock.Elapsed.TotalSeconds));
+                    }
+                }
+                lock (_sync) { trace.Done = true; }
+            });
+            th.IsBackground = true;
+            th.Name = "HX power table trace";
+            th.Start();
+        }
+
+        // ---------------- Test build 1.0.27.4: HX limit watch (always on) ----------------
+        // 1.0.27.1 showed on the Crosshair A16 HX (8940HX) that STAPM / fast / slow (table 0x000 / 0x008 / 0x010) take
+        // the asked value, then go back to stock within 1-2 s (1.0.27.3: again and again, every ~2 s). Until stopped this reads the table every 250 ms,
+        // sends the same four TDP commands again when a limit is above the asked value, and logs how long each one held.
+        // Lower limits (battery, Eco) are left alone. Temperature and CO are never sent again.
+
+        private sealed class HxWatch
+        {
+            public DateTime Started;
+            public int AskedW;
+            public readonly Stopwatch Clock = Stopwatch.StartNew();
+            public float[] ResetSet;
+            public int Used, AtLimit, Above, Below, Unread, Stale, Resends, ResendFails;
+            public double LastSendSec;
+            public readonly System.Collections.Generic.List<double> Held = new System.Collections.Generic.List<double>();
+            public readonly System.Collections.Generic.List<string> Head = new System.Collections.Generic.List<string>();
+            public readonly System.Collections.Generic.Queue<string> Tail = new System.Collections.Generic.Queue<string>();
+            public int TailDropped;
+            public string NotStarted;
+            public string StopReason;
+            public double StoppedAt;
+        }
+
+        private const int WatchPeriodMs = 250;
+        private const int WatchUnreadableSec = 30;
+        private const int WatchHeldKeep = 100000;
+        private const int WatchLogHead = 30;
+        private const int WatchLogTail = 15;
+        private HxWatch _watch;
+        private int _watchGen;
+
+        private static void WatchLog(HxWatch w, string line)
+        {
+            if (w.Head.Count < WatchLogHead) { w.Head.Add(line); return; }
+            w.Tail.Enqueue(line);
+            if (w.Tail.Count > WatchLogTail) { w.Tail.Dequeue(); w.TailDropped++; }
+        }
+
+        /// <summary>Stops the limit watch (mode switch, "nothing ticked" Apply). Safe to call any time.</summary>
+        public void StopLimitWatch(string reason)
+        {
+            lock (_sync) { StopWatchLocked(reason); }
+        }
+
+        private void StopWatchLocked(string reason)
+        {
+            _watchGen++;
+            HxWatch w = _watch;
+            if (w != null && w.StopReason == null) { w.StopReason = reason; w.StoppedAt = w.Clock.Elapsed.TotalSeconds; }
+        }
+
+        private static bool Near(float v, float target) { return Math.Abs(v - target) <= 0.5f; }
+
+        private void StartLimitWatch(int askedW, bool accepted, HxSample after)
+        {
+            var w = new HxWatch { Started = DateTime.Now, AskedW = askedW };
+            _watch = w;
+            float a = askedW;
+            if (!accepted) w.NotStarted = "the TDP commands were not all accepted";
+            else if (after == null || after.T == null || after.Note != null) w.NotStarted = "the table could not be read right after Apply";
+            else if (!Near(after.T[0], a) || !Near(after.T[2], a) || !Near(after.T[4], a))
+                w.NotStarted = string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                    "the table right after Apply does not show {0} W at 0x000 / 0x008 / 0x010 ({1:0.#} / {2:0.#} / {3:0.#})", askedW, after.T[0], after.T[2], after.T[4]);
+            if (w.NotStarted != null) { w.StopReason = "not started: " + w.NotStarted; return; }
+
+            int gen = ++_watchGen;
+            var th = new Thread(() => RunLimitWatch(w, gen));
+            th.IsBackground = true;
+            th.Name = "HX limit watch";
+            th.Start();
+        }
+
+        private void RunLimitWatch(HxWatch w, int gen)
+        {
+            float asked = w.AskedW;
+            uint mw = (uint)(w.AskedW * 1000);
+            float[] prev = null;
+            int failRow = 0;
+            double badSince = -1, lastTick = 0;
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            while (true)
+            {
+                Thread.Sleep(WatchPeriodMs);
+                lock (_sync)
+                {
+                    if (gen != _watchGen) return; // StopWatchLocked already set the reason (new Apply, mode switch, Dispose)
+                    double t = w.Clock.Elapsed.TotalSeconds;
+                    if (t - lastTick > 5) WatchLog(w, string.Format(inv, "{0,7:0.00} s  no check for {1:0} s (sleep?)", t, t - lastTick));
+                    lastTick = t;
+
+                    HxSample s = SamplePmTable(t);
+                    if (s.T == null || s.Note != null)
+                    {
+                        w.Unread++;
+                        if (badSince < 0) badSince = t;
+                        if (t - badSince >= WatchUnreadableSec) { w.StopReason = "stopped: table unreadable for " + WatchUnreadableSec + " s (" + (s.Note ?? "?") + ")"; w.StoppedAt = t; return; }
+                        continue;
+                    }
+                    badSince = -1;
+                    // Same measured power values bit for bit as last time = an old table: don't act on it.
+                    if (prev != null && prev[1] == s.T[1] && prev[3] == s.T[3] && prev[5] == s.T[5]) { w.Stale++; continue; }
+                    prev = s.T;
+                    w.Used++;
+
+                    float st = s.T[0], fa = s.T[2], sl = s.T[4];
+                    bool above = st > asked + 0.5f || fa > asked + 0.5f || sl > asked + 0.5f;
+                    if (!above)
+                    {
+                        if (st < asked - 0.5f || fa < asked - 0.5f || sl < asked - 0.5f) w.Below++; else w.AtLimit++;
+                        continue;
+                    }
+                    w.Above++;
+
+                    // Per limit: a read can catch the firmware half way (50 / 35 / 35), or one re-send may not take.
+                    // A limit above ours is stored the first time; only a later one far from its own stored value means another mode.
+                    if (w.ResetSet == null) w.ResetSet = new[] { float.NaN, float.NaN, float.NaN };
+                    float[] cur = { st, fa, sl };
+                    bool otherSet = false;
+                    for (int k = 0; k < 3; k++)
+                    {
+                        if (cur[k] <= asked + 0.5f) continue;
+                        if (float.IsNaN(w.ResetSet[k])) w.ResetSet[k] = cur[k];
+                        else if (Math.Abs(cur[k] - w.ResetSet[k]) > 3f) otherSet = true;
+                    }
+                    if (otherSet)
+                    {
+                        WatchLog(w, string.Format(inv, "{0,7:0.00} s  limits now {1:0.#} / {2:0.#} / {3:0.#} W, not the {4:0.#} / {5:0.#} / {6:0.#} W seen before: not sent again",
+                            t, st, fa, sl, w.ResetSet[0], w.ResetSet[1], w.ResetSet[2]));
+                        w.StopReason = "stopped: the limits went to another set (mode switch?)"; w.StoppedAt = t; return;
+                    }
+
+                    double held = t - w.LastSendSec;
+                    if (w.Held.Count < WatchHeldKeep) w.Held.Add(held);
+                    byte b1 = SendCommandLocked(Mp1AddrMsg, Mp1AddrRsp, Mp1AddrArg, CmdMp1StapmLimit, mw);
+                    byte b2 = SendCommandLocked(Mp1AddrMsg, Mp1AddrRsp, Mp1AddrArg, CmdMp1FastLimit, mw);
+                    byte b3 = SendCommandLocked(Mp1AddrMsg, Mp1AddrRsp, Mp1AddrArg, CmdMp1SlowLimit, mw);
+                    byte b4 = SendCommandLocked(RsmuAddrMsg, RsmuAddrRsp, RsmuAddrArg, CmdRsmuPptLimit, mw);
+                    w.LastSendSec = w.Clock.Elapsed.TotalSeconds;
+                    w.Resends++;
+                    bool ok = b1 == 1 && b2 == 1 && b3 == 1 && b4 == 1;
+                    WatchLog(w, string.Format(inv, "{0,7:0.00} s  back to {1:0.#} / {2:0.#} / {3:0.#} W after {4:0.00} s; sent again: {5:X2} {6:X2} {7:X2} {8:X2}",
+                        t, st, fa, sl, held, b1, b2, b3, b4));
+                    if (!ok)
+                    {
+                        w.ResendFails++;
+                        if (++failRow >= 3) { w.StopReason = "stopped: sending again was refused 3 times in a row"; w.StoppedAt = w.LastSendSec; return; }
+                    }
+                    else failRow = 0;
+                }
+            }
+        }
+
+        private void WriteWatch(TextWriter tw)
+        {
+            HxWatch w = _watch;
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            tw.WriteLine();
+            if (w == null) { tw.WriteLine("  Limit watch      : no Apply with a TDP limit since M-Helper started"); return; }
+            string state = w.StopReason ?? string.Format(inv, "running for {0:0} s", w.Clock.Elapsed.TotalSeconds);
+            string at = w.StopReason != null && w.NotStarted == null ? string.Format(inv, " at {0:0.0} s", w.StoppedAt) : "";
+            tw.WriteLine("  Limit watch      : {0:HH:mm:ss}  TDP {1} W, table every {2} ms until stopped; {3}{4}", w.Started, w.AskedW, WatchPeriodMs, state, at);
+            if (w.NotStarted != null) return;
+            int seen = w.AtLimit + w.Above + w.Below;
+            tw.WriteLine("  Table reads      : {0} used: at {1} W {2} ({3}), above = reset {4}, below {5}; unreadable {6}, unchanged (skipped) {7}",
+                w.Used, w.AskedW, w.AtLimit, seen > 0 ? (100.0 * w.AtLimit / seen).ToString("0", inv) + " %" : "-", w.Above, w.Below, w.Unread, w.Stale);
+            if (w.ResetSet != null)
+                tw.WriteLine("  Reset to         : {0} / {1} / {2} W (0x000 / 0x008 / 0x010; - = never above {3} W)",
+                    float.IsNaN(w.ResetSet[0]) ? "-" : w.ResetSet[0].ToString("0.#", inv), float.IsNaN(w.ResetSet[1]) ? "-" : w.ResetSet[1].ToString("0.#", inv),
+                    float.IsNaN(w.ResetSet[2]) ? "-" : w.ResetSet[2].ToString("0.#", inv), w.AskedW);
+            if (w.Held.Count > 0)
+            {
+                var h = new System.Collections.Generic.List<double>(w.Held);
+                h.Sort();
+                double sum = 0;
+                foreach (double d in h) sum += d;
+                tw.WriteLine("  Resets           : {0} (sending again refused {1}); held min {2:0.00} s, median {3:0.00} s, average {4:0.00} s, max {5:0.00} s",
+                    w.Held.Count, w.ResendFails, h[0], h[h.Count / 2], sum / h.Count, h[h.Count - 1]);
+            }
+            else tw.WriteLine("  Resets           : none seen");
+            if (w.Head.Count > 0)
+            {
+                tw.WriteLine("  Watch log (seconds after Apply):");
+                foreach (string l in w.Head) tw.WriteLine("    " + l);
+                if (w.TailDropped > 0) tw.WriteLine("    ... {0} lines left out ...", w.TailDropped);
+                foreach (string l in w.Tail) tw.WriteLine("    " + l);
+            }
+        }
+
+        private static readonly string[] ModuleCodeNames = {
+            "Colfax", "Renoir", "Picasso", "Matisse", "Threadripper", "CastlePeak", "RavenRidge", "RavenRidge2", "SummitRidge",
+            "PinnacleRidge", "Rembrandt", "Vermeer", "Vangogh", "Cezanne", "Milan", "Dali", "Raphael", "GraniteRidge", "Naples",
+            "FireFlight", "Rome", "Chagall", "Lucienne", "Phoenix", "Phoenix2", "Mendocino", "Genoa", "StormPeak", "DragonRange",
+            "Mero", "HawkPoint", "StrixPoint", "StrixHalo", "KrackanPoint", "KrackanPoint2", "Turin", "TurinD", "Bergamo",
+            "ShimadaPeak", "Carrizo", "BristolRidge", "StoneyRidge" };
+
+        private static string FormatPm(float f)
+        {
+            if (float.IsNaN(f) || float.IsInfinity(f) || Math.Abs(f) > 1e7f) return "     n/a";
+            return f.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture).PadLeft(8);
+        }
+
+        private static bool SameTable(float[] a, float[] b)
+        {
+            if (a == null || b == null) return false;
+            for (int i = 0; i < a.Length; i++) if (BitConverter.ToInt32(BitConverter.GetBytes(a[i]), 0) != BitConverter.ToInt32(BitConverter.GetBytes(b[i]), 0)) return false;
+            return true;
+        }
+
+        private static void WriteTable(TextWriter w, float[] t)
+        {
+            int last = t.Length - 1;
+            while (last > 0 && t[last] == 0f) last--;
+            for (int i = 0; i <= last; i += 8)
+            {
+                var sb = new StringBuilder();
+                sb.AppendFormat("    0x{0:X3}:", i * 4);
+                for (int k = i; k < i + 8 && k <= last; k++) sb.Append(' ').Append(FormatPm(t[k]));
+                w.WriteLine(sb.ToString());
+            }
+        }
+
+        /// <summary>Read-only report section: module code name, SMU firmware, the power table now, and the last Apply's trace.</summary>
+        public void WriteDiagnostics(TextWriter w)
+        {
+            lock (_sync)
+            {
+                string err;
+                if (!EnsureLoaded(out err)) { w.WriteLine("  Unavailable: " + err); return; }
+
+                long[] one = new long[1];
+                if (Execute("ioctl_get_code_name", new long[0], one))
+                {
+                    int idx = (int)one[0];
+                    w.WriteLine("  Module code name : {0} ({1})", idx >= 0 && idx < ModuleCodeNames.Length ? ModuleCodeNames[idx] : "Undefined", idx);
+                }
+                else w.WriteLine("  Module code name : failed ({0})", _lastExecError);
+                w.WriteLine("  M-Helper CPU kind: {0}", _cpuKind);
+                if (Execute("ioctl_get_smu_version", new long[0], one))
+                {
+                    uint v = unchecked((uint)one[0]);
+                    w.WriteLine("  SMU firmware     : {0}.{1}.{2} (0x{3:X8})", (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF, v);
+                }
+                else w.WriteLine("  SMU firmware     : failed ({0})", _lastExecError);
+
+                HxSample now = SamplePmTable(0);
+                w.WriteLine("  PM table version : 0x{0:X8}{1}", now.Version, now.Note != null ? "  (" + now.Note + ")" : "");
+
+                HxTrace tr = _trace;
+                w.WriteLine();
+                if (tr == null)
+                {
+                    w.WriteLine("  Last Apply       : none since M-Helper started");
+                }
+                else
+                {
+                    w.WriteLine("  Last Apply       : {0:HH:mm:ss}  asked: {1}", tr.Started, tr.Asked);
+                    w.WriteLine("  SMU answers      : {0}  (0x01 = accepted)", tr.Status.ToString().Trim());
+                    w.WriteLine("  Samples          : {0}{1}", tr.Samples.Count, tr.Done ? "" : " (trace still running)");
+                    for (int i = 0; i < tr.Samples.Count; i++)
+                    {
+                        HxSample s = tr.Samples[i];
+                        string note = s.Note;
+                        if (i > 0 && SameTable(s.T, tr.Samples[i - 1].T)) note = (note != null ? note + "; " : "") + "identical to the previous sample";
+                        if (note != null) w.WriteLine("    sample {0} at {1:0.0} s: {2}", i, s.Sec, note);
+                    }
+
+                    // Grid: before, right after, then about +1, 2, 3, 5, 10, 20, 30 s.
+                    int[] want = { 0, 1, 2, 3, 4, 6, 11, 21, 31 };
+                    var cols = new System.Collections.Generic.List<HxSample>();
+                    foreach (int k in want) if (k < tr.Samples.Count && tr.Samples[k].T != null) cols.Add(tr.Samples[k]);
+                    bool haveBefore = tr.Samples.Count > 0 && tr.Samples[0].T != null;
+                    if (cols.Count > 0)
+                    {
+                        w.WriteLine("  Power table over time (first {0} values; columns = seconds after Apply started):", TraceGridFloats);
+                        var hdr = new StringBuilder("    offset ");
+                        for (int c = 0; c < cols.Count; c++) hdr.Append(c == 0 && haveBefore ? "  before" : ("  " + cols[c].Sec.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "s").PadLeft(8));
+                        w.WriteLine(hdr.ToString());
+                        for (int i = 0; i < TraceGridFloats; i++)
+                        {
+                            var sb = new StringBuilder();
+                            sb.AppendFormat("    0x{0:X3}  ", i * 4);
+                            foreach (HxSample s in cols) sb.Append(' ').Append(FormatPm(s.T[i]));
+                            w.WriteLine(sb.ToString());
+                        }
+                        if (haveBefore)
+                        {
+                            w.WriteLine("  Full table before Apply:");
+                            WriteTable(w, cols[0].T);
+                        }
+                        else w.WriteLine("  (no table before Apply)");
+                    }
+                }
+
+                WriteWatch(w);
+
+                if (now.T != null)
+                {
+                    w.WriteLine("  Full table now (report time):");
+                    WriteTable(w, now.T);
+                }
+            }
         }
 
         private static Mutex OpenPciMutex()
@@ -805,6 +1233,8 @@ namespace MHelper.Hardware
             {
                 if (_disposed) return;
                 _disposed = true;
+                _traceGen++;
+                StopWatchLocked("stopped: M-Helper closed");
                 if (_device != null) { _device.Dispose(); _device = null; }
                 if (_pciMutex != null) { _pciMutex.Close(); _pciMutex = null; }
             }

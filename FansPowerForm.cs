@@ -1159,6 +1159,7 @@ namespace MHelper
 
             if (!anyOn && !undoCo && !undoTdp && !undoTemp)
             {
+                if (_smu != null) _smu.StopLimitWatch("stopped: Apply with nothing ticked");
                 if (!_chkAutoApply.Checked)
                 {
                     _settings.UpdateRyzenPreferences(false, false, _sldCo.Value, false, _sldTdp.Value, false, _sldTemp.Value);

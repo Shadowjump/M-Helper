@@ -2823,6 +2823,7 @@ namespace MHelper
         private void ApplyShiftMode(ShiftMode mode)
         {
             if (_acpi == null || !_acpi.CanWrite) return;
+            if (_smu != null) _smu.StopLimitWatch("stopped: performance mode changed in M-Helper");
             bool ok = _acpi.SetShiftMode(mode);
             SetStatus(ok ? L.F("Performance mode set to {0}.", ShiftModeName(mode)) : L.T("Failed to set performance mode."), !ok);
             RefreshHardwareStateAsync(false);
