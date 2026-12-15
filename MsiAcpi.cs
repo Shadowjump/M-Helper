@@ -361,6 +361,55 @@ namespace MHelper.Hardware
         private const long DirectCacheCoolerBoostMs = 5000;
         private readonly System.Collections.Generic.Dictionary<int, byte> _directCache = new System.Collections.Generic.Dictionary<int, byte>();
         private readonly System.Collections.Generic.Dictionary<int, long> _directCacheAt = new System.Collections.Generic.Dictionary<int, long>();
+        // Bit-feature bytes as read when direct EC opened: a bit write needs the other bits to still match this
+        // (minus status bits that change on their own), so a stray read can never be written back.
+        private readonly System.Collections.Generic.Dictionary<int, byte> _directBaseline = new System.Collections.Generic.Dictionary<int, byte>();
+
+        private static int DirectVolatileBits(int address) { return address == 0xBF ? 0x03 : 0; }   // 0xBF bits 0-1: RECY / RSUS
+
+        /// <summary>
+        /// A direct bit-feature byte trusted enough to change one bit of: a stable read whose other bits still match
+        /// the open-time baseline (minus status bits). Null = don't touch it.
+        /// </summary>
+        private byte? ReadDirectBitsLocked(WmiV1Slot slot)
+        {
+            byte? cur = ReadDirectStableLocked(slot.DirectAddress);
+            if (!cur.HasValue) return null;
+            byte baseline;
+            if (!_directBaseline.TryGetValue(slot.DirectAddress, out baseline)) _directBaseline[slot.DirectAddress] = baseline = cur.Value;   // priming read failed: this stable read becomes the baseline
+            int keep = ~(slot.WriteMask | DirectVolatileBits(slot.DirectAddress)) & 0xFF;
+            return ((cur.Value ^ baseline) & keep) == 0 ? cur : null;
+        }
+
+        /// <summary>Three agreeing direct reads ~15 ms apart (each one already a double read), or null.</summary>
+        private byte? ReadDirectStableLocked(int address)
+        {
+            if (_ecDirect == null) return null;
+            // A stray byte breaks the agreement: one more round, ~100 ms later, before giving up.
+            byte? v = ReadDirectStableOnceLocked(address);
+            if (v.HasValue) return v;
+            Thread.Sleep(100);
+            return ReadDirectStableOnceLocked(address);
+        }
+
+        private byte? ReadDirectStableOnceLocked(int address)
+        {
+            byte? first = null;
+            int good = 0;
+            for (int i = 0; i < 8 && good < 3; i++)
+            {
+                if (i > 0) Thread.Sleep(15);
+                byte? v = _ecDirect.Read((byte)address);
+                if (!v.HasValue) continue;   // a failed handshake is not a wrong value: try again
+                if (first.HasValue && first.Value != v.Value) return null;
+                first = v;
+                good++;
+            }
+            if (good < 3) return null;
+            _directCache[address] = first.Value;
+            _directCacheAt[address] = DirectClock.ElapsedMilliseconds;
+            return first;
+        }
         private static readonly System.Diagnostics.Stopwatch DirectClock = System.Diagnostics.Stopwatch.StartNew();
 
         /// <summary>
@@ -613,7 +662,13 @@ namespace MHelper.Hardware
                 foreach (byte reg in new[] { RegChargeLimit, RegCoolerBoost, RegFnWinSwap })
                 {
                     WmiV1Slot slot;
-                    if (_v1Profile.TryGet(reg, out slot) && slot.IsDirect) ReadDirectLocked(slot.DirectAddress, true, false);
+                    if (!_v1Profile.TryGet(reg, out slot) || !slot.IsDirect) continue;
+                    if (slot.WriteMask != 0 && slot.WriteMask != 0xFF)
+                    {
+                        byte? b = ReadDirectStableLocked(slot.DirectAddress);
+                        if (b.HasValue) _directBaseline[slot.DirectAddress] = b.Value;
+                    }
+                    else ReadDirectLocked(slot.DirectAddress, true, false);
                 }
                 return true;
             }, false);
@@ -917,7 +972,7 @@ namespace MHelper.Hardware
                 if (slot.WriteMask != 0 && slot.WriteMask != 0xFF)
                 {
                     // Only the feature's own bit may change: the rest of the byte must stay what the EC has now.
-                    byte? cur = slot.IsDirect ? ReadDirectLocked(slot.DirectAddress, true, true) : ReadV1SlotLocked(slot);
+                    byte? cur = slot.IsDirect ? ReadDirectBitsLocked(slot) : ReadV1SlotLocked(slot);
                     if (!cur.HasValue || ((cur.Value ^ value) & ~slot.WriteMask & 0xFF) != 0) return false;
                 }
                 if (slot.IsDirect)
@@ -963,7 +1018,10 @@ namespace MHelper.Hardware
             if (!CanWrite) return false;
             return RunBatchLocked(delegate
             {
-                byte? current = ReadEcFreshLocked(address);
+                WmiV1Slot bitSlot = default(WmiV1Slot);
+                bool directBits = _v1 != null && _v1Profile.TryGet(address, out bitSlot) && bitSlot.IsDirect
+                    && bitSlot.WriteMask != 0 && bitSlot.WriteMask != 0xFF;
+                byte? current = directBits ? ReadDirectBitsLocked(bitSlot) : ReadEcFreshLocked(address);
                 if (!current.HasValue) return false;
 
                 byte next = (byte)((current.Value & ~mask) | (value & mask));

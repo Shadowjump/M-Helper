@@ -116,10 +116,16 @@ namespace MHelper.Hardware
             if (!IsOpen) return null;
             return WithAccessEc(delegate
             {
+                // Windows' own EC driver shares these ports and ignores Access_EC: a read can catch a byte meant
+                // for it (seen as 0x90 runs in a dump). Two reads in a row must agree.
                 for (int i = 0; i < Attempts; i++)
                 {
                     int? v = ReadOnce(address);
-                    if (v.HasValue) return (byte?)(byte)v.Value;
+                    if (v.HasValue)
+                    {
+                        int? again = ReadOnce(address);
+                        if (again.HasValue && again.Value == v.Value) return (byte?)(byte)v.Value;
+                    }
                     Thread.Sleep(5);
                 }
                 return (byte?)null;
@@ -169,6 +175,8 @@ namespace MHelper.Hardware
 
         private int? ReadOnce(byte addr)
         {
+            // A byte still waiting in the output buffer belongs to someone else (Windows' EC driver): let it collect it.
+            if (!WaitStatus(StatusObf, false)) return null;
             if (!WaitStatus(StatusIbf, false)) return null;
             if (!PortOut(PortCmd, CmdReadEc)) return null;
             if (!WaitStatus(StatusIbf, false)) return null;

@@ -19,7 +19,8 @@ namespace MHelper
         BluetoothSettings = 5,
         DisplayOff = 6,
         WebcamToggle = 7,
-        ShowFanMode = 8
+        ShowFanMode = 8,
+        NextKeyboardEffect = 9
     }
 
     internal static class HotkeyCatalog
@@ -30,7 +31,7 @@ namespace MHelper
         {
             HotkeyAction.None, HotkeyAction.MicMute, HotkeyAction.CyclePerformanceMode, HotkeyAction.CoolerBoost,
             HotkeyAction.OpenMHelper, HotkeyAction.BluetoothSettings, HotkeyAction.DisplayOff, HotkeyAction.WebcamToggle,
-            HotkeyAction.ShowFanMode
+            HotkeyAction.ShowFanMode, HotkeyAction.NextKeyboardEffect
         };
 
         public static string ActionLabel(HotkeyAction a)
@@ -45,6 +46,7 @@ namespace MHelper
                 case HotkeyAction.DisplayOff: return L.T("Turn display off");
                 case HotkeyAction.WebcamToggle: return L.T("Turn webcam on / off");
                 case HotkeyAction.ShowFanMode: return L.T("Show fan mode (laptop switches it)");
+                case HotkeyAction.NextKeyboardEffect: return L.T("Next keyboard lighting effect");
                 default: return L.T("Do nothing");
             }
         }

@@ -1,19 +1,20 @@
-M-Helper 1.0.25.2 - test build for MSI Alpha 15 B5EE / B5EEK
+M-Helper 1.0.25.3 - test build for MSI Alpha 15 B5EE / B5EEK
 =============================================================
 
-What is new since 1.0.25.1: keyboard lighting for your keyboard (MS-1562).
+What is new since 1.0.25.2:
 
-- Your keyboard understands a different, simpler command format than the MSI
-  keyboards M-Helper was written for. The old commands turned it off. This
-  build sends it its own format: one command per change, nothing else.
-- Your keyboard has Off, Static, Breathing and Cycle, brightness and 3 speeds.
-  It has no Wave, so the Wave button is greyed out.
-- The format comes from people who recorded MSI's own software on a Delta 15.
-  It has never been tried on an Alpha 15. If the light goes dark again, a
-  restart brings it back, the same as before.
-- Everything from 1.0.25.1 (charge limit, Cooler Boost, Fn/Win, webcam, mic
-  light) is unchanged. Please don't let M-Helper update itself until you've
-  told us how it went.
+- F8 / keyboard effect key: a new hotkey action, "Next keyboard lighting
+  effect". It steps Static -> Breathing -> Cycle -> Off -> Static, using
+  your saved colour, brightness and speed, and shows a small popup.
+- Safer direct controller reads (charge limit, Cooler Boost, Fn/Win). Windows
+  uses the same connection to the laptop's controller, and M-Helper could
+  sometimes read a byte meant for Windows (your last report showed a few).
+  Now every value must read the same twice, and before changing Cooler Boost
+  or Fn/Win it must read the same several times in a row. If it can't get a
+  steady value, M-Helper says the change failed instead of guessing.
+
+Everything else is as in 1.0.25.2. Please don't let M-Helper update itself
+until you've told us how it went.
 
 Before you start
 ----------------
@@ -22,22 +23,23 @@ Before you start
 
 What to check (about 10 minutes)
 --------------------------------
-Open the lighting page: tray icon -> "Keyboard RGB...".
-
-A. Pick red, then click Static. Does the keyboard turn red?
-   If it goes dark instead, stop here, restart the laptop, and do step F.
-B. Move the brightness slider down and up. Does the keyboard follow?
-C. Click Off, then Static again. Does it go off and come back?
-D. Breathing, then Cycle. For each, try Slow and Fast: which one is actually
-   faster on the keyboard? (We don't know which way round the speeds are.)
-E. In Cycle, pick 2 or 3 effect colours. Does it cycle through only those?
-F. Tray icon -> "Save Hardware Report..." while M-Helper is still running,
-   and paste it on https://pastebin.com. The "[Keyboard RGB device]" part
-   shows the last command sent to the keyboard.
+A. Hotkeys window: on the F8 key (add it with "Add a key" if it isn't
+   listed), pick "Next keyboard lighting effect". Press F8 a few times.
+   Does the keyboard step through the effects, with a popup each time?
+B. Cooler Boost on and off a few times, and Fn/Win swap on and off. Any
+   "failed" message? (Before, they all worked: this checks the safer reads
+   didn't get in the way.)
+C. Webcam, with M-Helper fully closed (tray icon -> Exit), F6 hotkey left
+   on "Do nothing":
+   1. Camera app open, press F6 (off), press F6 again, reopen the app.
+      Does the camera come back?
+   2. Camera app closed, press F6 twice, then open the app.
+D. Start M-Helper again, tray icon -> "Save Hardware Report...", paste it
+   on https://pastebin.com.
 
 Tell us what worked and what didn't, and send the report link.
 
 Going back
 ----------
-Set the colour you like (or restart the laptop for MSI's default green),
-then delete this folder, or let M-Helper update to the normal version.
+Turn Cooler Boost off, set Fn/Win the way you like it, then delete this
+folder, or let M-Helper update to the normal version.

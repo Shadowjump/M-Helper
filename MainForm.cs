@@ -2694,6 +2694,11 @@ namespace MHelper
                     ShowOsd(osd, ok ? (target ? L.T("Webcam on") : L.T("Webcam off")) : L.T("Could not change webcam"), ok ? (target ? AccentGreen : AccentRed) : AccentAmber);
                     break;
                 }
+                case HotkeyAction.NextKeyboardEffect:
+                {
+                    NextKeyboardEffect(osd);
+                    break;
+                }
                 case HotkeyAction.ShowFanMode:
                 {
                     // The firmware switches the fans itself; read the result a moment later and show it.
@@ -2829,6 +2834,50 @@ namespace MHelper
             bool ok = _acpi.SetChargeLimit(pct);
             SetStatus(ok ? L.F("Battery charge limit set to {0}% (saved in EC).", pct) : L.T("Failed to set battery charge limit."), !ok);
             RefreshHardwareStateAsync(false);
+        }
+
+        // Static -> Breathing -> Cycle -> Wave (if the keyboard has it) -> Off -> Static, like MSI's own effect key.
+        private void NextKeyboardEffect(bool osd)
+        {
+            if (_rgb == null || !_rgb.IsSupported) { ShowOsd(osd, L.T("No MysticLight USB keyboard detected."), AccentAmber); return; }
+            KeyboardRgbSettings cur = _settings.GetRgbSettings();
+            KeyboardRgbMode next;
+            switch (cur.Mode)
+            {
+                case KeyboardRgbMode.Static: next = KeyboardRgbMode.Breathing; break;
+                case KeyboardRgbMode.Breathing: next = KeyboardRgbMode.Cycle; break;
+                case KeyboardRgbMode.Cycle: next = _rgb.SupportsWave ? KeyboardRgbMode.Wave : KeyboardRgbMode.Off; break;
+                case KeyboardRgbMode.Wave: next = KeyboardRgbMode.Off; break;
+                default: next = KeyboardRgbMode.Static; break;
+            }
+            int bright = cur.BrightnessPct > 0 ? cur.BrightnessPct : 100;
+            Color col = Color.FromArgb((cur.ColorRgb >> 16) & 0xFF, (cur.ColorRgb >> 8) & 0xFF, cur.ColorRgb & 0xFF);
+            Color[] fx = null;
+            if (cur.EffectColors != null && cur.EffectColors.Length > 0)
+            {
+                fx = new Color[cur.EffectColors.Length];
+                for (int i = 0; i < fx.Length; i++) fx[i] = Color.FromArgb((cur.EffectColors[i] >> 16) & 0xFF, (cur.EffectColors[i] >> 8) & 0xFF, cur.EffectColors[i] & 0xFF);
+            }
+            string hwErr;
+            if (!_rgb.Apply(next, col, bright, cur.Speed, true, fx, out hwErr))
+            {
+                SetStatus(L.F("Keyboard RGB error: {0}", hwErr), true);
+                ShowOsd(osd, L.T("Keyboard RGB error"), AccentAmber);
+                return;
+            }
+            _settings.UpdateRgbPreferences(next, cur.ColorRgb, bright, cur.Speed);
+            string saveErr;
+            _settings.Save(out saveErr);
+            string name;
+            switch (next)
+            {
+                case KeyboardRgbMode.Static: name = L.T("Static"); break;
+                case KeyboardRgbMode.Breathing: name = L.T("Breathing"); break;
+                case KeyboardRgbMode.Cycle: name = L.T("Cycle"); break;
+                case KeyboardRgbMode.Wave: name = L.T("Wave"); break;
+                default: name = L.T("Off"); break;
+            }
+            ShowOsd(osd, L.F("Keyboard: {0}", name), next == KeyboardRgbMode.Off ? AccentRed : AccentGreen);
         }
 
         private void TurnOffKeyboardRgb()
