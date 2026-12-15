@@ -1,3 +1,8 @@
+## 2026-12-15 (Release v1.0.29: SteelSeries per-key keyboards)
+- SteelSeries KLC keyboards (`1038:1122`) in Keyboard RGB: Off / Static, brightness, white balance (scales every colour), per-key colours from a clickable key picture; re-sent at startup (1.5 s) and after resume (2.5 s, up to 4 tries) once the user has applied lighting from M-Helper (`RgbSteelSeriesReapply`). Mystic Light is still looked for first. Stealth A16 AI+ (BIOS E15FL / MS-15FL) gets its own key picture, others the generic one.
+- Confirmed: Raider 18 HX A14VIG (#6) and Stealth A16 AI+ A3XWIG (#4): colours, per-key on the right key, back after sleep + restart. Mystic Light window rendered unchanged on the A18; A18 report still picks 0DB0:1605.
+- Not in it: `1038:113A` (GE68HX, test 1.0.28.1 waiting), effects on KLC, lightbars (1161 / 114B). New strings English only (TRANSLATIONS_TODO).
+
 # M-Helper changelog (handoff notes; newest on top)
 
 ## 2026-12-14 (Release v1.0.28: unticking a Ryzen limit removes it)

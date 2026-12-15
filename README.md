@@ -1,7 +1,7 @@
 # M-Helper
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-[![Release](https://img.shields.io/badge/Release-v1.0.28-E11D48)](https://github.com/Shadowjump/M-Helper/releases/latest)
+[![Release](https://img.shields.io/badge/Release-v1.0.29-E11D48)](https://github.com/Shadowjump/M-Helper/releases/latest)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D4)](https://github.com/Shadowjump/M-Helper)
 [![HVCI Compatible](https://img.shields.io/badge/HVCI%20%2F%20Core%20Isolation-Compatible-10B981)](SECURITY.md)
 
@@ -89,7 +89,7 @@ M-Helper follows your Windows display language. To pick another one, open `⚙ S
   - **Fans & Cooling (`EC 0xD4` + `0x98`):** `Auto` / `Silent` / `Cooler Boost`.
   - **GPU Mode — MUX Switch:** `MSHybrid` / `Discrete` / `Integrated` via UEFI `MsiDCVarData` + verified EC `0xD1`/`0xBE` handshake with automatic timeout/mismatch rollback and Windows Fast Startup detection.
   - **Battery Charge Limit (`EC 0xD7`):** `60%` / `80%` / `100%` presets + `50%–100%` slider (stored in EC across reboots).
-  - **Keyboard RGB Sub-Window (`USB HID 0DB0:1605`):** Opens on demand via the **Keyboard RGB** button — driver-free Mystic Light control (`Off` / `Static` / `Breath` / `Cycle` / `Wave`), 8 color swatches + custom RGB picker, your own colours for `Wave` / `Cycle` (rainbow or up to 6 colours), brightness slider, and `Slow / Medium / Fast` speed toggle.
+  - **Keyboard RGB Sub-Window (`USB HID 0DB0:1605`):** Opens on demand via the **Keyboard RGB** button — driver-free Mystic Light control (`Off` / `Static` / `Breath` / `Cycle` / `Wave`), 8 color swatches + custom RGB picker, your own colours for `Wave` / `Cycle` (rainbow or up to 6 colours), brightness slider, and `Slow / Medium / Fast` speed toggle. On laptops with a **SteelSeries per-key keyboard** (`1038:1122`, e.g. Stealth A16 AI+, Raider 18 HX, Titan 18 HX): `Off` / `Static`, brightness, white balance and a clickable key picture to colour single keys, re-sent at startup and after sleep (the keyboard stores nothing). Close SteelSeries GG first: it overrides the colours.
   - **`aA` Text Size Toggle (`100%` / `150%`):** Instant header toggle enlarges all fonts and UI cards to `150%` readability mode (persisted in settings) alongside a centered dark Windows 11 tray menu.
   - **Hotkeys Sub-Window:** handles the MSI Fn keys that stop working once MSI Center is gone. Defaults (measured on a Vector A18 HX): mic key = mute / unmute all microphones with a popup (and the key's LED where supported; an option to try it on other models), MSI Center key = switch performance mode (Eco → Balanced → Extreme), Bluetooth key = Bluetooth settings, `Fn + ↑` = popup showing the fan mode the laptop just switched to. Every key can be re-assigned (open M-Helper, Cooler Boost, webcam, display off, …), and **Add a key** learns keys from other models. Only keys Windows doesn't already handle are seen; everything is passed on unchanged and nothing is logged. Steps aside automatically while MSI Center is running.
   - **Run on Startup (No UAC):** Copies a protected build to `C:\Program Files\M-Helper` (Admin-only write ACLs) and registers a logon Scheduled Task.
@@ -127,6 +127,8 @@ M-Helper follows your Windows display language. To pick another one, open `⚙ S
 | **MSI Crosshair A16 HX D8WGKG** | `MS-15PL` / `15PLIMS1.106` | Ryzen 9 8940HX + RTX 5070 | `v2.8` | ✅ (EC dump verified) | ✅ `MobileHxAm5` | ✅ `1462:1603` | Community verified ([#2](https://github.com/Shadowjump/M-Helper/issues/2)) |
 | **MSI Vector 16 HX AI A2XWHG** | `15M3EMS1.113` | Intel Core Ultra 9 275HX or Ultra 7 255HX + RTX 5070 Ti | `v2.8` | ✅ | ✅ Intel PL1/PL2 & Temp | ✅ `1462:1603` | Community verified ([#1](https://github.com/Shadowjump/M-Helper/issues/1)) |
 | **MSI Crosshair 17 HX AI D2XWGKG** | `MS-17T4` / `17T4EMS1.107` | Intel Core Ultra 9 275HX + RTX 5070 | `v2.8` | ✅ | ✅ Intel PL1/PL2 | ✅ `1462:1603` | Community verified ([#3](https://github.com/Shadowjump/M-Helper/issues/3)) |
+| **MSI Stealth A16 AI+ A3XWIG** | `MS-15FL` / `15FLIMS1.107` | Ryzen AI 9 HX 370 + RTX 5080 | `v2` | ✅ | – | ✅ `1038:1122` (SteelSeries) | Community verified ([#4](https://github.com/Shadowjump/M-Helper/issues/4)) |
+| **MSI Raider 18 HX A14VIG** | `MS-1822` / `1822EMS1.312` | Intel Core i9-14900HX + RTX 4090 | `v2` | ✅ | 🧪 Intel PL1/PL2 | ✅ `1038:1122` (SteelSeries) | Community verified ([#6](https://github.com/Shadowjump/M-Helper/issues/6)) |
 | **MSI Alpha 15 B5EEK** | `MS-158L` / `158LEMS1.103` | Ryzen 7 5800H + RX 6600M | `v1` data blocks | 🧪 modes, fans, curves (no charge limit / Cooler Boost / Fn-Win) | ❌ | – | New in v1.0.25, community testing |
 
 > [!NOTE]
@@ -211,7 +213,8 @@ Thank you to everyone who tries M-Helper on their own laptop and reports back:
 - **[tomek98543](https://github.com/tomek98543)** (Vector 16 HX AI): Intel power limits, undervolting and separate fan control ([#1](https://github.com/Shadowjump/M-Helper/issues/1))
 - **[cesarcamps](https://github.com/cesarcamps)** (Crosshair A16 HX): hardware report ([#2](https://github.com/Shadowjump/M-Helper/issues/2))
 - **[juniorventer1200-byte](https://github.com/juniorventer1200-byte)** (Crosshair 17 HX AI): keyboard colours and hotkeys ([#3](https://github.com/Shadowjump/M-Helper/issues/3))
-- **[raizt88](https://github.com/raizt88)** (Stealth A16 AI+): SteelSeries keyboard report ([#4](https://github.com/Shadowjump/M-Helper/issues/4))
+- **[raizt88](https://github.com/raizt88)** (Stealth A16 AI+): SteelSeries keyboard, key layout and per-key colours ([#4](https://github.com/Shadowjump/M-Helper/issues/4))
+- **[FoKss-LTS](https://github.com/FoKss-LTS)** (Raider 18 HX): SteelSeries keyboard ([#6](https://github.com/Shadowjump/M-Helper/issues/6))
 - **[u/TechUnsupport](https://www.reddit.com/user/TechUnsupport/)** (Prestige 16 AI+): Fn/Win key swap, large text and touchpad scrolling fixes
 
 Helped test and want to be listed, or listed and want to be removed? Message **u/Shadowjump** on Reddit or open an issue.
