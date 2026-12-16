@@ -1,13 +1,13 @@
 # M-Helper
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-[![Release](https://img.shields.io/badge/Release-v1.0.30-E11D48)](https://github.com/Shadowjump/M-Helper/releases/latest)
+[![Release](https://img.shields.io/badge/Release-v1.0.31-E11D48)](https://github.com/Shadowjump/M-Helper/releases/latest)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D4)](https://github.com/Shadowjump/M-Helper)
 [![HVCI Compatible](https://img.shields.io/badge/HVCI%20%2F%20Core%20Isolation-Compatible-10B981)](SECURITY.md)
 
 **M-Helper** is a small (**~1.4 MB** EXE, 14 languages built in), zero-bloat system tray replacement for **MSI Center** and **Universal x86 Tuning Utility (UXTU)** on MSI WMI v2 laptops with AMD Ryzen or Intel CPUs.
 
-Inspired by **[G-Helper](https://github.com/seerge/g-helper)** (for ASUS laptops), M-Helper puts performance modes, fan control & custom EC fan curves, GPU MUX switching, battery charge limits, native USB HID keyboard RGB lighting, MSI Fn hotkeys (mic mute, mode key…) without MSI Center, Ryzen Curve Optimizer / TDP tuning or Intel PL1 / PL2 power, temp limits & undervolt, a RivaTuner-style in-game overlay, a Game mode, and an MSI Center service killer into one fast, native dark popup — **without ever waking your discrete NVIDIA GPU in the background**.
+Inspired by **[G-Helper](https://github.com/seerge/g-helper)** (for ASUS laptops), M-Helper puts performance modes, fan control & custom EC fan curves, GPU MUX switching, battery charge limits, native USB HID keyboard RGB lighting, MSI Fn hotkeys (mic mute, mode key…) without MSI Center, Ryzen Curve Optimizer / TDP tuning or Intel PL1 / PL2 power, temp limits & undervolt, a RivaTuner-style in-game overlay, a Game mode, an MSI Center service killer, and a one-click way into **[GPU Curve Lab](https://github.com/Shadowjump/GpuCurveLab)** (automatic NVIDIA undervolting, included in the zip) into one fast, native dark popup — **without ever waking your discrete NVIDIA GPU in the background**.
 
 ---
 
@@ -71,7 +71,8 @@ M-Helper follows your Windows display language. To pick another one, open `⚙ S
   - Three fonts (Default, Orbitron, Tomorrow) with a live preview; crisp letters with a smooth black outline.
   - FPS from Windows' own DXGI kernel events (ETW), with no injection into games. CPU watts from Windows' built-in RAPL energy meter. The NVIDIA GPU is only read while a game runs and the GPU is awake.
 - **GPU Tuning (NVIDIA):** core and memory clock offsets plus a max-clock limit, with its own button.
-  - **Using [GPU Curve Lab](https://github.com/Shadowjump/GpuCurveLab) for an undervolt?** M-Helper detects it: while a lab curve is applied or a lab scan runs, the GPU tuning window shows an amber *GPU Curve Lab is controlling this GPU* notice and pauses M-Helper's offsets, clock limit and *Apply on startup*, because M-Helper's offset write would wipe the lab's curve. Your saved values are kept. To use M-Helper's GPU tuning again, press **Reset to stock** in the lab. Fan curves, modes and everything else in M-Helper work as usual next to the lab.
+  - **[GPU Curve Lab](https://github.com/Shadowjump/GpuCurveLab)** (automatic GPU undervolting, a separate app by the same author) comes in the release zip, in a `GpuCurveLab` folder. The GPU tuning window has a **GPU Curve Lab** card that opens it (or downloads the latest release if it isn't there, checked against its SHA-256) and shows the curve it applied. M-Helper never writes the lab's curve itself; the lab updates itself.
+  - **Using GPU Curve Lab for an undervolt?** M-Helper detects it: while a lab curve is applied or a lab scan runs, the GPU tuning window shows an amber *GPU Curve Lab is controlling this GPU* notice and pauses M-Helper's offsets, clock limit and *Apply on startup*, because M-Helper's offset write would wipe the lab's curve. Your saved values are kept. To use M-Helper's GPU tuning again, press **Reset to stock** in the lab. Fan curves, modes and everything else in M-Helper work as usual next to the lab.
 - **Automation:** separate fan curve and CPU limits per performance mode, plus automatic mode and refresh-rate switching on battery / plugged in (both optional).
 - **Game mode:** switches to your game settings (mode, fans, CPU limits, undervolt) while a game runs and back when it closes. Detects fullscreen and library games, or add your own (optional).
 - **BIOS & Driver Update Check:** queries MSI's support site for your exact model.
@@ -97,13 +98,13 @@ M-Helper follows your Windows display language. To pick another one, open `⚙ S
 - **Fans + Power Sub-Window**
   - **AMD Ryzen SMU Tuning** via WHQL-signed **[PawnIO](https://pawnio.eu/)** + signed `RyzenSMU.bin`:
     - **All-Core Curve Optimizer (Undervolt):** `0` to `-30`
-    - **TDP Watt Limiter (`STAPM` / `Fast` / `Slow` / `PPT`):** `15 W` to `115 W`. If the laptop puts its own limit back (seen on Dragon Range HX every couple of seconds), M-Helper sends yours again for as long as it runs
+    - **TDP Watt Limiter (`STAPM` / `Fast` / `Slow` / `PPT`):** `15 W` to `115 W`, in 1 W steps. If the laptop puts its own limit back (seen on Dragon Range HX every couple of seconds), M-Helper sends yours again for as long as it runs
     - **CPU Temperature Limit (`Tctl` / `cHTC`):** `65 °C` to `95 °C`
     - **1-Click PawnIO Auto-Installer** (pinned `v2.2.0` SHA-256 + `WinVerifyTrust` + signer certificate pinning)
     - **Kept after reboot & sleep:** auto-apply is on by default (needs **Run on Startup**), protected by a **60-second boot crash-loop guard** (a normal restart or shutdown never trips it; only a real crash or power loss does)
   - **Intel CPU Tuning** (shown automatically on Intel laptops) via the same PawnIO driver + signed `IntelMSR.bin`:
-    - **Sustained Watt Limit (`PL1`):** `15 W` to `175 W`
-    - **Turbo Burst Limit (`PL2`):** `15 W` to `200 W`
+    - **Sustained Watt Limit (`PL1`):** `15 W` to `175 W`, in 1 W steps
+    - **Turbo Burst Limit (`PL2`):** `15 W` to `200 W`, in 1 W steps
     - **CPU Temp Limit (`PROCHOT` / `TCC`):** `65 °C` up to the CPU's TjMax (usually `100–105 °C`)
     - **CPU Undervolt (experimental):** `0` to `-125 mV`, with separate **Core** and **Cache** sliders (linked by default) (`MSR 0x150`); only works when the BIOS has Intel Undervolt Protection off
     - Presets (`Quiet` / `Cool` / `Perf` / `Max`), live readout of the limits that actually apply (including the laptop power mode's own MMIO copy, read-only via signed `IntelMCHBAR.bin`), a warning when another app or the firmware resets them, BIOS lock detection with a plain-English unlock hint, read-back verification, and the same reboot/sleep auto-apply with 60-second crash guard
@@ -124,12 +125,16 @@ M-Helper follows your Windows display language. To pick another one, open `⚙ S
 | Model | Board / EC FW | CPU & GPU | WMI | EC / Fans / MUX | CPU Tuning | Keyboard RGB | Status |
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :--- |
 | **MSI Vector A18 HX A9WHG** | `MS-182L` / `182LIMS1.111` | Ryzen 9 9955HX + RTX 5070 Ti | `v2.8` | ✅ | ✅ Fire Range | ✅ `0DB0:1605` | Primary test machine |
-| **MSI Crosshair A16 HX D8WGKG** | `MS-15PL` / `15PLIMS1.106` | Ryzen 9 8940HX + RTX 5070 | `v2.8` | ✅ (EC dump verified) | ✅ `MobileHxAm5` | ✅ `1462:1603` | Community verified ([#2](https://github.com/Shadowjump/M-Helper/issues/2)) |
+| **MSI Crosshair A16 HX D8WGKG** | `MS-15PL` / `15PLIMS1.106` | Ryzen 9 8940HX + RTX 5070 | `v2.8` | ✅ (EC dump verified) | ✅ `MobileHxAm5` (TDP held by the limit watch, v1.0.30) | ✅ `1462:1603` | Community verified ([#2](https://github.com/Shadowjump/M-Helper/issues/2)) |
 | **MSI Vector 16 HX AI A2XWHG** | `15M3EMS1.113` | Intel Core Ultra 9 275HX or Ultra 7 255HX + RTX 5070 Ti | `v2.8` | ✅ | ✅ Intel PL1/PL2 & Temp | ✅ `1462:1603` | Community verified ([#1](https://github.com/Shadowjump/M-Helper/issues/1)) |
 | **MSI Crosshair 17 HX AI D2XWGKG** | `MS-17T4` / `17T4EMS1.107` | Intel Core Ultra 9 275HX + RTX 5070 | `v2.8` | ✅ | ✅ Intel PL1/PL2 | ✅ `1462:1603` | Community verified ([#3](https://github.com/Shadowjump/M-Helper/issues/3)) |
 | **MSI Stealth A16 AI+ A3XWIG** | `MS-15FL` / `15FLIMS1.107` | Ryzen AI 9 HX 370 + RTX 5080 | `v2` | ✅ | – | ✅ `1038:1122` (SteelSeries) | Community verified ([#4](https://github.com/Shadowjump/M-Helper/issues/4)) |
 | **MSI Raider 18 HX A14VIG** | `MS-1822` / `1822EMS1.312` | Intel Core i9-14900HX + RTX 4090 | `v2` | ✅ | 🧪 Intel PL1/PL2 | ✅ `1038:1122` (SteelSeries) | Community verified ([#6](https://github.com/Shadowjump/M-Helper/issues/6)) |
-| **MSI Alpha 15 B5EEK** | `MS-158L` / `158LEMS1.103` | Ryzen 7 5800H + RX 6600M | `v1` data blocks | 🧪 modes, fans, curves (no charge limit / Cooler Boost / Fn-Win) | ❌ | – | New in v1.0.25, community testing |
+| **MSI Vector 16 HX AI A2XWIG** | `MS-15M3` / `15M3EMS1.113` | Intel Core Ultra 9 275HX + RTX 5080 | `v2.8` | ✅ | 🧪 Intel controls unlocked (undervolt not landing yet) | ✅ `1462:1603` | Community tested (Reddit) |
+| **MSI Thin 15 B13VF** | `MS-16R8` / `16R8IMS2.117` | Intel Core i5-13420H + RTX 4060 | `v2.8` | ✅ fans, Fn keys, mic key | ✅ Intel PL1/PL2 | – | Community verified (Reddit) |
+| **MSI Prestige 16 AI+ C3MTG** (OLED) | `MS-2622` / `2622EMS1.112` | Intel Core Ultra X7 358H, Intel Arc (no NVIDIA GPU) | `v2` | 🧪 detection, Fn/Win swap, OLED pixel shift | – | – | Community tested (Reddit) |
+| **MSI Alpha 17 C7VG** | `MS-17KK` / `17KKIMS1.115` | Ryzen 9 7945HX or Ryzen 7 7840HX + RTX 4070 | `v2` | 🧪 EC and fans read; GPU mode shown, MUX switching not unlocked yet | – | – (SteelSeries `1038:113A` not yet) | Community testing ([#8](https://github.com/Shadowjump/M-Helper/issues/8)) |
+| **MSI Alpha 15 B5EEK** | `MS-158L` / `158LEMS1.103` | Ryzen 7 5800H + RX 6600M | `v1` data blocks | ✅ modes, fans, curves (no charge limit / Cooler Boost / Fn-Win yet) | ❌ | – | Community verified (Reddit), since v1.0.25 |
 
 > [!NOTE]
 > Built-in safety gates automatically lock EC writes, Ryzen SMU writes, and USB HID RGB controls if your hardware signatures don't match, so feel free to test M-Helper on other MSI WMI v2 laptops, open an issue, or submit a Pull Request!
@@ -153,7 +158,7 @@ M-Helper follows your Windows display language. To pick another one, open `⚙ S
 
 > 📖 **New to M-Helper?** Read the plain-English **[User Manual (USER_GUIDE.md)](USER_GUIDE.md)** for clear explanations of every toggle, fan mode (`0–150%` vs Cooler Boost), GPU MUX switching, Ryzen & Intel CPU tuning, and FAQ.
 
-1. Download the latest `M-Helper-win-x64.zip` from **[Releases](https://github.com/Shadowjump/M-Helper/releases/latest)** (or build from source below) and extract all files (`M-Helper.exe`, `RyzenSMU.bin`, `IntelMSR.bin`, `IntelMCHBAR.bin`) into the same folder.
+1. Download the latest `M-Helper-win-x64.zip` from **[Releases](https://github.com/Shadowjump/M-Helper/releases/latest)** (or build from source below) and extract all files (`M-Helper.exe`, `RyzenSMU.bin`, `IntelMSR.bin`, `IntelMCHBAR.bin`) into the same folder. The `GpuCurveLab` folder holds GPU Curve Lab (optional, NVIDIA only).
 2. Run **`M-Helper.exe`** (accept the Administrator prompt).
 
    > **Antivirus or SmartScreen warning?** It's a false positive. M-Helper isn't code-signed yet, it runs as Administrator and talks to the laptop's controller, and some antivirus apps flag that combination. All the code is in this repo, and every normal release is built from it by GitHub Actions. You can check the zip on [VirusTotal](https://www.virustotal.com), then allow M-Helper in your antivirus. For SmartScreen click **More info → Run anyway**.

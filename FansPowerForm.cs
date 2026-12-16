@@ -372,7 +372,7 @@ namespace MHelper
                     cy += S(36);
                     _chkCo = new CheckBox { Text = L.T("Sustained Watt Limit (PL1)"), ForeColor = TextPrimary, Location = new Point(cpad, cy), AutoSize = true, UseMnemonic = false };
                     _lblCoVal = new Label { Text = "45 W", Font = UiFonts.Semibold90, ForeColor = AccentBlue, TextAlign = ContentAlignment.TopRight, Location = new Point(w - S(84), cy), Size = new Size(S(72), S(18)), UseMnemonic = false };
-                    _sldCo = new ModernSlider(IntelMsrController.MinPl1W, IntelMsrController.MaxPl1W, 45, 5, AccentBlue)
+                    _sldCo = new ModernSlider(IntelMsrController.MinPl1W, IntelMsrController.MaxPl1W, 45, 1, AccentBlue)
                     {
                         BackColor = BgCard,
                         Location = new Point(cpad - S(4), cy + S(21)),
@@ -389,7 +389,7 @@ namespace MHelper
                     cy += S(48);
                     _chkTdp = new CheckBox { Text = L.T("Turbo Burst Limit (PL2)"), ForeColor = TextPrimary, Location = new Point(cpad, cy), AutoSize = true, UseMnemonic = false };
                     _lblTdpVal = new Label { Text = "65 W", Font = UiFonts.Semibold90, ForeColor = AccentAmber, TextAlign = ContentAlignment.TopRight, Location = new Point(w - S(84), cy), Size = new Size(S(72), S(18)), UseMnemonic = false };
-                    _sldTdp = new ModernSlider(IntelMsrController.MinPl2W, IntelMsrController.MaxPl2W, 65, 5, AccentAmber)
+                    _sldTdp = new ModernSlider(IntelMsrController.MinPl2W, IntelMsrController.MaxPl2W, 65, 1, AccentAmber)
                     {
                         BackColor = BgCard,
                         Location = new Point(cpad - S(4), cy + S(21)),
@@ -512,7 +512,7 @@ namespace MHelper
                     cy += S(48);
                     _chkTdp = new CheckBox { Text = L.T("TDP Watt Limit (STAPM / PPT)"), ForeColor = TextPrimary, Location = new Point(cpad, cy), AutoSize = true, UseMnemonic = false };
                     _lblTdpVal = new Label { Text = "35 W", Font = UiFonts.Semibold90, ForeColor = AccentAmber, TextAlign = ContentAlignment.TopRight, Location = new Point(w - S(84), cy), Size = new Size(S(72), S(18)), UseMnemonic = false };
-                    _sldTdp = new ModernSlider(RyzenSmuController.MinTdpW, RyzenSmuController.MaxTdpW, 35, 5, AccentAmber)
+                    _sldTdp = new ModernSlider(RyzenSmuController.MinTdpW, RyzenSmuController.MaxTdpW, 35, 1, AccentAmber)
                     {
                         BackColor = BgCard,
                         Location = new Point(cpad - S(4), cy + S(21)),

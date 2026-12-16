@@ -6,7 +6,7 @@ English in every language (missing keys fall back to English). The key is the En
 To finish one: add `"<English>": "<translation>"` to each of the 13 files in `lang/`, then run
 `tools/validate.py` (in `D:\AI Cloud Drive\Claude\Random\m-helper-i18n\tools`) and delete the row here.
 
-## Open (not released yet: GPU Curve Lab launcher, branch `feat/curvelab-launcher`)
+## Open (added in v1.0.31, GPU Curve Lab card)
 
 | Key (English) | Where | Context |
 |---|---|---|

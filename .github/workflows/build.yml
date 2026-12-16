@@ -60,6 +60,19 @@ jobs:
         run: |
           New-Item -ItemType Directory -Path .\dist\M-Helper -Force | Out-Null
           Copy-Item .\M-Helper.exe, .\RyzenSMU.bin, .\IntelMSR.bin, .\IntelMCHBAR.bin, .\README.md, .\USER_GUIDE.md, .\LICENSE, .\THIRD_PARTY_NOTICES.md, .\fonts\OFL-orbitron.txt, .\fonts\OFL-tomorrow.txt -Destination .\dist\M-Helper\
+          # GPU Curve Lab (separate app, same author, github.com/Shadowjump/GpuCurveLab): a pinned release, checked by
+          # size + SHA-256, in a GpuCurveLab subfolder. M-Helper's updater never extracts subfolders, so updates leave
+          # it alone; the lab updates itself from there. Bump all three values together for a new lab release.
+          $labVer = "v0.3.1"
+          $labSize = 294400
+          $labSha = "8EE4042E8D5E2299F64A46D3A032C71CEB23ABC0F460793B88161F8345F8603F"
+          New-Item -ItemType Directory -Path .\dist\M-Helper\GpuCurveLab -Force | Out-Null
+          $lab = ".\dist\M-Helper\GpuCurveLab\GpuCurveLab.exe"
+          [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+          Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/Shadowjump/GpuCurveLab/releases/download/$labVer/GpuCurveLab.exe" -OutFile $lab
+          $labActual = (Get-FileHash $lab -Algorithm SHA256).Hash
+          if ($labActual -ne $labSha) { throw "GpuCurveLab.exe $labVer SHA-256 mismatch: $labActual" }
+          if ($labSize -gt 0 -and (Get-Item $lab).Length -ne $labSize) { throw "GpuCurveLab.exe $labVer size mismatch" }
           Compress-Archive -Path .\dist\M-Helper\* -DestinationPath .\dist\M-Helper-win-x64.zip -Force
 
       - name: Upload Build Artifact

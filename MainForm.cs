@@ -3348,6 +3348,9 @@ namespace MHelper
                     ApplyProtectedFileAcl(dstMchMod);
                 }
 
+                // GPU Curve Lab from the release zip (GpuCurveLab subfolder), so the GPU window can open it from here too.
+                CurveLabLink.CopyBundledTo(Path.GetDirectoryName(Path.GetFullPath(srcExe)), targetDir, ApplyProtectedFileAcl);
+
                 installedExePath = dstExe;
                 return null;
             }

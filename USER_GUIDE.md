@@ -96,7 +96,7 @@ Uses the signed, HVCI-safe **PawnIO** driver (`RyzenSMU.bin`) — works safely w
 1. Click **Install PawnIO** if prompted (one-time pinned download & signature check).
 2. Adjust any of the three sliders (or click a preset like **`Quiet 35W (-25)`** or **`Game 75C (-25)`**):
    - **All-Core Undervolt (CO):** Negative values (`0` to `-30`, typically `-20` to `-25`) lower core voltage for cooler temps and better boost clocks.
-   - **TDP Watt Limit:** Caps sustained CPU package power (`15 W` to `115 W`). Great for silent browsing or cooler gaming.
+   - **TDP Watt Limit:** Caps sustained CPU package power (`15 W` to `115 W`, in 1 W steps; the arrow keys move it 1 W at a time). Great for silent browsing or cooler gaming.
    - **CPU Temp Limit:** Caps maximum CPU temperature (`65 °C` to `95 °C`).
 3. Click **Apply Ryzen Tuning**.
 4. **Keeping it after a reboot:** **Auto-apply on startup / wake (60s guard)** is ticked by default, so your Ryzen tuning is re-applied automatically after a reboot or sleep. This needs **Run on Startup** turned on in the main window (M-Helper tells you if it is off). If an aggressive undervolt ever causes a crash or reboot within **60 seconds**, M-Helper automatically disables startup auto-apply on next boot so you can't get stuck in a boot loop. A normal restart or shutdown never counts as a crash, even right after startup.
@@ -107,8 +107,8 @@ On Intel laptops the same card shows **Intel CPU Tuning** instead. It uses the s
 
 1. Click **Install PawnIO** if prompted.
 2. Adjust the sliders (or click a preset: **Quiet**, **Cool**, **Perf**, **Max**):
-   - **Sustained Watt Limit (PL1):** the power the CPU can use for long periods (`15 W` to `175 W`). Lower = cooler and quieter.
-   - **Turbo Burst Limit (PL2):** the power allowed for short bursts (`15 W` to `200 W`).
+   - **Sustained Watt Limit (PL1):** the power the CPU can use for long periods (`15 W` to `175 W`, in 1 W steps). Lower = cooler and quieter.
+   - **Turbo Burst Limit (PL2):** the power allowed for short bursts (`15 W` to `200 W`, in 1 W steps).
    - **CPU Temp Limit:** the temperature where the CPU starts slowing down to cool off (`65 °C` up to your CPU's maximum, usually `100–105 °C`).
    - **CPU Undervolt (experimental):** runs the CPU at slightly lower voltage (`0` to `-125 mV`), so it runs cooler at the same speed. There are two sliders, **Core** and **Cache**; they move together while **Cache same as core** is ticked (best for most Intel CPUs). It starts at `0 mV` (no change); try `-30` to `-50 mV` first and go lower in small steps. Too much can freeze or crash the PC. A restart resets it, and the 60-second safety guard stops auto-apply after a crash. To remove it, set `0 mV` and Apply. Many laptops block undervolting in the BIOS (**Intel Undervolt Protection**); M-Helper then tells you it is blocked.
 3. Click **Apply Intel Tuning**. Changes apply right away.
@@ -190,6 +190,8 @@ Click **Overlay** on the main popup. Like RivaTuner, it draws outlined text insi
 
 ### GPU tuning (NVIDIA)
 Click **GPU** on the main popup (shown only on laptops with an NVIDIA GPU): core and memory clock offsets, plus an optional maximum core clock. Settings are re-applied after a restart and a mode change. **Reset** goes back to stock.
+
+**GPU Curve Lab card (bottom of the window):** GPU Curve Lab is a separate free app by the same author that finds the lowest stable voltage for each GPU clock and applies it (less heat and fan noise at the same speed). It comes in the release zip, in the `GpuCurveLab` folder. **Open GPU Curve Lab** starts it, or brings its window to the front. If it isn't found, the button says **Download GPU Curve Lab**: after you confirm, M-Helper downloads the latest release from GitHub, checks it against the release's SHA-256, saves it in a `GpuCurveLab` folder next to M-Helper and starts it. The card also shows the curve the lab saved, for example *Lab curve: 2722 MHz at 885 mV · reapplied at startup*. That line comes from the lab's saved settings, not a live reading. M-Helper's own updates never touch the lab; the lab updates itself.
 
 **Using GPU Curve Lab (separate undervolt app)?** Only one tool may set the GPU clock: M-Helper's offsets would wipe the lab's curve. M-Helper notices the lab on its own. While a lab curve is applied or a lab scan runs, this window shows an amber **GPU Curve Lab is controlling this GPU** box, and its offsets, clock limit and *Apply on startup* are paused (nothing is written, your values are kept). To use M-Helper's GPU tuning again, press **Reset to stock** in the lab. Everything else in M-Helper (fans, modes, CPU tuning, overlay) works as usual next to the lab.
 

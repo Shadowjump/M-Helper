@@ -144,6 +144,27 @@ namespace MHelper
             catch { return null; }
         }
 
+        /// <summary>"Run on Startup" copies M-Helper into Program Files: bring the lab from the release zip along
+        /// (sourceDir\GpuCurveLab\GpuCurveLab.exe -> targetDir\GpuCurveLab\), unless the target already has the same
+        /// or a newer lab (it updates itself there). Best effort: a running or missing lab is simply skipped.</summary>
+        public static void CopyBundledTo(string sourceDir, string targetDir, Action<string> protect)
+        {
+            try
+            {
+                string src = Path.Combine(sourceDir, "GpuCurveLab", ExeName);
+                string dstDir = Path.Combine(targetDir, "GpuCurveLab"), dst = Path.Combine(dstDir, ExeName);
+                if (string.Equals(Path.GetFullPath(src), Path.GetFullPath(dst), StringComparison.OrdinalIgnoreCase)) return;
+                if (!IsLab(src)) return;
+                if (AppSettings.IsReparsePointOrSymlink(dstDir) || AppSettings.IsReparsePointOrSymlink(dst)) return;
+                Version have = File.Exists(dst) ? FileVersion(dst) : null, bring = FileVersion(src);
+                if (have != null && bring != null && have >= bring) return;
+                Directory.CreateDirectory(dstDir);
+                File.Copy(src, dst, true);
+                if (protect != null) protect(dst);
+            }
+            catch { }
+        }
+
         // ---------- starting it ----------
 
         [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
