@@ -697,6 +697,93 @@ namespace MHelper.Hardware
             }
         }
 
+        // ---- named fan curves the user saves and picks by hand (tomek #1) ----
+        // One line each, "FanPreset.N=cpu7;gpu7;name" (name last, so it may hold ';'). Not part of the per-mode or
+        // Game profile keys: the same list in every mode.
+
+        public const int MaxFanPresets = 8;
+        public const int MaxFanPresetName = 32;
+        private const string FanPresetPrefix = "FanPreset.";
+
+        public sealed class FanPreset
+        {
+            public string Name;
+            public int[] Cpu, Gpu;
+        }
+
+        /// <summary>The saved named curves, in slot order. Unreadable lines are skipped.</summary>
+        public List<FanPreset> GetFanPresets()
+        {
+            var list = new List<FanPreset>();
+            for (int n = 1; n <= MaxFanPresets; n++)
+            {
+                FanPreset p = ReadFanPreset(n);
+                if (p != null) list.Add(p);
+            }
+            return list;
+        }
+
+        private FanPreset ReadFanPreset(int slot)
+        {
+            string raw = GetExtra(FanPresetPrefix + slot.ToString(CultureInfo.InvariantCulture));
+            if (string.IsNullOrEmpty(raw)) return null;
+            string[] parts = raw.Split(new[] { ';' }, 3);
+            int[] cpu, gpu;
+            if (parts.Length != 3 || !TryParseFanCurve(parts[0], out cpu) || !TryParseFanCurve(parts[1], out gpu)) return null;
+            string name = CleanFanPresetName(parts[2]);
+            if (name.Length == 0) return null;
+            return new FanPreset { Name = name, Cpu = cpu, Gpu = gpu };
+        }
+
+        public static string CleanFanPresetName(string name)
+        {
+            string s = (name ?? "").Replace("\r", " ").Replace("\n", " ").Replace("\t", " ").Trim();
+            if (s.Length > MaxFanPresetName) s = s.Substring(0, MaxFanPresetName).TrimEnd();
+            return s;
+        }
+
+        private int FindFanPresetSlot(string name)
+        {
+            for (int n = 1; n <= MaxFanPresets; n++)
+            {
+                FanPreset p = ReadFanPreset(n);
+                if (p != null && string.Equals(p.Name, name, StringComparison.CurrentCultureIgnoreCase)) return n;
+            }
+            return 0;
+        }
+
+        public bool HasFanPreset(string name)
+        {
+            return FindFanPresetSlot(CleanFanPresetName(name)) > 0;
+        }
+
+        /// <summary>
+        /// Saves a named curve (same name, any case: replaced). False when the name is empty, the curve is not 7 + 7
+        /// speeds, or all slots are taken. Call Save() afterwards.
+        /// </summary>
+        public bool SaveFanPreset(string name, int[] cpu, int[] gpu)
+        {
+            name = CleanFanPresetName(name);
+            if (name.Length == 0 || cpu == null || gpu == null || cpu.Length != 7 || gpu.Length != 7) return false;
+            int slot = FindFanPresetSlot(name);
+            if (slot == 0)
+                for (int n = 1; n <= MaxFanPresets && slot == 0; n++)
+                    if (ReadFanPreset(n) == null) slot = n;
+            if (slot == 0) return false;
+            string key = FanPresetPrefix + slot.ToString(CultureInfo.InvariantCulture);
+            string value = FormatFanCurve(MsiAcpi.SanitizeFanSpeeds(cpu)) + ";" + FormatFanCurve(MsiAcpi.SanitizeFanSpeeds(gpu)) + ";" + name;
+            SetExtra(key, value);
+            return GetExtra(key) == value;   // SetExtra skips new keys once the settings file holds 256 of them
+        }
+
+        public bool DeleteFanPreset(string name)
+        {
+            int slot = FindFanPresetSlot(CleanFanPresetName(name));
+            if (slot == 0) return false;
+            SetExtra(FanPresetPrefix + slot.ToString(CultureInfo.InvariantCulture), (string)null);
+            return true;
+        }
+
         private static bool IsManualPair(int[] cpu, int[] gpu)
         {
             return FanLink.IsManualSpeed(cpu) && FanLink.IsManualSpeed(gpu);

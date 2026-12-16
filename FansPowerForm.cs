@@ -76,6 +76,10 @@ namespace MHelper
         private bool _fanTableOk;
         private Button _btnApplyFans;
         private Button _btnResetAuto;
+        private Button _btnFanPresets;
+        private Panel _pnlPresetName;
+        private TextBox _txtPresetName;
+        private ModernDarkMenuStrip _presetMenu;
         private Label _lblFanResult;
         private System.Windows.Forms.Timer _rpmTimer;
         private System.Windows.Forms.Timer _intelLiveTimer;
@@ -134,7 +138,13 @@ namespace MHelper
             Font = UiFonts.DialogBody;
             DoubleBuffered = true;
             KeyPreview = true;
-            KeyDown += (s, e) => { if (e.KeyCode == Keys.Escape && !_installingPawnIo) Close(); };
+            KeyDown += (s, e) =>
+            {
+                if (e.KeyCode != Keys.Escape) return;
+                // Esc in the curve-name box cancels the name, not the window.
+                if (_pnlPresetName != null && _pnlPresetName.Visible) { HidePresetNamePanel(); ShowCurveTabHint(); e.Handled = true; e.SuppressKeyPress = true; return; }
+                if (!_installingPawnIo) Close();
+            };
             ClientSize = new Size(S(540), S(700));
 
             BuildUi();
@@ -178,6 +188,7 @@ namespace MHelper
                 _intelLiveTimer.Dispose();
                 _intelLiveTimer = null;
             }
+            if (_presetMenu != null) _presetMenu.Dispose();
             _toolTip.Dispose();
             base.OnFormClosed(e);
         }
@@ -792,11 +803,17 @@ namespace MHelper
                 }
                 BuildCurveLinkControls(canEditFans);
 
-                _btnApplyFans = CreateButton(L.T("Apply Custom Curves"), cpad, S(186), S(268), S(30));
+                _btnFanPresets = CreateButton(L.T("Saved curves") + " \u25BE", cpad, S(186), PresetBtnW, S(30));
+                _btnFanPresets.Enabled = fanTableOk;
+                _btnFanPresets.Click += delegate { ShowFanPresetMenu(); };
+                _toolTip.SetToolTip(_btnFanPresets, L.F("Save up to {0} curves under your own names and switch between them.", AppSettings.MaxFanPresets));
+
+                _btnApplyFans = CreateButton(L.T("Apply Custom Curves"), cpad + PresetBtnW + S(8), S(186), ApplyBtnW, S(30));
                 _btnApplyFans.BackColor = AccentBlue;
                 _btnApplyFans.FlatAppearance.BorderColor = AccentBlue;
                 _btnApplyFans.Enabled = canEditFans;
                 _btnApplyFans.Click += delegate { ApplyFanCurves(); };
+                BuildPresetNamePanel(w, cpad);
 
                 _btnResetAuto = CreateButton(L.T("Switch Back to Auto"), cpad, S(186), w - cpad * 2, S(30));
                 _btnResetAuto.Enabled = _acpi != null && _acpi.CanWrite;
@@ -877,7 +894,7 @@ namespace MHelper
                     UseMnemonic = false
                 };
 
-                cardFan.Controls.AddRange(new Control[] { _btnFanTabManual, _btnFanTabCurve, _pnlFanManual, _pnlFanCurve, _btnApplyFans, _btnResetAuto, _lblFanResult });
+                cardFan.Controls.AddRange(new Control[] { _btnFanTabManual, _btnFanTabCurve, _pnlFanManual, _pnlFanCurve, _btnFanPresets, _btnApplyFans, _btnResetAuto, _pnlPresetName, _lblFanResult });
                 SetFanTab(true);
                 ApplyFanLinkLayout();
                 // First time on this laptop: ask before checking whether the fans can be set separately.
@@ -1633,6 +1650,8 @@ namespace MHelper
             if (_btnApplyFans != null)
             {
                 _btnApplyFans.Visible = !manualMode;
+                if (_btnFanPresets != null) _btnFanPresets.Visible = !manualMode;
+                if (manualMode) HidePresetNamePanel();
                 if (!manualMode)
                 {
                     _btnApplyFans.Text = L.T("Apply Custom Curves");
@@ -1649,8 +1668,9 @@ namespace MHelper
                 }
                 else
                 {
-                    _btnResetAuto.Location = new Point(_fanCpad + S(276), S(186));
-                    _btnResetAuto.Size = new Size(_fanCardW - _fanCpad * 2 - S(276), S(30));
+                    int autoX = _fanCpad + PresetBtnW + ApplyBtnW + S(16);
+                    _btnResetAuto.Location = new Point(autoX, S(186));
+                    _btnResetAuto.Size = new Size(_fanCardW - _fanCpad - autoX, S(30));
                 }
             }
             UpdateManualFanLabels();
@@ -1746,25 +1766,18 @@ namespace MHelper
             }
         }
 
-        private void ApplyFanCurves()
+        private bool ApplyFanCurves()
         {
-            if (_lblFanResult == null || _fanCheckRunning) return;
+            if (_lblFanResult == null || _fanCheckRunning) return false;
             if (_acpi == null || !_acpi.CanWrite)
             {
                 _lblFanResult.Text = L.T("EC writes are locked.");
                 _lblFanResult.ForeColor = AccentAmber;
-                return;
+                return false;
             }
 
-            // "Same curve for both fans": the GPU uses the CPU values whatever the GPU boxes hold.
-            bool curveLock = _fanLink == FanLinkState.Separate && _chkCurveLock != null && _chkCurveLock.Checked;
-            int[] cpu = new int[7];
-            int[] gpu = new int[7];
-            for (int i = 0; i < 7; i++)
-            {
-                cpu[i] = (int)_cpuNum[i].Value;
-                gpu[i] = curveLock ? cpu[i] : (int)_gpuNum[i].Value;
-            }
+            int[] cpu, gpu;
+            ReadEditorCurve(out cpu, out gpu);
 
             _fanApplyGen++;
             FanApplyResult res = _acpi.ApplyCustomFanSpeeds(cpu, gpu);
@@ -1801,12 +1814,239 @@ namespace MHelper
                 }
                 RefreshFanRpmsAsync();
                 if (_onChanged != null) _onChanged();
+                return saved;
             }
-            else
+            _lblFanResult.Text = res.Message;
+            _lblFanResult.ForeColor = AccentAmber;
+            return false;
+        }
+
+        // ---- saved curves (tomek #1): keep curves under a name, pick one to load and apply it ----
+
+        private int PresetBtnW { get { return S(124); } }
+        private int ApplyBtnW { get { return S(176); } }
+
+        /// <summary>The curve in the editor. "Same curve for both fans": the GPU uses the CPU values whatever its boxes hold.</summary>
+        private void ReadEditorCurve(out int[] cpu, out int[] gpu)
+        {
+            bool curveLock = _fanLink == FanLinkState.Separate && _chkCurveLock != null && _chkCurveLock.Checked;
+            cpu = new int[7];
+            gpu = new int[7];
+            for (int i = 0; i < 7; i++)
             {
-                _lblFanResult.Text = res.Message;
-                _lblFanResult.ForeColor = AccentAmber;
+                cpu[i] = (int)_cpuNum[i].Value;
+                gpu[i] = curveLock ? cpu[i] : (int)_gpuNum[i].Value;
             }
+        }
+
+        private static bool SameSpeeds(int[] a, int[] b)
+        {
+            if (a == null || b == null || a.Length != b.Length) return false;
+            for (int i = 0; i < a.Length; i++) if (a[i] != b[i]) return false;
+            return true;
+        }
+
+        private void ShowCurveTabHint()
+        {
+            if (_lblFanResult == null || _fanManualMode) return;
+            _lblFanResult.Text = L.T("Edit speeds (0–150%) per temp, then click Apply. Hover ⓘ for details.");
+            _lblFanResult.ForeColor = TextMuted;
+        }
+
+        private void ShowFanPresetMenu()
+        {
+            if (_fanCheckRunning || _btnFanPresets == null) return;
+            HidePresetNamePanel();
+            if (_presetMenu != null) _presetMenu.Dispose();
+            _presetMenu = new ModernDarkMenuStrip();
+
+            List<AppSettings.FanPreset> presets = _settings.GetFanPresets();
+            int[] curCpu, curGpu;
+            ReadEditorCurve(out curCpu, out curGpu);
+            curCpu = MsiAcpi.SanitizeFanSpeeds(curCpu);
+            curGpu = MsiAcpi.SanitizeFanSpeeds(curGpu);
+            string current = null;
+            foreach (AppSettings.FanPreset p in presets)
+                if (current == null && SameSpeeds(p.Cpu, curCpu) && SameSpeeds(p.Gpu, curGpu)) current = p.Name;
+            // The editor holds a curve saved under no name: loading another would replace it without a trace (tomek #1).
+            bool editorUnsaved = current == null;
+
+            if (presets.Count == 0)
+                _presetMenu.Items.Add(new ToolStripMenuItem(L.T("No saved curves yet")) { Enabled = false });
+            foreach (AppSettings.FanPreset p in presets)
+            {
+                AppSettings.FanPreset pick = p;
+                var item = new ToolStripMenuItem((p.Name == current ? "✓ " : "") + MenuText(p.Name));
+                item.Click += delegate { LoadFanPreset(pick, editorUnsaved); };
+                _presetMenu.Items.Add(item);
+            }
+
+            _presetMenu.Items.Add(new ToolStripSeparator());
+            string suggest = current;
+            var save = new ToolStripMenuItem(L.T("Save current curve as..."));
+            // After the menu has closed, or closing it takes the focus back from the name box.
+            save.Click += delegate { BeginInvoke((Action)(() => { if (!IsDisposed) ShowPresetNamePanel(suggest); })); };
+            _presetMenu.Items.Add(save);
+
+            if (presets.Count > 0)
+            {
+                var del = new ToolStripMenuItem(L.T("Delete"));
+                var dd = del.DropDown as ToolStripDropDownMenu;
+                if (dd != null) { dd.ShowImageMargin = false; dd.ShowCheckMargin = false; }
+                del.DropDown.BackColor = _presetMenu.BackColor;
+                del.DropDown.ForeColor = _presetMenu.ForeColor;
+                del.DropDown.Font = _presetMenu.Font;
+                del.DropDown.Renderer = new ModernDarkMenuRenderer();
+                foreach (AppSettings.FanPreset p in presets)
+                {
+                    AppSettings.FanPreset pick = p;
+                    var item = new ToolStripMenuItem(MenuText(p.Name));
+                    item.Click += delegate { DeleteFanPreset(pick); };
+                    del.DropDownItems.Add(item);
+                }
+                _presetMenu.Items.Add(del);
+            }
+            _presetMenu.Show(_btnFanPresets, new Point(0, _btnFanPresets.Height));
+        }
+
+        /// <summary>A name as menu text: '&' would underline the next letter.</summary>
+        private static string MenuText(string name)
+        {
+            return (name ?? "").Replace("&", "&&");
+        }
+
+        private void LoadFanPreset(AppSettings.FanPreset p, bool editorUnsaved)
+        {
+            if (p == null || _fanCheckRunning || _lblFanResult == null) return;
+            if (editorUnsaved && MessageBox.Show(this,
+                    L.F("The curve in the editor is not saved under a name. Load \"{0}\" and replace it?", p.Name), "M-Helper",
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+            {
+                _lblFanResult.Text = L.T("Nothing changed. To keep the editor's curve, use Save current curve as... first.");
+                _lblFanResult.ForeColor = TextMuted;
+                return;
+            }
+            // A curve with different CPU and GPU speeds: "Same curve for both fans" would overwrite the GPU half.
+            if (!SameSpeeds(p.Cpu, p.Gpu) && _fanLink == FanLinkState.Separate && _chkCurveLock != null && _chkCurveLock.Checked)
+                _chkCurveLock.Checked = false;
+            for (int i = 0; i < 7; i++)
+            {
+                _cpuNum[i].Value = Math.Max(0, Math.Min(FanMax, p.Cpu[i]));
+                _gpuNum[i].Value = Math.Max(0, Math.Min(FanMax, p.Gpu[i]));
+            }
+            ApplyCurveLock();
+            if (ApplyFanCurves())
+            {
+                _lblFanResult.Text = L.F("Curve \"{0}\" in use (also after a restart).", p.Name);
+                _lblFanResult.ForeColor = AccentGreen;
+            }
+        }
+
+        private void DeleteFanPreset(AppSettings.FanPreset p)
+        {
+            if (p == null || _lblFanResult == null) return;
+            if (MessageBox.Show(this, L.F("Delete the saved curve \"{0}\"?", p.Name), "M-Helper",
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+            _settings.DeleteFanPreset(p.Name);
+            string err;
+            bool ok = _settings.Save(out err);
+            _lblFanResult.Text = ok ? L.F("Deleted \"{0}\". The fans keep their current curve.", p.Name) : L.F("Could not save the settings: {0}", err);
+            _lblFanResult.ForeColor = ok ? TextMuted : AccentAmber;
+        }
+
+        // Inline name box over the button row (no extra window).
+        private void BuildPresetNamePanel(int w, int cpad)
+        {
+            _pnlPresetName = new Panel { Location = new Point(cpad, S(186)), Size = new Size(w - cpad * 2, S(30)), BackColor = BgCard, Visible = false };
+            int bw = S(90), pw = _pnlPresetName.Width;
+            _txtPresetName = new TextBox
+            {
+                MaxLength = AppSettings.MaxFanPresetName,
+                BackColor = BgButton, ForeColor = TextPrimary,
+                BorderStyle = BorderStyle.FixedSingle,
+                Font = UiFonts.Regular86
+            };
+            _txtPresetName.Size = new Size(pw - bw * 2 - S(16), _txtPresetName.PreferredHeight);
+            _txtPresetName.Location = new Point(0, Math.Max(0, (S(30) - _txtPresetName.Height) / 2));
+            _txtPresetName.KeyDown += (s, e) =>
+            {
+                if (e.KeyCode == Keys.Enter) { e.Handled = true; e.SuppressKeyPress = true; SaveFanPresetFromEditor(); }
+            };
+            var btnSave = CreateButton(L.T("Save"), pw - bw * 2 - S(8), 0, bw, S(30));
+            StyleButton(btnSave, true, AccentBlue);
+            btnSave.Click += delegate { SaveFanPresetFromEditor(); };
+            var btnCancel = CreateButton(L.T("Cancel"), pw - bw, 0, bw, S(30));
+            btnCancel.Click += delegate { HidePresetNamePanel(); ShowCurveTabHint(); };
+            _pnlPresetName.Controls.AddRange(new Control[] { _txtPresetName, btnSave, btnCancel });
+        }
+
+        private void ShowPresetNamePanel(string suggestion)
+        {
+            if (_pnlPresetName == null || _fanManualMode) return;
+            // The saved curve the editor matches (Save then updates it), else the next free "Curve N".
+            string name = suggestion;
+            if (string.IsNullOrEmpty(name))
+            {
+                int n = _settings.GetFanPresets().Count + 1;
+                do name = L.F("Curve {0}", n++); while (_settings.HasFanPreset(name));
+            }
+            _txtPresetName.Text = name;
+            _btnFanPresets.Visible = false;
+            _btnApplyFans.Visible = false;
+            _btnResetAuto.Visible = false;
+            _pnlPresetName.Visible = true;
+            _pnlPresetName.BringToFront();
+            _lblFanResult.Text = L.T("Name for the curve in the editor (the same name replaces that saved curve).");
+            _lblFanResult.ForeColor = TextMuted;
+            _txtPresetName.Focus();
+            _txtPresetName.SelectAll();
+        }
+
+        private void HidePresetNamePanel()
+        {
+            if (_pnlPresetName == null || !_pnlPresetName.Visible) return;
+            _pnlPresetName.Visible = false;
+            bool curve = !_fanManualMode;
+            _btnFanPresets.Visible = curve;
+            _btnApplyFans.Visible = curve;
+            _btnResetAuto.Visible = true;
+        }
+
+        private void SaveFanPresetFromEditor()
+        {
+            if (_txtPresetName == null || _lblFanResult == null) return;
+            string name = AppSettings.CleanFanPresetName(_txtPresetName.Text);
+            if (name.Length == 0)
+            {
+                _lblFanResult.Text = L.T("Type a name for the curve.");
+                _lblFanResult.ForeColor = AccentAmber;
+                return;
+            }
+            bool replacing = _settings.HasFanPreset(name);
+            if (!replacing && _settings.GetFanPresets().Count >= AppSettings.MaxFanPresets)
+            {
+                _lblFanResult.Text = L.F("You can keep up to {0} curves. Delete one first.", AppSettings.MaxFanPresets);
+                _lblFanResult.ForeColor = AccentAmber;
+                return;
+            }
+            int[] cpu, gpu;
+            ReadEditorCurve(out cpu, out gpu);
+            if (!_settings.SaveFanPreset(name, cpu, gpu))
+            {
+                _lblFanResult.Text = L.T("Could not keep the curve: the settings file is full.");
+                _lblFanResult.ForeColor = AccentAmber;
+                return;
+            }
+            string err;
+            if (!_settings.Save(out err))
+            {
+                _lblFanResult.Text = L.F("Could not save the settings: {0}", err);
+                _lblFanResult.ForeColor = AccentAmber;
+                return;
+            }
+            HidePresetNamePanel();
+            _lblFanResult.Text = replacing ? L.F("Saved curve \"{0}\" updated.", name) : L.F("Curve saved as \"{0}\".", name);
+            _lblFanResult.ForeColor = AccentGreen;
         }
 
         // ---- separate fans: two sliders + lock, curve lock, follow the hotter chip, fan check ----

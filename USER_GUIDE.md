@@ -85,6 +85,11 @@ Click **Fans + Power** on the main popup to fine-tune fan behavior, Windows powe
   - Separate fans only:
     - **Same curve for both fans** copies the CPU speeds to the GPU fan.
     - **Both fans follow the hotter chip** speeds both fans up together when either the CPU or the GPU gets hot, so the two fans don't drift thousands of RPM apart.
+  - **Saved curves ▾** keeps up to 8 curves under your own names (for example *Quiet*, *Gaming*):
+    - **Save current curve as...** saves what is in the editor (it doesn't have to be applied). Saving under a name that already exists replaces that curve.
+    - Pick a name to load that curve and apply it right away. The fans keep it after a restart. The curve that matches the editor has a ✓.
+    - **Delete** removes a saved curve. The fans keep running whatever curve they have now.
+    - The list is the same in every performance mode. If you want the curve to change with the mode, use **Separate settings per performance mode** (below).
 - **Switch Back to Auto:** Restores standard automatic fan control at any time.
 
 ### Windows Power Mode & CPU Turbo Boost
