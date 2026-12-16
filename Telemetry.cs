@@ -263,7 +263,9 @@ namespace MHelper
         }
     }
 
-    // ---- Total CPU usage: PDH "% Processor Utility" (matches Task Manager), GetSystemTimes fallback ----
+    // ---- Total CPU usage: PDH "% Processor Time" (busy time, like RivaTuner / Afterburner), GetSystemTimes fallback ----
+    // Not "% Processor Utility": that one is scaled by clock / base clock, so a boosting CPU reads ~2x its busy time
+    // (A18 9955HX in a game 12-16: Utility 85-97 % while the cores were ~40 % busy, Performance counter 213 %).
     internal sealed class OvlCpuMeter
     {
         [DllImport("kernel32.dll")] private static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
@@ -288,7 +290,7 @@ namespace MHelper
             {
                 if (PdhOpenQueryW(null, IntPtr.Zero, out _q) == 0)
                 {
-                    if (PdhAddEnglishCounterW(_q, @"\Processor Information(_Total)\% Processor Utility", IntPtr.Zero, out _c) == 0)
+                    if (PdhAddEnglishCounterW(_q, @"\Processor Information(_Total)\% Processor Time", IntPtr.Zero, out _c) == 0)
                     {
                         _pdhOk = true;
                         _pwOk = PdhAddEnglishCounterW(_q, @"\Energy Meter(RAPL_Package0_PKG)\Power", IntPtr.Zero, out _pw) == 0;
@@ -435,7 +437,7 @@ namespace MHelper
                 if (tempC == null && powerW == null && vramGB == null)
                 {
                     // Every query failed (driver reset / update, GPU lost): open NVML again later, the handle is stale.
-                    // Only called while the card has been awake for a while, so closing here does not wake it.
+                    // Only called while the card is awake (D0), so closing here does not wake it.
                     Shutdown();
                     _retryAt = DateTime.UtcNow.AddSeconds(10);
                     return false;
@@ -693,22 +695,27 @@ namespace MHelper
             if (_cpu != null) { s.CpuPercent = _cpu.Read(); s.CpuPowerW = _cpu.PowerW; }
 
             // GPU: only with a game in front (the in-game overlay draws nothing for a background presenter) or for the
-            // desktop overlay, AND only once the dGPU has been awake (D0) GpuAwakeHoldSec in a row. A18 Hybrid 12-16:
-            // the idle card wakes by itself for 1-3 s now and then; nvmlInit on a sleeping card and nvmlShutdown while it
-            // is D3 both wake it, so "read whenever D0" + "shut down when not" kept it awake in a loop. Reads while D0
-            // do not hold it awake (D3 ~1 s after a read). So NVML is closed only while the card is awake anyway.
-            bool wantGpu = (game != 0 && game == fg) || DeskGpu;
-            int ps = wantGpu || _gpu.NvmlActive ? _gpu.PowerState() : -2;
+            // desktop overlay, and only while the dGPU is awake (D0). A18 Hybrid 12-16: the idle card wakes by itself for
+            // 1-3 s now and then; nvmlInit on a sleeping card and nvmlShutdown while it is D3 both wake it, so "read
+            // whenever D0" + "shut down when not" kept it awake in a loop. Reads while D0 do not hold it awake (D3 ~1 s
+            // after a read), so NVML is only ever closed while the card is awake.
+            // Opening NVML waits for GpuAwakeHoldSec of D0 in a row (a "game" can be a video on the iGPU, so a game in
+            // front is no proof the card is busy); already open: read at once. The power state is a cfgmgr read (never
+            // wakes the card) polled every tick, so a card drawing a game is long past the hold when the row is wanted.
+            // 12-16: it was polled only while wanted, so every game start / alt-tab back hid the GPU row ~5 s.
+            bool inGame = game != 0 && game == fg;
+            bool wantGpu = inGame || DeskGpu;
+            int ps = _gpu.PowerState();
             if (ps == 1) { if (_gpuD0Since < 0) _gpuD0Since = now; }
             else _gpuD0Since = -1;
-            if (wantGpu && ps == 1 && now - _gpuD0Since >= GpuAwakeHoldSec)
+            if (wantGpu && ps == 1 && (_gpu.NvmlActive || now - _gpuD0Since >= GpuAwakeHoldSec))
             {
                 int? t; double? p, v;
                 if (_gpu.Read(out t, out p, out v)) { s.GpuTempC = t; s.GpuPowerW = p; s.VramGB = v; }
             }
             else
             {
-                if (ps == 1) _gpu.Shutdown();
+                if (ps == 1 && !wantGpu) _gpu.Shutdown();
                 s.GpuAsleep = wantGpu && ps >= 1;   // D1-D3, or a short wake of an idle card; -1 / -2 = unknown or no NVIDIA GPU
             }
             return s;
