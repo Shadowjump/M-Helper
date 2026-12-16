@@ -120,7 +120,7 @@ namespace MHelperEcDump
                            "Run this tool again and answer Yes to install PawnIO, or install it yourself from https://github.com/namazso/PawnIO.Setup/releases/latest\r\n" +
                            "If it still fails, send the file anyway.";
                 MessageBox.Show(msg, "M-Helper EC Dump", MessageBoxButtons.OK, ecOk ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
-                try { Process.Start("notepad.exe", "\"" + outPath + "\""); } catch { }
+                try { Process.Start(Path.Combine(Environment.SystemDirectory, "notepad.exe"), "\"" + outPath + "\""); } catch { }
             }
             return ecOk ? 0 : 3;
         }
@@ -450,7 +450,7 @@ namespace MHelperEcDump
                 p += 1 + extra;
                 if (p >= aml.Length) continue;
                 int size;
-                if (aml[p] == 0x0A) { size = aml[p + 1]; p += 2; }
+                if (aml[p] == 0x0A && p + 1 < aml.Length) { size = aml[p + 1]; p += 2; }
                 else if (aml[p] == 0x0B && p + 2 < aml.Length) { size = aml[p + 1] | (aml[p + 2] << 8); p += 3; }
                 else if (aml[p] == 0x0C && p + 4 < aml.Length) { size = BitConverter.ToInt32(aml, p + 1); p += 5; }
                 else continue;
@@ -514,7 +514,17 @@ namespace MHelperEcDump
             try
             {
                 byte[] data = Download();
-                Directory.CreateDirectory(dir);
+                // Admins + SYSTEM only (no inheritance from the user's %TEMP%): nothing non-elevated can drop a DLL
+                // next to the installer before it runs elevated.
+                if (Directory.Exists(dir)) return "The temporary folder already exists; nothing was run.";
+                var sec = new System.Security.AccessControl.DirectorySecurity();
+                sec.SetAccessRuleProtection(true, false);
+                var full = System.Security.AccessControl.FileSystemRights.FullControl;
+                var inh = System.Security.AccessControl.InheritanceFlags.ContainerInherit | System.Security.AccessControl.InheritanceFlags.ObjectInherit;
+                foreach (var sid in new[] { System.Security.Principal.WellKnownSidType.BuiltinAdministratorsSid, System.Security.Principal.WellKnownSidType.LocalSystemSid })
+                    sec.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(new System.Security.Principal.SecurityIdentifier(sid, null),
+                        full, inh, System.Security.AccessControl.PropagationFlags.None, System.Security.AccessControl.AccessControlType.Allow));
+                Directory.CreateDirectory(dir, sec);
                 using (var ws = new FileStream(exe, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 {
                     ws.Write(data, 0, data.Length);
@@ -528,7 +538,7 @@ namespace MHelperEcDump
                         return "The downloaded installer does not match the expected SHA-256 (" + sha + "); it was not run.";
                     if (!run) return null;
 
-                    using (Process p = Process.Start(new ProcessStartInfo(exe, "-install -silent") { CreateNoWindow = true, UseShellExecute = false, WorkingDirectory = dir }))
+                    using (Process p = Process.Start(new ProcessStartInfo(exe, "-install -silent") { CreateNoWindow = true, UseShellExecute = false, WorkingDirectory = Environment.SystemDirectory }))
                     {
                         if (p == null) return "The installer could not be started.";
                         if (!p.WaitForExit(90000))
@@ -656,7 +666,10 @@ namespace MHelperEcDump
                 _dev = h;
 
                 // Same named mutex other monitoring tools (LibreHardwareMonitor, HWiNFO...) take around EC port access.
-                try { mtx = new Mutex(false, @"Global\Access_EC"); } catch { mtx = null; }
+                // Can't open it (e.g. created by a service with a stricter DACL): don't read unlocked next to that program.
+                try { mtx = new Mutex(false, @"Global\Access_EC"); }
+                catch (UnauthorizedAccessException) { problem = "Another program holds the EC lock (Global\\Access_EC) and it can't be opened."; w.WriteLine("  Skipped: {0}", problem); return false; }
+                catch { mtx = null; }
                 if (mtx != null)
                 {
                     try { held = mtx.WaitOne(3000); }
@@ -736,9 +749,27 @@ namespace MHelperEcDump
             return r;
         }
 
+        private static bool _readCut;   // our last read gave up after sending its command: its answer may still come
+
         private static int? ReadByte(byte addr)
         {
+            int? v = ReadByteOnce(addr);
+            _readCut = !v.HasValue;
+            return v;
+        }
+
+        private static int? ReadByteOnce(byte addr)
+        {
             if (!WaitStatus(StatusIbf, false)) return null;
+            // After our own cut-off read, its late answer would be taken as this address's value: read it away first.
+            // Only then: at any other time a waiting byte belongs to Windows' own EC driver.
+            for (int i = 0; i < 4 && _readCut; i++)
+            {
+                int? st = PortIn(PortCmd);
+                if (!st.HasValue) return null;
+                if ((st.Value & StatusObf) == 0) break;
+                PortIn(PortData);
+            }
             if (!PortOut(PortCmd, CmdReadEc)) return null;      // the only command this tool sends: RD_EC
             if (!WaitStatus(StatusIbf, false)) return null;
             if (!PortOut(PortData, addr)) return null;          // which address to read
