@@ -176,6 +176,7 @@ namespace MHelper
             _btnResetPos.Click += delegate
             {
                 if (_service != null) _service.ResetDeskPosition();
+                else { _settings.SetExtra("Desk.X", null); _settings.SetExtra("Desk.Y", null); string se; _settings.Save(out se); }
                 ShowStatus(L.T("Moved back to the top-right corner."), false);
             };
             c1.Controls.AddRange(new Control[] { _chkPin, _btnResetPos });
@@ -189,7 +190,7 @@ namespace MHelper
             y += c1.Height + S(10);
 
             // --- CARD 2: LOOK ---
-            var c2 = CreateCard(pad, y, w, S(236), L.T("LOOK"));
+            var c2 = CreateCard(pad, y, w, S(262), L.T("LOOK"));
             c2.Controls.Add(MutedLabel(L.T("Font"), cpad, S(38)));
             for (int i = 0; i < _btnFont.Length; i++)
             {
@@ -219,7 +220,7 @@ namespace MHelper
             c2.Controls.AddRange(new Control[] { _sliderFont, _lblFont, _sliderOpacity, _lblOpacity });
             // Live preview, drawn by the same painter as the in-game overlay.
             _prevPainter = new OvlPainter { Scale = OvlWindow.SystemScale() };   // same size as the real overlay (no large-text factor)
-            _preview = new PictureBox { Location = new Point(cpad, S(136)), Size = new Size(inner, S(90)), BackColor = Color.FromArgb(70, 84, 104) };
+            _preview = new PictureBox { Location = new Point(cpad, S(136)), Size = new Size(inner, S(116)), BackColor = Color.FromArgb(70, 84, 104) };   // 4 rows at 12 pt with a background
             _preview.Paint += PaintPreview;
             c2.Controls.Add(_preview);
             Controls.Add(c2);
@@ -412,6 +413,9 @@ namespace MHelper
         // Applies to the running overlay; for sliders the file is written on release (and when the window closes).
         private void Apply()
         {
+            // Any other change while the hotkey recorder waits ends the recording (ApplySettings below registers the
+            // hotkeys again, so the button must not keep saying "Press keys...").
+            if (_recording) StopRecording("");
             _dirty = true;
             if (_preview != null) _preview.Invalidate();
             if (_service != null) _service.ApplySettings();
@@ -429,7 +433,7 @@ namespace MHelper
 
         private void ShowStatus(string msg, bool warn)
         {
-            string svc = _service != null ? _service.StatusOf(_desk) : "";
+            string svc = _service != null && !_recording ? _service.StatusOf(_desk) : "";
             if (svc.Length > 0 && !warn) { _lblStatus.Text = svc; _lblStatus.ForeColor = AccentAmber; return; }
             _lblStatus.Text = msg;
             _lblStatus.ForeColor = warn ? AccentAmber : AccentGreen;
@@ -456,8 +460,16 @@ namespace MHelper
             if (rows.Count == 0) return;
             using (Bitmap b = _prevPainter.Draw(rows, c, 0))
             {
-                int x = c.Right || _desk ? r.Width - b.Width - S(8) : S(8);
-                g.DrawImageUnscaled(b, x, S(6));
+                // Large fonts: shrink the picture to fit the box rather than cut rows off.
+                float k = Math.Min(1f, Math.Min((r.Height - S(12)) / (float)b.Height, (r.Width - S(16)) / (float)b.Width));
+                int bw = (int)(b.Width * k), bh = (int)(b.Height * k);
+                int x = c.Right || _desk ? r.Width - bw - S(8) : S(8);
+                if (k >= 1f) g.DrawImageUnscaled(b, x, S(6));
+                else
+                {
+                    g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                    g.DrawImage(b, x, S(6), bw, bh);
+                }
             }
         }
 
@@ -548,7 +560,8 @@ namespace MHelper
 
         private CheckBox CreateCheck(string text, int x, int y)
         {
-            return new CheckBox { Text = text, ForeColor = TextPrimary, Location = new Point(x, y), AutoSize = true, UseMnemonic = false };
+            // Font set now (not inherited later): PreferredSize is measured before the check is added to its card.
+            return new CheckBox { Text = text, Font = Font, ForeColor = TextPrimary, Location = new Point(x, y), AutoSize = true, UseMnemonic = false };
         }
 
         private Button CreateSwatch(int x, int y)

@@ -238,15 +238,23 @@ namespace MHelper
                 _exitHandler = null;
             }
             try { StopByName(); } catch { }   // makes ProcessTrace return
+            bool stopped = true;
             if (_thread != null)
             {
-                if (joinThread) _thread.Join(3000);
+                if (joinThread && !_thread.Join(3000))
+                {
+                    // Still inside ProcessTrace: closing the trace handle also makes it return.
+                    if (_trace != 0 && _trace != ulong.MaxValue) { try { CloseTrace(_trace); } catch { } _trace = 0; }
+                    stopped = _thread.Join(2000);
+                }
                 _thread = null;
             }
             if (_trace != 0 && _trace != ulong.MaxValue) { try { CloseTrace(_trace); } catch { } }
             _trace = 0;
             _session = 0;
-            Free(ref _logfile); Free(ref _nameW); Free(ref _filterEv); Free(ref _filterDesc); Free(ref _filterParams);
+            // A thread that never left ProcessTrace may still read these: leak them rather than free memory in use.
+            if (stopped) { Free(ref _logfile); Free(ref _nameW); Free(ref _filterEv); Free(ref _filterDesc); Free(ref _filterParams); }
+            else { _logfile = _nameW = _filterEv = _filterDesc = _filterParams = IntPtr.Zero; }
         }
 
         private static void Free(ref IntPtr p)
@@ -359,12 +367,26 @@ namespace MHelper
 
         public bool NvmlActive { get { return _inited; } }
 
+        private int _locateAt;          // Environment.TickCount of the last failed Locate
+        private bool _locateFailed;
+
         private bool Locate()
         {
+            // No NVIDIA display device (Integrated mode, AMD / Intel only): look again every 20 s, not every tick.
+            if (_locateFailed && unchecked((uint)(Environment.TickCount - _locateAt)) < 20000u) return false;
+            bool ok = LocateNow();
+            _locateFailed = !ok;
+            if (!ok) _locateAt = Environment.TickCount;
+            return ok;
+        }
+
+        private bool LocateNow()
+        {
+            const uint Flags = 0x1 | 0x100;   // CM_GETIDLIST_FILTER_ENUMERATOR | CM_GETIDLIST_FILTER_PRESENT (no phantom devices)
             uint len;
-            if (CM_Get_Device_ID_List_SizeW(out len, "PCI", 0x1) != 0 || len < 2) return false;   // filter by enumerator
+            if (CM_Get_Device_ID_List_SizeW(out len, "PCI", Flags) != 0 || len < 2) return false;
             byte[] b = new byte[len * 2];
-            if (CM_Get_Device_ID_ListW("PCI", b, len, 0x1) != 0) return false;
+            if (CM_Get_Device_ID_ListW("PCI", b, len, Flags) != 0) return false;
             foreach (string s in Encoding.Unicode.GetString(b).Split('\0'))
             {
                 if (s.IndexOf("VEN_10DE", StringComparison.OrdinalIgnoreCase) < 0) continue;
@@ -374,6 +396,8 @@ namespace MHelper
                 if (CM_Get_DevNode_Registry_PropertyW(inst, 0x08 /*CM_DRP_CLASS*/, out ct, cb, ref cl, 0) != 0) continue;
                 string cls = Encoding.Unicode.GetString(cb, 0, (int)Math.Min(cl, 128)).TrimEnd('\0');
                 if (!string.Equals(cls, "Display", StringComparison.OrdinalIgnoreCase)) continue;
+                uint st, pr;
+                if (CM_Get_DevNode_Status(out st, out pr, inst, 0) != 0 || (st & 0x8) == 0) continue;   // not started
                 _inst = inst; _haveInst = true;
                 return true;
             }
@@ -391,6 +415,7 @@ namespace MHelper
                 byte[] d = new byte[256]; uint sz = 256, ty;
                 DEVPROPKEY k = PowerData;
                 if (CM_Get_DevNode_PropertyW(_inst, ref k, out ty, d, ref sz, 0) != 0) { _haveInst = false; return -1; }
+                if (sz < 8) return -1;
                 return BitConverter.ToInt32(d, 4);
             }
             catch { return -1; }
@@ -407,6 +432,14 @@ namespace MHelper
                 if (nvmlDeviceGetTemperature(_h, 0, out t) == 0) tempC = (int)t;
                 if (nvmlDeviceGetPowerUsage(_h, out mw) == 0) powerW = mw / 1000.0;
                 if (nvmlDeviceGetMemoryInfo(_h, out m) == 0) vramGB = m.used / 1073741824.0;
+                if (tempC == null && powerW == null && vramGB == null)
+                {
+                    // Every query failed (driver reset / update, GPU lost): open NVML again later, the handle is stale.
+                    // Only called while the card has been awake for a while, so closing here does not wake it.
+                    Shutdown();
+                    _retryAt = DateTime.UtcNow.AddSeconds(10);
+                    return false;
+                }
                 return true;
             }
             catch { Shutdown(); _nvmlMissing = true; return false; }
@@ -510,7 +543,9 @@ namespace MHelper
 
         private readonly OvlEtwFps _etw = OvlEtwFps.Shared;
         private int _etwId;
-        private readonly OvlGpuProbe _gpu = new OvlGpuProbe();
+        // One probe for the whole process: nvmlInit / nvmlShutdown are reference-counted inside nvml.dll, and a sampler
+        // stopped while the dGPU sleeps leaves NVML open (closing would wake it); the next sampler reuses that session.
+        private static readonly OvlGpuProbe _gpu = new OvlGpuProbe();
         private const double GpuAwakeHoldSec = 5.0;   // dGPU awake this long in a row before NVML is touched (see Sample)
         private double _gpuD0Since = -1;
         private readonly OvlApiDetector _api = new OvlApiDetector();
@@ -600,6 +635,8 @@ namespace MHelper
             if (!_started) return s;
 
             double now = _sw.Elapsed.TotalSeconds;
+            // Sleep / resume or a long UI stall since the last tick: the dGPU awake time can't be trusted, start it over.
+            if (now - _last > 3.0) _gpuD0Since = -1;
             double dt = Math.Max(0.05, now - _last);
             _last = now;
             try

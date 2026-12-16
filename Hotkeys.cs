@@ -154,10 +154,13 @@ namespace MHelper
         }
 
         private const uint WM_QUIT = 0x0012;
+        [DllImport("user32.dll")] private static extern bool PeekMessage(out NativeMsg msg, IntPtr hwnd, uint min, uint max, uint remove);
 
         private readonly Control _owner;
         private readonly LowLevelKeyboardProc _proc;
-        private readonly HashSet<string> _down = new HashSet<string>(StringComparer.Ordinal);   // hook thread only
+        // Key id -> TickCount of its last down event (hook thread only). A key-up lost to the secure desktop (UAC, lock
+        // screen, sleep) would leave it "held" forever: a down event 1.5 s after the last one counts as a new press.
+        private readonly Dictionary<string, int> _down = new Dictionary<string, int>(StringComparer.Ordinal);
         private IntPtr _hook = IntPtr.Zero;
         private System.Threading.Thread _thread;
         private uint _threadId;
@@ -191,6 +194,9 @@ namespace MHelper
                     _threadId = GetCurrentThreadId();
                     _hook = h;
                     ok = h != IntPtr.Zero;
+                    // Creates this thread's message queue now, so an Uninstall right after Install can post WM_QUIT.
+                    NativeMsg peek;
+                    PeekMessage(out peek, IntPtr.Zero, 0, 0, 0);   // PM_NOREMOVE
                     ready.Set();
                 }
                 if (!ok) return;
@@ -236,7 +242,10 @@ namespace MHelper
                         if (id.Length == 2) id = "0" + id;      // "0xx" for non-extended keys
                         if (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN)
                         {
-                            if (_down.Add(id)) Post(id);
+                            int now = Environment.TickCount, last;
+                            bool held = _down.TryGetValue(id, out last) && unchecked((uint)(now - last)) < 1500u;
+                            _down[id] = now;   // auto-repeat keeps refreshing it
+                            if (!held) Post(id);
                         }
                         else if (msg == WM_KEYUP || msg == WM_SYSKEYUP)
                         {
@@ -452,7 +461,7 @@ namespace MHelper
             _text = text ?? "";
             _accent = accent;
             int s = (int)Math.Round(16 * _dpi);
-            using (var f = L.UiFont("Segoe UI Semibold", 11f * _dpi, FontStyle.Regular))
+            using (var f = L.UiFont("Segoe UI Semibold", 11f, FontStyle.Regular))
             {
                 Size sz = TextRenderer.MeasureText(_text, f);
                 Size = new Size(sz.Width + s * 3, sz.Height + s * 2);
@@ -471,7 +480,7 @@ namespace MHelper
             int bar = Math.Max(3, (int)Math.Round(4 * _dpi));
             using (var b = new SolidBrush(_accent))
                 e.Graphics.FillRectangle(b, 0, 0, bar, Height);
-            using (var f = L.UiFont("Segoe UI Semibold", 11f * _dpi, FontStyle.Regular))
+            using (var f = L.UiFont("Segoe UI Semibold", 11f, FontStyle.Regular))
                 TextRenderer.DrawText(e.Graphics, _text, f, new Rectangle(bar, 0, Width - bar, Height), Color.FromArgb(242, 244, 248),
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
         }

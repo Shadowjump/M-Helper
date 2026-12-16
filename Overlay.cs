@@ -292,15 +292,24 @@ namespace MHelper
                 _lastKey = k;
                 if (!Visible) Show();
 
-                IntPtr scr = GetDC(IntPtr.Zero);
-                IntPtr mem = CreateCompatibleDC(scr);
-                IntPtr hb = bmp.GetHbitmap(Color.FromArgb(0));
-                IntPtr old = SelectObject(mem, hb);
-                Point dst = new Point(ox, oy), src = Point.Empty;
-                Size sz = new Size(w, h);
-                BLEND bl = new BLEND { Op = 0, Flags = 0, SrcAlpha = 255, AlphaFormat = 1 };
-                UpdateLayeredWindow(Handle, scr, ref dst, ref sz, mem, ref src, 0, ref bl, 2);
-                SelectObject(mem, old); DeleteObject(hb); DeleteDC(mem); ReleaseDC(IntPtr.Zero, scr);
+                IntPtr scr = GetDC(IntPtr.Zero), mem = IntPtr.Zero, hb = IntPtr.Zero, old = IntPtr.Zero;
+                try
+                {
+                    mem = CreateCompatibleDC(scr);
+                    hb = bmp.GetHbitmap(Color.FromArgb(0));
+                    old = SelectObject(mem, hb);
+                    Point dst = new Point(ox, oy), src = Point.Empty;
+                    Size sz = new Size(w, h);
+                    BLEND bl = new BLEND { Op = 0, Flags = 0, SrcAlpha = 255, AlphaFormat = 1 };
+                    UpdateLayeredWindow(Handle, scr, ref dst, ref sz, mem, ref src, 0, ref bl, 2);
+                }
+                finally
+                {
+                    if (old != IntPtr.Zero) SelectObject(mem, old);
+                    if (hb != IntPtr.Zero) DeleteObject(hb);
+                    if (mem != IntPtr.Zero) DeleteDC(mem);
+                    ReleaseDC(IntPtr.Zero, scr);
+                }
             }
         }
 
@@ -447,6 +456,8 @@ namespace MHelper
             if (Visible) Hide();
             _lastKey = "";
             _dragging = false;
+            _pinDown = false;
+            if (Capture) Capture = false;
         }
 
         public void Render(List<List<OvlSeg>> rows, OvlConfig cfg)
@@ -499,15 +510,24 @@ namespace MHelper
                     else if (justPlaced) ApplyZOrder(true);
                     _size = new Size(w, h);
 
-                    IntPtr scr = GetDC(IntPtr.Zero);
-                    IntPtr mem = CreateCompatibleDC(scr);
-                    IntPtr hb = bmp.GetHbitmap(Color.FromArgb(0));
-                    IntPtr old = SelectObject(mem, hb);
-                    Point dst = _pos, src = Point.Empty;
-                    Size sz = _size;
-                    BLEND bl = new BLEND { Op = 0, Flags = 0, SrcAlpha = 255, AlphaFormat = 1 };
-                    UpdateLayeredWindow(Handle, scr, ref dst, ref sz, mem, ref src, 0, ref bl, 2);
-                    SelectObject(mem, old); DeleteObject(hb); DeleteDC(mem); ReleaseDC(IntPtr.Zero, scr);
+                    IntPtr scr = GetDC(IntPtr.Zero), mem = IntPtr.Zero, hb = IntPtr.Zero, old = IntPtr.Zero;
+                    try
+                    {
+                        mem = CreateCompatibleDC(scr);
+                        hb = bmp.GetHbitmap(Color.FromArgb(0));
+                        old = SelectObject(mem, hb);
+                        Point dst = _pos, src = Point.Empty;
+                        Size sz = _size;
+                        BLEND bl = new BLEND { Op = 0, Flags = 0, SrcAlpha = 255, AlphaFormat = 1 };
+                        UpdateLayeredWindow(Handle, scr, ref dst, ref sz, mem, ref src, 0, ref bl, 2);
+                    }
+                    finally
+                    {
+                        if (old != IntPtr.Zero) SelectObject(mem, old);
+                        if (hb != IntPtr.Zero) DeleteObject(hb);
+                        if (mem != IntPtr.Zero) DeleteDC(mem);
+                        ReleaseDC(IntPtr.Zero, scr);
+                    }
                 }
             }
         }
@@ -573,10 +593,23 @@ namespace MHelper
             if (m.Msg == 0x0A && m.WParam == IntPtr.Zero && IsHandleCreated) EnableWindow(Handle, true);   // WM_ENABLE(false)
         }
 
+        /// <summary>False while an M-Helper window is open modally: the panel then only moves. Pin and menu would save
+        /// settings behind that window, which would then show stale values.</summary>
+        private static bool SettingsAllowed
+        {
+            get
+            {
+                foreach (Form f in Application.OpenForms)
+                    if (f.Visible && f.Modal) return false;
+                return true;
+            }
+        }
+
         protected override void OnMouseDown(MouseEventArgs e)
         {
             base.OnMouseDown(e);
             if (e.Button != MouseButtons.Left) return;
+            _pinDown = false;
             if (_pinRect.Contains(e.Location)) { _pinDown = true; return; }
             _dragging = true; _moved = false;
             _dragStart = Cursor.Position;
@@ -588,6 +621,13 @@ namespace MHelper
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
+            if (_dragging && (Control.MouseButtons & MouseButtons.Left) == 0)
+            {
+                // The button was released where we didn't see it (capture lost): end the drag here.
+                _dragging = false;
+                if (Capture) Capture = false;
+                if (_moved) { _wantPos = _pos; if (Moved != null) Moved(_pos); }
+            }
             if (_dragging)
             {
                 Point c = Cursor.Position;
@@ -608,14 +648,14 @@ namespace MHelper
             base.OnMouseUp(e);
             if (e.Button == MouseButtons.Right)
             {
-                if (MenuRequested != null) MenuRequested(Cursor.Position);
+                if (MenuRequested != null && SettingsAllowed) MenuRequested(Cursor.Position);
                 return;
             }
             if (e.Button != MouseButtons.Left) return;
             if (_pinDown)
             {
                 _pinDown = false;
-                if (_pinRect.Contains(e.Location) && PinClicked != null) PinClicked();
+                if (_pinRect.Contains(e.Location) && PinClicked != null && SettingsAllowed) PinClicked();
                 return;
             }
             if (!_dragging) return;
@@ -631,6 +671,7 @@ namespace MHelper
         protected override void OnMouseCaptureChanged(EventArgs e)
         {
             base.OnMouseCaptureChanged(e);
+            if (!Capture) _pinDown = false;
             if (_dragging && !Capture) { _dragging = false; if (_moved && Moved != null) { _wantPos = _pos; Moved(_pos); } }
         }
 
@@ -905,6 +946,7 @@ namespace MHelper
         private bool _disposed;
         private int _tick;
         private string _hkError = "", _dhkError = "";
+        private string _applyError = "";   // ApplySettings failed (shown on both tabs)
 
         /// <summary>Opens the overlay settings on the desktop tab (set by MainForm; used by the desktop overlay's menu).</summary>
         public Action OpenDeskSettings;
@@ -925,6 +967,7 @@ namespace MHelper
         /// <summary>Short problem text for the settings window ("" = fine): ETW or hotkey errors of one overlay.</summary>
         public string StatusOf(bool desk)
         {
+            if (_applyError.Length > 0) return _applyError;
             if (desk) return _dhkError;
             if (_hkError.Length > 0) return _hkError;
             if (_win != null && _sampler != null && !_sampler.EtwRunning) return _sampler.EtwError.Length > 0 ? L.F("FPS unavailable: {0}", _sampler.EtwError) : "";
@@ -963,6 +1006,7 @@ namespace MHelper
         public void ApplySettings()
         {
             if (_disposed) return;
+            _applyError = "";
             try
             {
                 OvlConfig c = OvlConfig.Read(_settings, false), d = OvlConfig.Read(_settings, true);
@@ -985,7 +1029,7 @@ namespace MHelper
                 if (_desk != null) _desk.ResetLayout();
                 DoTick();
             }
-            catch (Exception ex) { _hkError = L.F("Overlay: {0}", ex.Message); }
+            catch (Exception ex) { _applyError = L.F("Overlay: {0}", ex.Message); }
         }
 
         /// <summary>Puts the desktop overlay back at the top-right corner (forgets the saved spot).</summary>
@@ -1127,7 +1171,11 @@ namespace MHelper
                 }
                 if (deskOn)
                 {
-                    if (gameDrawn) _desk.HideOverlay();
+                    if (gameDrawn)
+                    {
+                        if (_deskMenu != null && _deskMenu.Visible) _deskMenu.Close();   // else it stays open with no panel
+                        _desk.HideOverlay();
+                    }
                     else
                     {
                         List<List<OvlSeg>> rows = Compose(d, s, ct, cp);

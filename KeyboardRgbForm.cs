@@ -1101,12 +1101,27 @@ namespace MHelper
             protected override void OnMouseMove(MouseEventArgs e)
             {
                 base.OnMouseMove(e);
-                if (_before != null) PaintAt(e.Location);
+                if (_before == null) return;
+                // The stroke's button is no longer held (released where we didn't see it): end the stroke, don't paint.
+                if ((e.Button & (_erase ? MouseButtons.Right : MouseButtons.Left)) == 0) { EndStroke(); return; }
+                PaintAt(e.Location);
+            }
+
+            // Capture lost mid-stroke (Alt+Tab, Win key, a pop-up): OnMouseUp never comes, so finish the stroke here.
+            protected override void OnMouseCaptureChanged(EventArgs e)
+            {
+                base.OnMouseCaptureChanged(e);
+                if (!Capture) EndStroke();
             }
 
             protected override void OnMouseUp(MouseEventArgs e)
             {
                 base.OnMouseUp(e);
+                EndStroke();
+            }
+
+            private void EndStroke()
+            {
                 if (_before == null) return;
                 Dictionary<byte, int> before = _before;
                 _before = null;

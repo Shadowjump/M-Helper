@@ -258,8 +258,11 @@ namespace MHelper
             }
 
             var gone = new List<IntPtr>();
-            foreach (KeyValuePair<IntPtr, Win> kv in _wins) if (!kv.Value.Seen) gone.Add(kv.Key);
-            foreach (IntPtr h in gone) _wins.Remove(h);   // closed or hidden meanwhile: nothing to put back
+            // Closed, hidden or minimized meanwhile: nothing to put back. A window that was only busy this step (skipped
+            // by VisibleWindows) stays tracked: it still sits at its shifted place and Restore must bring it home.
+            foreach (KeyValuePair<IntPtr, Win> kv in _wins)
+                if (!kv.Value.Seen && (!IsWindow(kv.Key) || !IsWindowVisible(kv.Key) || IsIconic(kv.Key))) gone.Add(kv.Key);
+            foreach (IntPtr h in gone) _wins.Remove(h);
 
             _steps++;
             _lastMoved = moved; _lastFailed = failed;
@@ -345,7 +348,9 @@ namespace MHelper
         private bool ScreenStep(bool test)
         {
             int orbit = test ? ScreenTestOrbitPx : ScreenOrbitPx;
-            System.Drawing.Rectangle b = System.Windows.Forms.Screen.PrimaryScreen.Bounds;
+            System.Windows.Forms.Screen ps = System.Windows.Forms.Screen.PrimaryScreen;
+            if (ps == null) return false;   // no display attached for a moment (dock / lid / driver reset)
+            System.Drawing.Rectangle b = ps.Bounds;
             // Room to slide 2 * orbit pixels on the tighter axis: size - size / zoom >= 2 * orbit.
             int smaller = Math.Min(b.Width, b.Height);
             if (smaller <= orbit * 4) return false;
@@ -477,7 +482,7 @@ namespace MHelper
                 {
                     int tag = e[i], len = e[i + 2];
                     if (tag == 0 && len == 0) break;
-                    if (tag == 0x21 && len >= 28 && i + 3 + 27 < e.Length && ((e[i + 3 + 27] >> 4) & 7) == 2) return true;
+                    if (tag == 0x21 && len >= 28 && i + 3 + 27 < end && ((e[i + 3 + 27] >> 4) & 7) == 2) return true;
                     i += 3 + len;
                 }
             }
