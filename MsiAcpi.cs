@@ -650,6 +650,9 @@ namespace MHelper.Hardware
                     return true;
                 }, false) && got.ToString() == want;
             }
+            // Test 1.0.25.5 diagnostic (read-only): the first firmware byte back-to-back vs spaced, for the report.
+            if (want != null)
+                RunBatchLocked(delegate { ec.ProbeResult = ec.Probe(0xA0); return true; }, false);
             if (!ok)
             {
                 _ecDirectProblem = (got.Length == 12 ? "EC RAM firmware '" + got + "' does not match" : "EC RAM not readable") + "; " + ec.Stats;

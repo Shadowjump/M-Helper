@@ -36,7 +36,7 @@ namespace MHelper.Hardware
         private const int StatusObf = 0x01;
         private const int StatusIbf = 0x02;
         private const int WaitMs = 100;
-        private const int Attempts = 3;
+        private const int Attempts = 5;
 
         [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
         private static extern IntPtr CreateFile(string name, uint access, uint share, IntPtr sec, uint disposition, uint flags, IntPtr template);
@@ -55,7 +55,14 @@ namespace MHelper.Hardware
         public bool IsOpen { get { return _dev != IntPtr.Zero; } }
 
         // Diagnostics for the report: why reads fail on a given laptop.
-        private int _reads, _readFails, _lockTimeouts, _obfBusy, _obfDrained, _ibfTimeouts, _noReply, _disagree, _sciPending, _lastStatus = -1;
+        private int _reads, _readFails, _lockTimeouts, _obfBusy, _obfDrained, _ibfTimeouts, _noReply, _sciPending, _lastStatus = -1;
+        // 1.0.25.5 diagnostics: no reply right after our previous read (< 5 ms) vs after a pause; the status byte when a
+        // reply never came; how long good replies took; a short probe at open (back-to-back vs spaced reads).
+        private int _noReplyQuick, _replies;
+        private long _replyMaxTicks, _replyTotalTicks;
+        private readonly System.Collections.Generic.SortedDictionary<int, int> _noReplyStatus = new System.Collections.Generic.SortedDictionary<int, int>();
+        private readonly Stopwatch _sinceLastRead = new Stopwatch();
+        public string ProbeResult { get; set; }
         private const int StatusBurst = 0x10;
         private const int StatusSciEvt = 0x20;
 
@@ -64,9 +71,30 @@ namespace MHelper.Hardware
             get
             {
                 return string.Format(System.Globalization.CultureInfo.InvariantCulture,
-                    "reads {0} ({1} failed), EC lock busy {2}, event pending {9}, output byte waiting {3} (cleared {4}), input busy {5}, no reply {6}, reads disagreed {7}{8}",
-                    _reads, _readFails, _lockTimeouts, _obfBusy, _obfDrained, _ibfTimeouts, _noReply, _disagree,
-                    _lastStatus >= 0 ? ", last status 0x" + _lastStatus.ToString("X2") : "", _sciPending);
+                    "reads {0} ({1} failed), EC lock busy {2}, event pending {8}, output byte waiting {3} (cleared {4}), input busy {5}, no reply {6}{7}",
+                    _reads, _readFails, _lockTimeouts, _obfBusy, _obfDrained, _ibfTimeouts, _noReply,
+                    _lastStatus >= 0 ? ", last status 0x" + _lastStatus.ToString("X2") : "", _sciPending)
+                    + Diagnostics;
+            }
+        }
+
+        private string Diagnostics
+        {
+            get
+            {
+                var ci = System.Globalization.CultureInfo.InvariantCulture;
+                var sb = new StringBuilder();
+                sb.AppendFormat(ci, "; no reply right after a read {0}", _noReplyQuick);
+                if (_noReplyStatus.Count > 0)
+                {
+                    sb.Append(", status at no reply");
+                    foreach (var kv in _noReplyStatus) sb.AppendFormat(ci, " 0x{0:X2} x{1}", kv.Key, kv.Value);
+                }
+                if (_replies > 0)
+                    sb.AppendFormat(ci, ", replies {0} (avg {1} us, max {2} us)", _replies,
+                        _replyTotalTicks * 1000000L / Stopwatch.Frequency / _replies, _replyMaxTicks * 1000000L / Stopwatch.Frequency);
+                if (!string.IsNullOrEmpty(ProbeResult)) sb.Append("; probe ").Append(ProbeResult);
+                return sb.ToString();
             }
         }
 
@@ -132,18 +160,14 @@ namespace MHelper.Hardware
             if (!IsOpen) return null;
             return WithAccessEc(delegate
             {
-                // Windows' own EC driver shares these ports and ignores Access_EC: a read can catch a byte meant
-                // for it (seen as 0x90 runs in a dump). Two reads in a row must agree.
+                // Single reads again (1.0.25.3/.4 asked for two back-to-back reads that agree and never opened on the
+                // Alpha 15). ReadOnce still steps aside for Windows' events and bytes; bit writes use MsiAcpi's
+                // stable read (three agreeing reads ~15 ms apart + open-time baseline), so a stray byte is never written back.
                 _reads++;
                 for (int i = 0; i < Attempts; i++)
                 {
                     int? v = ReadOnce(address);
-                    if (v.HasValue)
-                    {
-                        int? again = ReadOnce(address);
-                        if (again.HasValue && again.Value == v.Value) return (byte?)(byte)v.Value;
-                        if (again.HasValue) _disagree++;
-                    }
+                    if (v.HasValue) return (byte?)(byte)v.Value;
                     Thread.Sleep(5);
                 }
                 _readFails++;
@@ -208,8 +232,63 @@ namespace MHelper.Hardware
             if (!WaitStatus(StatusIbf, false)) { _ibfTimeouts++; return null; }
             if (!PortOut(PortData, addr)) return null;
             if (!WaitStatus(StatusIbf, false)) { _ibfTimeouts++; return null; }
-            if (!WaitStatus(StatusObf, true)) { _noReply++; return null; }
-            return PortIn(PortData);
+            bool quick = _sinceLastRead.IsRunning && _sinceLastRead.ElapsedMilliseconds < 5;
+            long t0 = Stopwatch.GetTimestamp();
+            if (!WaitStatus(StatusObf, true))
+            {
+                _noReply++;
+                if (quick) _noReplyQuick++;
+                int? st = PortIn(PortCmd);
+                int key = st.HasValue ? st.Value : -1;
+                int n;
+                _noReplyStatus.TryGetValue(key, out n);
+                _noReplyStatus[key] = n + 1;
+                _sinceLastRead.Restart();
+                return null;
+            }
+            long took = Stopwatch.GetTimestamp() - t0;
+            _replies++;
+            _replyTotalTicks += took;
+            if (took > _replyMaxTicks) _replyMaxTicks = took;
+            int? data = PortIn(PortData);
+            _sinceLastRead.Restart();
+            return data;
+        }
+
+        /// <summary>
+        /// Diagnostic only (read-only): one byte read 12 times back-to-back, then 12 times 25 ms apart.
+        /// Result like "A0=31: back-to-back 5/12, spaced 11/12, values 31 x16" for the report.
+        /// </summary>
+        public string Probe(byte address)
+        {
+            if (_simulated || !IsOpen) return null;
+            return WithAccessEc(delegate
+            {
+                var values = new System.Collections.Generic.SortedDictionary<int, int>();
+                int quickOk = 0, spacedOk = 0;
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    for (int i = 0; i < 12; i++)
+                    {
+                        if (pass == 1) Thread.Sleep(25);
+                        int? v = ReadOnce(address);
+                        if (!v.HasValue) continue;
+                        if (pass == 0) quickOk++; else spacedOk++;
+                        int n;
+                        values.TryGetValue(v.Value, out n);
+                        values[v.Value] = n + 1;
+                    }
+                }
+                var ci = System.Globalization.CultureInfo.InvariantCulture;
+                var sb = new StringBuilder();
+                sb.AppendFormat(ci, "{0:X2}: back-to-back {1}/12, spaced {2}/12", address, quickOk, spacedOk);
+                if (values.Count > 0)
+                {
+                    sb.Append(", values");
+                    foreach (var kv in values) sb.AppendFormat(ci, " {0:X2} x{1}", kv.Key, kv.Value);
+                }
+                return sb.ToString();
+            }, "EC lock busy");
         }
 
         /// <summary>
