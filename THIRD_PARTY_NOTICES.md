@@ -4,7 +4,7 @@
 
 ---
 
-## 1. Bundled Binary Modules — `RyzenSMU.bin` & `IntelMSR.bin` (PawnIO)
+## 1. Bundled Binary Modules — `RyzenSMU.bin`, `IntelMSR.bin` & `IntelMCHBAR.bin` (PawnIO)
 
 - **Author:** [namazso](https://github.com/namazso)
 - **Project:** [PawnIO.Modules (`RyzenSMU` & `IntelMSR`)](https://github.com/namazso/PawnIO.Modules) & [PawnIO](https://pawnio.eu/)
@@ -23,6 +23,11 @@ M-Helper does **not** bundle the PawnIO kernel driver installer in the repositor
 - **Pinned URL:** `https://github.com/namazso/PawnIO.Setup/releases/download/2.2.0/PawnIO_setup.exe`
 - **Pinned SHA-256:** `1F519A22E47187F70A1379A48CA604981C4FCF694F4E65B734AAA74A9FBA3032`
 - **Pinned Authenticode Signer:** `CN=namazso.eu` (`Thumbprint: F380DCC9F706E2756A5047B832FFE719E1BC35F5`)
+
+---
+
+### GPU Curve Lab (bundled in the release zip)
+The release zip carries `GpuCurveLab\GpuCurveLab.exe`, a separate app by the same author (<https://github.com/Shadowjump/GpuCurveLab>), copied unmodified from a pinned GitHub release. The release build checks its size and SHA-256 before packing it (the pinned values are in `.github/workflows/build.yml`). It has its own license and updates itself; M-Helper's updater leaves that folder alone.
 
 ---
 

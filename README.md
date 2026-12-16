@@ -42,7 +42,7 @@ M-Helper follows your Windows display language. To pick another one, open `⚙ S
 | **Background Processes** | **9 processes** (`DCv2`, `NVChecker`, `MSI.CentralServer`, 4 services…) | **1 process** (0 extra background services) |
 | **Private RAM** | **~500 MB** | **~27 MB** (~18× lighter) |
 | **Idle CPU Usage** | Continuous polling | **0.0% CPU** (telemetry timer stops completely when tray popup closes) |
-| **Discrete NVIDIA GPU Wakeups** | Spawns `NVChecker.exe` in background | **Zero** (pure GDI+ UI + EC register reads; zero DirectX/WPF/NVAPI) |
+| **Discrete NVIDIA GPU Wakeups** | Spawns `NVChecker.exe` in background | **Zero** (pure GDI+ UI + EC register reads; NVAPI / NVML only when the GPU is already awake, or in GPU Tuning) |
 | **Windows 11 HVCI / Memory Integrity** | Mixed | **100% Compatible** (WHQL-signed PawnIO — zero WinRing0) |
 
 ---

@@ -55,6 +55,17 @@ jobs:
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 
+      - name: Check the exe version matches the tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: powershell
+        run: |
+          # The updater refuses a release whose exe version differs from its tag: catch a missed AssemblyInfo bump here.
+          $want = "$env:GITHUB_REF_NAME".TrimStart('v')
+          $vi = (Get-Item .\M-Helper.exe).VersionInfo
+          $have = "$($vi.FileMajorPart).$($vi.FileMinorPart).$($vi.FileBuildPart)"
+          if ($have -ne $want) { throw "M-Helper.exe is $have but the tag is $env:GITHUB_REF_NAME" }
+          Write-Host "M-Helper.exe $have matches $env:GITHUB_REF_NAME"
+
       - name: Package Portable Release Zip
         shell: powershell
         run: |

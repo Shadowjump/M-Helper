@@ -82,6 +82,8 @@ Write-Host "Built $($info.FullName) ($([Math]::Round($info.Length / 1KB, 1)) KB)
 
 # Synology Drive skips every M-Helper.exe (a running copy locks it and stalls the sync), so each build is
 # also zipped with its modules into release\M-Helper-build.zip: that zip is what reaches the other PCs.
+# Not for a build to another path (-Out: a test build must not replace the synced copy) or in CI (it packs its own).
+if ($Out -or $env:GITHUB_ACTIONS -eq 'true') { return }
 $zipDir = Join-Path $dir "release"
 New-Item -ItemType Directory -Force $zipDir | Out-Null
 $stage = Join-Path $env:TEMP ("mhelper-build-" + [guid]::NewGuid().ToString("N"))
