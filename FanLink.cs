@@ -94,7 +94,13 @@ namespace MHelper
                     Thread.Sleep(1000);
                 }
                 int d2; FanMode m2; bool cb2;
-                acpi.TryReadFanLiveState(out c1, out g1, out d2, out m2, out cb2);
+                // A failed read (0 RPM), Cooler Boost turned on meanwhile (both fans to max) or a mode change would make
+                // separate fans look linked: no verdict then.
+                if (!acpi.TryReadFanLiveState(out c1, out g1, out d2, out m2, out cb2) || cb2 || m2 != FanMode.Advanced)
+                {
+                    message = L.T("The fans changed during the check (Cooler Boost or a mode switch). Check again.");
+                    return FanLinkState.Unknown;
+                }
             }
             finally
             {
@@ -293,8 +299,9 @@ namespace MHelper
                     gpu[i] = Math.Max(fs.GpuSpeeds[i], floor);
                 }
                 if (_timer == null || FanLink.CheckRunning) return;   // stopped, or the fan check began, during the reads above
-                FanApplyResult r = _acpi.ApplyCustomFanSpeeds(cpu, gpu);
-                if (r.Ok) { _lastFloor = floor; _lastCpu = r.AppliedCpuSpeeds; _lastGpu = r.AppliedGpuSpeeds; }
+                // Tables only, and only while the EC is still in Advanced (checked inside the same EC lock): a Cooler Boost
+                // or Auto / Silent switch made during the reads above is never undone by this write.
+                if (_acpi.WriteCustomFanTables(cpu, gpu, () => _timer != null && !FanLink.CheckRunning)) { _lastFloor = floor; _lastCpu = _acpi.FanSpeedsAsWritten(cpu); _lastGpu = _acpi.FanSpeedsAsWritten(gpu); }
             }
             catch { }
             finally { Interlocked.Exchange(ref _busy, 0); }

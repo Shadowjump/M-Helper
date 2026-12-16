@@ -52,7 +52,7 @@ namespace MHelper
                 s.WebcamEnabled ? "ON" : "OFF", s.FnWinSwapped ? "SWAPPED" : "DEFAULT");
             w.WriteLine("  MSI Services  : {0} running / {1} installed", msiRunning, msiInstalled);
             w.WriteLine("  Ryzen SMU     : CPU={0} | PawnIO={1} | RyzenSMU.bin={2}",
-                smu.IsCpuSupported ? ("Supported (" + smu.CpuKind + ")") : ("LOCKED (" + smu.CpuGuardReason + ")"),
+                (smu == null ? "not available" : smu.IsCpuSupported ? ("Supported (" + smu.CpuKind + ")") : ("LOCKED (" + smu.CpuGuardReason + ")")),
                 pawnVer != null ? ("v" + pawnVer) : "Not installed",
                 modStatus);
             if (intel != null)
@@ -62,7 +62,7 @@ namespace MHelper
                     pawnVer != null ? ("v" + pawnVer) : "Not installed",
                     intelModStatus);
             }
-            w.WriteLine("  Keyboard RGB  : {0}", rgb.DeviceName);
+            w.WriteLine("  Keyboard RGB  : {0}", rgb != null ? rgb.DeviceName : "not available");
             if (gpu != null)
             {
                 w.WriteLine("  GPU MUX Mode  : Active={0}, Requested={1} (MsiDCVarData[5]=0x{2:X2}, Supported={3}, FastStartup={4})",
@@ -119,10 +119,10 @@ namespace MHelper
                 w.WriteLine("  MSI ACPI-WMI  : NOT AVAILABLE ({0})", acpiError ?? "unknown error");
                 Section(w, () =>
                 {
-                    w.WriteLine("  Ryzen SMU     : {0}", smu.IsCpuSupported ? ("Supported (" + smu.CpuKind + ")") : ("LOCKED (" + smu.CpuGuardReason + ")"));
+                    w.WriteLine("  Ryzen SMU     : {0}", (smu == null ? "not available" : smu.IsCpuSupported ? ("Supported (" + smu.CpuKind + ")") : ("LOCKED (" + smu.CpuGuardReason + ")")));
                     if (intel != null)
                         w.WriteLine("  Intel MSR     : {0}", intel.IsCpuSupported ? ("Supported (" + intel.CpuName + ")") : ("LOCKED (" + intel.CpuGuardReason + ")"));
-                    w.WriteLine("  Keyboard RGB  : {0}", rgb.DeviceName);
+                    w.WriteLine("  Keyboard RGB  : {0}", rgb != null ? rgb.DeviceName : "not available");
                 });
             }
             else
@@ -170,7 +170,7 @@ namespace MHelper
             }
 
             w.WriteLine("[Keyboard RGB device]");
-            w.WriteLine("  Detected      : {0}", rgb.IsSupported
+            w.WriteLine("  Detected      : {0}", rgb != null && rgb.IsSupported
                 ? string.Format(CultureInfo.InvariantCulture, "VID_{0:X4} PID_{1:X4} ({2})", rgb.VendorId, rgb.ProductId, rgb.DeviceName)
                 : "None (no known MSI Mystic Light or SteelSeries 1038:1122 keyboard)");
             w.WriteLine();
@@ -184,6 +184,8 @@ namespace MHelper
             w.WriteLine();
 
             w.WriteLine("[EC RAM dump 0x00-0xFF] (read-only, '--' = unreadable)");
+            if (acpi != null && acpi.IsWmiV1)
+                w.WriteLine("  Firmware data-block channel: values sit at M-Helper's register numbers (the Gen-2 map), not at this EC's own addresses.");
             if (acpi == null)
             {
                 w.WriteLine("  Skipped: MSI ACPI-WMI interface not available.");

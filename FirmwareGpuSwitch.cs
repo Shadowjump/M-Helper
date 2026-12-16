@@ -135,6 +135,11 @@ namespace MHelper.Hardware
             {
                 if (acpi == null || !acpi.CanWrite)
                     return L.T("EC writes are disabled on this system.");
+                if (!acpi.HasGpuSwitch)
+                    return L.T("Firmware reports GPU MUX switch is not supported.");
+                // Only the three known modes: anything else would set unrelated bits of the mode byte.
+                if (mode != FirmwareGpuMode.Hybrid && mode != FirmwareGpuMode.Discrete && mode != FirmwareGpuMode.Integrated)
+                    return L.T("Firmware reports GPU MUX switch is not supported.");
 
                 uint attrs;
                 string err;

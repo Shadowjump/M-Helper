@@ -804,7 +804,7 @@ namespace MHelper
                 BuildCurveLinkControls(canEditFans);
 
                 _btnFanPresets = CreateButton(L.T("Saved curves") + " \u25BE", cpad, S(186), PresetBtnW, S(30));
-                _btnFanPresets.Enabled = fanTableOk;
+                _btnFanPresets.Enabled = fanTableOk && _acpi != null && _acpi.CanWrite;   // loading one applies it
                 _btnFanPresets.Click += delegate { ShowFanPresetMenu(); };
                 _toolTip.SetToolTip(_btnFanPresets, L.F("Save up to {0} curves under your own names and switch between them.", AppSettings.MaxFanPresets));
 
@@ -1922,10 +1922,12 @@ namespace MHelper
                     L.F("The curve in the editor is not saved under a name. Load \"{0}\" and replace it?", p.Name), "M-Helper",
                     MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
             {
+                if (IsDisposed) return;   // closed by a mode / Game switch while the question was open
                 _lblFanResult.Text = L.T("Nothing changed. To keep the editor's curve, use Save current curve as... first.");
                 _lblFanResult.ForeColor = TextMuted;
                 return;
             }
+            if (IsDisposed || _fanCheckRunning) return;
             // A curve with different CPU and GPU speeds: "Same curve for both fans" would overwrite the GPU half.
             if (!SameSpeeds(p.Cpu, p.Gpu) && _fanLink == FanLinkState.Separate && _chkCurveLock != null && _chkCurveLock.Checked)
                 _chkCurveLock.Checked = false;
@@ -1947,6 +1949,7 @@ namespace MHelper
             if (p == null || _lblFanResult == null) return;
             if (MessageBox.Show(this, L.F("Delete the saved curve \"{0}\"?", p.Name), "M-Helper",
                     MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+            if (IsDisposed) return;
             _settings.DeleteFanPreset(p.Name);
             string err;
             bool ok = _settings.Save(out err);
@@ -2273,6 +2276,7 @@ namespace MHelper
             if (_btnResetAuto != null) _btnResetAuto.Enabled = false;   // Auto now would spoil the measurement
             _sldFanManual.Enabled = false;
             if (_sldFanCpu != null) { _sldFanCpu.Enabled = false; _sldFanGpu.Enabled = false; }
+            if (_chkFollowHot != null) _chkFollowHot.Enabled = false;   // the follower must not start mid-measurement
             string intro = automatic ? L.T("First run: checking whether your fans can be set separately") : L.T("Checking the fans");
             _lblFanResult.Text = L.F("{0}... ({1} s, the GPU fan gets louder for a moment)", intro, FanLink.CheckSeconds);
             _lblFanResult.ForeColor = AccentBlue;
@@ -2303,6 +2307,7 @@ namespace MHelper
                         _btnFanCheck.Enabled = can;
                         _sldFanManual.Enabled = can;
                         if (_sldFanCpu != null) { _sldFanCpu.Enabled = can; _sldFanGpu.Enabled = can; }
+                        if (_chkFollowHot != null) _chkFollowHot.Enabled = can;
                         ApplyFanLinkLayout();
                         _lblFanResult.Text = msg;
                         _lblFanResult.ForeColor = st == FanLinkState.Unknown ? AccentAmber : AccentGreen;

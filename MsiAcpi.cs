@@ -371,7 +371,15 @@ namespace MHelper.Hardware
         public bool HasCoolerBoost { get { return _v1 == null || _v1Profile.Has(RegCoolerBoost); } }
         public bool HasFnWinSwap { get { return _v1 == null || _v1Profile.Has(RegFnWinSwap); } }
         public bool HasWebcamSwitch { get { return _v1 == null || _v1Profile.Has(RegWebcam); } }
-        public bool HasMicMuteLed { get { return _v1 == null || _v1Profile.Has(RegMicMuteLed); } }
+        // Gen-2: only where msi-ec documents the LED at 0x2C bit 1 (or the firmware is not in its list at all).
+        public bool HasMicMuteLed
+        {
+            get
+            {
+                if (_v1 != null) return _v1Profile.Has(RegMicMuteLed);
+                return Layout == null || (Layout.MicMuteLed == RegMicMuteLed && Layout.LedBit == 1);
+            }
+        }
         public bool HasGpuSwitch { get { return _v1 == null || (_v1Profile.Has(RegGpuSwitchRequest) && _v1Profile.Has(RegCapabilities)); } }
 
         /// <summary>Whether this EC takes the mode (Sport is missing on older layouts, see EcLayout.ShiftModes).</summary>
@@ -586,7 +594,8 @@ namespace MHelper.Hardware
             var g = new byte[7];
             for (int i = 0; i < 7; i++)
             {
-                if (cpu[i] < 0 || cpu[i] > MaxFanSpeedPct || gpu[i] < 0 || gpu[i] > MaxFanSpeedPct) return false;
+                int cap = FanSpeedCapPct;   // 100 on the data-block channel: a higher saved value would be refused there
+                if (cpu[i] < 0 || cpu[i] > cap || gpu[i] < 0 || gpu[i] > cap) return false;
                 c[i] = (byte)cpu[i];
                 g[i] = (byte)gpu[i];
             }
@@ -1176,13 +1185,17 @@ namespace MHelper.Hardware
         /// Writes only the 14 (sanitized) fan speed slots; Cooler Boost and the fan mode are left alone.
         /// Writes nothing unless the EC is in Advanced mode, so Auto/Silent tables are never replaced by a custom curve.
         /// </summary>
-        public bool WriteCustomFanTables(int[] cpuSpeeds, int[] gpuSpeeds)
+        public bool WriteCustomFanTables(int[] cpuSpeeds, int[] gpuSpeeds) { return WriteCustomFanTables(cpuSpeeds, gpuSpeeds, null); }
+
+        /// <summary>As above; stillWanted (optional) is asked inside the EC lock, right before writing.</summary>
+        public bool WriteCustomFanTables(int[] cpuSpeeds, int[] gpuSpeeds, Func<bool> stillWanted)
         {
             if (!CanWrite || cpuSpeeds == null || gpuSpeeds == null || cpuSpeeds.Length != 7 || gpuSpeeds.Length != 7) return false;
             int[] cpu = CapFanSpeeds(SanitizeFanSpeeds(cpuSpeeds));
             int[] gpu = CapFanSpeeds(SanitizeFanSpeeds(gpuSpeeds));
             return RunBatchLocked(delegate
             {
+                if (stillWanted != null && !stillWanted()) return false;
                 byte? mode = ReadEcLocked(RegFanMode);
                 if (!mode.HasValue || mode.Value != (byte)FanMode.Advanced) return false;
                 for (int i = 0; i < 7; i++)
@@ -1193,6 +1206,9 @@ namespace MHelper.Hardware
                 return true;
             }, false);
         }
+
+        /// <summary>The 7 speeds WriteCustomFanTables / ApplyCustomFanSpeeds really write for these.</summary>
+        public int[] FanSpeedsAsWritten(int[] speeds) { return CapFanSpeeds(SanitizeFanSpeeds(speeds)); }
 
         /// <summary>Clamps to this EC's cap (100 % on the data-block channel, whose scale above that is unknown).</summary>
         private int[] CapFanSpeeds(int[] speeds)
@@ -1254,14 +1270,27 @@ namespace MHelper.Hardware
         /// Balanced round trip; writing the same mode again does nothing). The mode watcher is told to look away meanwhile,
         /// so the round trip doesn't swap the per-mode settings. Blocks ~1.2 s.
         /// </summary>
+        private int _cycling;   // 1 while a round trip runs (two at once would leave the wrong mode behind)
+
         public bool CyclePerformanceMode()
         {
             if (!CanWrite) return false;
+            if (Interlocked.CompareExchange(ref _cycling, 1, 0) != 0) return false;
+            try { return CycleOnce(); }
+            finally { Interlocked.Exchange(ref _cycling, 0); }
+        }
+
+        private bool CycleOnce()
+        {
             byte? raw = ReadEc(RegShiftMode);
             if (!raw.HasValue) return false;
             ShiftMode now = (ShiftMode)raw.Value;
             if (now != ShiftMode.Eco && now != ShiftMode.Balanced && now != ShiftMode.Sport && now != ShiftMode.Extreme) return false;
-            ShiftMode away = now == ShiftMode.Balanced ? ShiftMode.Extreme : ShiftMode.Balanced;
+            // Another mode this EC accepts (some have no Extreme / Sport).
+            ShiftMode away = ShiftMode.Unknown;
+            foreach (ShiftMode cand in new[] { ShiftMode.Balanced, ShiftMode.Extreme, ShiftMode.Sport, ShiftMode.Eco })
+                if (cand != now && SupportsShiftMode(cand)) { away = cand; break; }
+            if (away == ShiftMode.Unknown) return false;
             Interlocked.Exchange(ref ModeCycleQuietUntil, DateTime.UtcNow.AddSeconds(10).Ticks);
             try
             {
@@ -1301,8 +1330,9 @@ namespace MHelper.Hardware
 
                 for (int i = 0; i < 7; i++)
                 {
-                    byte cpuVal = given ? (byte)cpuSpeeds[i] : _stockAutoCpu != null ? _stockAutoCpu[i] : (byte)DefaultAutoCpuSpeeds[i];
-                    byte gpuVal = given ? (byte)gpuSpeeds[i] : _stockAutoGpu != null ? _stockAutoGpu[i] : (byte)DefaultAutoGpuSpeeds[i];
+                    int cap = FanSpeedCapPct;
+                    byte cpuVal = given ? (byte)Math.Max(0, Math.Min(cap, cpuSpeeds[i])) : _stockAutoCpu != null ? _stockAutoCpu[i] : (byte)DefaultAutoCpuSpeeds[i];
+                    byte gpuVal = given ? (byte)Math.Max(0, Math.Min(cap, gpuSpeeds[i])) : _stockAutoGpu != null ? _stockAutoGpu[i] : (byte)DefaultAutoGpuSpeeds[i];
                     if (!WriteEcLocked((byte)(RegCpuFanSpeedsBase + i), cpuVal) ||
                         !WriteEcLocked((byte)(RegGpuFanSpeedsBase + i), gpuVal))
                     {
