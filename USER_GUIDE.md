@@ -200,7 +200,7 @@ The **Desktop (floating)** tab of the same window turns on a small stats panel f
 - It has its own hotkey (default **Ctrl+Shift+Alt+D**), separate from the in-game one. Right-click it for pin, settings, hide and turn off.
 - It has its own items and background; font, text size and colours are shared with the in-game overlay.
 - While the in-game overlay is drawing in a game, the desktop one steps aside.
-- The NVIDIA GPU is read only while it is already awake; a sleeping GPU shows as *asleep* and is not woken.
+- The NVIDIA GPU is read only after it has been awake for a few seconds (something else is using it); a sleeping GPU shows as *asleep* and is not woken.
 
 ### GPU tuning (NVIDIA)
 Click **GPU** on the main popup (shown only on laptops with an NVIDIA GPU): core and memory clock offsets, plus an optional maximum core clock. Settings are re-applied after a restart and a mode change. **Reset** goes back to stock.

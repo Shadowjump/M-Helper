@@ -65,11 +65,13 @@ M-Helper follows your Windows display language. To pick another one, open `⚙ S
 
 ## Features
 
-- **In-Game Overlay (RivaTuner-style)**
+- **In-Game + Desktop Overlay (RivaTuner-style)**
   - Outlined text inside the game window: CPU usage / temp / watts, GPU temp / watts / VRAM, FPS + graphics API (DX12 / DX11 / Vulkan / OpenGL).
   - Show / hide with a hotkey you pick (click the hotkey button, press your combo).
   - Three fonts (Default, Orbitron, Tomorrow) with a live preview; crisp letters with a smooth black outline.
-  - FPS from Windows' own DXGI kernel events (ETW), with no injection into games. CPU watts from Windows' built-in RAPL energy meter. The NVIDIA GPU is only read while a game runs and the GPU is awake.
+  - FPS from Windows' own DXGI kernel events (ETW), with no injection into games. CPU watts from Windows' built-in RAPL energy meter. The NVIDIA GPU is only read while it has been awake for a few seconds, so a sleeping GPU stays asleep.
+  - Optional RAM row (used GB, load %).
+  - **Desktop overlay:** a small floating panel for outside games: drag it anywhere, pin it on top, its own hotkey and items.
 - **GPU Tuning (NVIDIA):** core and memory clock offsets plus a max-clock limit, with its own button.
   - **[GPU Curve Lab](https://github.com/Shadowjump/GpuCurveLab)** (automatic GPU undervolting, a separate app by the same author) comes in the release zip, in a `GpuCurveLab` folder. The GPU tuning window has a **GPU Curve Lab** card that opens it (or downloads the latest release if it isn't there, checked against its SHA-256) and shows the curve it applied. M-Helper never writes the lab's curve itself; the lab updates itself.
   - **Using GPU Curve Lab for an undervolt?** M-Helper detects it: while a lab curve is applied or a lab scan runs, the GPU tuning window shows an amber *GPU Curve Lab is controlling this GPU* notice and pauses M-Helper's offsets, clock limit and *Apply on startup*, because M-Helper's offset write would wipe the lab's curve. Your saved values are kept. To use M-Helper's GPU tuning again, press **Reset to stock** in the lab. Fan curves, modes and everything else in M-Helper work as usual next to the lab.
@@ -110,7 +112,7 @@ M-Helper follows your Windows display language. To pick another one, open `⚙ S
     - Presets (`Quiet` / `Cool` / `Perf` / `Max`), live readout of the limits that actually apply (including the laptop power mode's own MMIO copy, read-only via signed `IntelMCHBAR.bin`), a warning when another app or the firmware resets them, BIOS lock detection with a plain-English unlock hint, read-back verification, and the same reboot/sleep auto-apply with 60-second crash guard
     - **Live CPU power:** shows the watts the CPU is really using (measured from the CPU's energy counter) and what is holding it back right now (`power limit` / `temp limit` / `laptop limit`), so you can see your limits working
   - **Windows Power Mode & CPU Turbo Boost:** `Disabled` / `Efficient` / `Aggressive`.
-  - **Manual Fan Slider (0%–150%) & Custom 7-Point EC Fan Curves:** Uses MSI's full `0–150%` EC scale (`0–100%` normal range, `101–150%` boost), displays live CPU & GPU RPMs, applies instantly on release, persists in `m-helper.ini` and auto-restores on startup/wake, and includes 7-step per-fan curve tuning with atomic write, verification, rollback, and overheat protection (`[0, 0, 20, 30, 40, 50, 60]%`).
+  - **Manual Fan Slider (0%–150%) & Custom 7-Point EC Fan Curves:** Uses MSI's full `0–150%` EC scale (`0–100%` normal range, `101–150%` boost), displays live CPU & GPU RPMs, applies instantly on release, persists in `m-helper.ini` and auto-restores on startup/wake, and includes 7-step per-fan curve tuning with atomic write, verification, rollback, and overheat protection (`[0, 0, 20, 30, 40, 50, 60]%`). **Saved curves:** keep up to 8 named curves and switch between them from the curve tab.
   - **Separate or Linked Fans (auto-detected):** An optional 15 s check (asked first) finds out whether the firmware lets the CPU and GPU fans run at different speeds. Separate fans get **two sliders** with a **lock** (e.g. 70% for both), **Same curve for both fans**, and **Both fans follow the hotter chip**. Linked fans (shared heatpipes, e.g. Vector A18 HX) keep one slider.
 - **Extra Settings Sub-Window**
   - **Hardware Switches:** Webcam Hardware Power (`EC 0x2E` bit 1) & Swap `Fn` ↔ `Windows` Key (`EC 0xE8` bit 4; your choice is re-applied at startup and after sleep).
