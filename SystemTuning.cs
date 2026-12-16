@@ -128,6 +128,7 @@ namespace MHelper.Hardware
         public const string KeyFnWinSwap = "Kbd.FnWinSwap";   // absent until the user touches the switch
 
         private readonly object _gate = new object();
+        private const int MaxExtraKeys = 512;   // settings file sanity cap (all features + per-mode + game profiles + 8 curves fit)
         private readonly string _settingsPath;
         private readonly Dictionary<string, int> _msiServiceOriginalStart = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         // Namespaced feature settings ("Area.Key", e.g. "Gpu.CoreMhz", "Ovl.Row1Color"): kept as text, written back as-is.
@@ -442,7 +443,8 @@ namespace MHelper.Hardware
                 // Keys a profile lacks (e.g. no fan curve saved) fall back to "off".
                 var set = new HashSet<string>(keys, StringComparer.Ordinal);
                 _customFanEnabled = false;
-                if (set.Contains("CustomFanCurveCpu")) { _drawnFanCpuSpeeds = null; _drawnFanGpuSpeeds = null; }
+                // The previous mode's curve must not stay behind (the editor would show it as this mode's).
+                if (set.Contains("CustomFanCurveCpu")) { _drawnFanCpuSpeeds = null; _drawnFanGpuSpeeds = null; _customFanCpuSpeeds = null; _customFanGpuSpeeds = null; }
                 _intelPl1Enabled = _intelPl2Enabled = _intelTempEnabled = false;
                 _ryzenTdpEnabled = _ryzenTempEnabled = false;
                 if (set.Contains("IntelUvEnabled")) _intelUvEnabled = false;
@@ -541,7 +543,7 @@ namespace MHelper.Hardware
             {
                 if (value == null) { _extra.Remove(key); return; }
                 value = value.Replace("\r", " ").Replace("\n", " ");
-                if (_extra.Count >= 256 && !_extra.ContainsKey(key)) return;
+                if (_extra.Count >= MaxExtraKeys && !_extra.ContainsKey(key)) return;
                 _extra[key] = value;
             }
         }
@@ -714,13 +716,16 @@ namespace MHelper.Hardware
         /// <summary>The saved named curves, in slot order. Unreadable lines are skipped.</summary>
         public List<FanPreset> GetFanPresets()
         {
-            var list = new List<FanPreset>();
-            for (int n = 1; n <= MaxFanPresets; n++)
+            lock (_gate)   // one consistent read of all slots (the lock is re-entrant: GetExtra takes it too)
             {
-                FanPreset p = ReadFanPreset(n);
-                if (p != null) list.Add(p);
+                var list = new List<FanPreset>();
+                for (int n = 1; n <= MaxFanPresets; n++)
+                {
+                    FanPreset p = ReadFanPreset(n);
+                    if (p != null) list.Add(p);
+                }
+                return list;
             }
-            return list;
         }
 
         private FanPreset ReadFanPreset(int slot)
@@ -765,6 +770,12 @@ namespace MHelper.Hardware
         {
             name = CleanFanPresetName(name);
             if (name.Length == 0 || cpu == null || gpu == null || cpu.Length != 7 || gpu.Length != 7) return false;
+            lock (_gate) { return SaveFanPresetLocked(name, cpu, gpu); }
+        }
+
+        // Find-a-slot and write in one step, so two saves can't pick the same free slot.
+        private bool SaveFanPresetLocked(string name, int[] cpu, int[] gpu)
+        {
             int slot = FindFanPresetSlot(name);
             if (slot == 0)
                 for (int n = 1; n <= MaxFanPresets && slot == 0; n++)
@@ -773,15 +784,18 @@ namespace MHelper.Hardware
             string key = FanPresetPrefix + slot.ToString(CultureInfo.InvariantCulture);
             string value = FormatFanCurve(MsiAcpi.SanitizeFanSpeeds(cpu)) + ";" + FormatFanCurve(MsiAcpi.SanitizeFanSpeeds(gpu)) + ";" + name;
             SetExtra(key, value);
-            return GetExtra(key) == value;   // SetExtra skips new keys once the settings file holds 256 of them
+            return GetExtra(key) == value;   // SetExtra skips new keys once the settings file holds MaxExtraKeys of them
         }
 
         public bool DeleteFanPreset(string name)
         {
-            int slot = FindFanPresetSlot(CleanFanPresetName(name));
-            if (slot == 0) return false;
-            SetExtra(FanPresetPrefix + slot.ToString(CultureInfo.InvariantCulture), (string)null);
-            return true;
+            lock (_gate)
+            {
+                int slot = FindFanPresetSlot(CleanFanPresetName(name));
+                if (slot == 0) return false;
+                SetExtra(FanPresetPrefix + slot.ToString(CultureInfo.InvariantCulture), (string)null);
+                return true;
+            }
         }
 
         private static bool IsManualPair(int[] cpu, int[] gpu)
@@ -990,7 +1004,7 @@ namespace MHelper.Hardware
 
                     if (k.IndexOf('.') > 0 && IsSafeExtraKey(k))
                     {
-                        if (s._extra.Count < 256) s._extra[k] = v;
+                        if (s._extra.Count < MaxExtraKeys) s._extra[k] = v;
                         continue;
                     }
 
@@ -1368,36 +1382,25 @@ namespace MHelper.Hardware
                         Summary = L.F("Cannot persist crash-guard marker ({0}); SMU apply aborted.", saveErr)
                     };
                 }
+                BeginGuardedApplyLocked();
             }
 
-            RyzenApplyResult res = smu.ApplyTuning(co, tdp, temp);
+            RyzenApplyResult res;
+            try { res = smu.ApplyTuning(co, tdp, temp); }
+            catch { lock (_gate) EndGuardedApplyLocked(); throw; }
 
             lock (_gate)
             {
                 // Disarm only when nothing reached the hardware; a partial apply stays guarded. An earlier
-                // apply's pending flag and timer are left alone (the timer clears the flag when it fires).
-                if (!res.Ok && !res.AnythingApplied)
+                // apply's pending flag stays (the re-armed timer clears it when it fires).
+                // ...and only when no other apply is writing right now (its crash must still be caught).
+                if (!res.Ok && !res.AnythingApplied && !wasPending && _guardedApplies == 1)
                 {
-                    if (!wasPending)
-                    {
-                        _ryzenApplyPending = false;
-                        string ignoreErr;
-                        SaveLocked(out ignoreErr);
-                    }
-                    return res;
+                    _ryzenApplyPending = false;
+                    string ignoreErr;
+                    SaveLocked(out ignoreErr);
                 }
-
-                if (!_disposed)
-                {
-                    if (_stabilityTimer == null)
-                    {
-                        _stabilityTimer = new Timer(OnStabilityWindowElapsed, null, StabilityGuardWindowMs, Timeout.Infinite);
-                    }
-                    else
-                    {
-                        _stabilityTimer.Change(StabilityGuardWindowMs, Timeout.Infinite);
-                    }
-                }
+                EndGuardedApplyLocked();
             }
 
             return res;
@@ -1423,35 +1426,24 @@ namespace MHelper.Hardware
                         Summary = L.F("Cannot persist crash-guard marker ({0}); Intel MSR apply aborted.", saveErr)
                     };
                 }
+                BeginGuardedApplyLocked();
             }
 
-            IntelApplyResult res = intel.ApplyTuning(pl1, pl2, temp, uvMv, uvCacheMv);
+            IntelApplyResult res;
+            try { res = intel.ApplyTuning(pl1, pl2, temp, uvMv, uvCacheMv); }
+            catch { lock (_gate) EndGuardedApplyLocked(); throw; }
 
             lock (_gate)
             {
-                // Same rule as the Ryzen path: only a result where nothing was written may disarm the guard.
-                if (!res.Ok && !res.AnythingApplied)
+                // Disarm only when nothing reached the hardware; a partial apply stays guarded. An earlier
+                // apply's pending flag stays (the re-armed timer clears it when it fires).
+                if (!res.Ok && !res.AnythingApplied && !wasPending && _guardedApplies == 1)
                 {
-                    if (!wasPending)
-                    {
-                        _intelApplyPending = false;
-                        string ignoreErr;
-                        SaveLocked(out ignoreErr);
-                    }
-                    return res;
+                    _intelApplyPending = false;
+                    string ignoreErr;
+                    SaveLocked(out ignoreErr);
                 }
-
-                if (!_disposed)
-                {
-                    if (_stabilityTimer == null)
-                    {
-                        _stabilityTimer = new Timer(OnStabilityWindowElapsed, null, StabilityGuardWindowMs, Timeout.Infinite);
-                    }
-                    else
-                    {
-                        _stabilityTimer.Change(StabilityGuardWindowMs, Timeout.Infinite);
-                    }
-                }
+                EndGuardedApplyLocked();
             }
 
             return res;
@@ -1477,11 +1469,30 @@ namespace MHelper.Hardware
             }
         }
 
+        private int _guardedApplies;   // applies running right now (under _gate)
+
+        // An apply is about to write: hold the 60 s window (an earlier apply's timer must not clear the pending flag
+        // while this one is still writing, or a crash it causes would not be caught on the next boot).
+        private void BeginGuardedApplyLocked()
+        {
+            _guardedApplies++;
+            if (!_disposed && _stabilityTimer != null) _stabilityTimer.Change(Timeout.Infinite, Timeout.Infinite);
+        }
+
+        // The apply finished: a full window again from now while anything is still pending.
+        private void EndGuardedApplyLocked()
+        {
+            if (_guardedApplies > 0) _guardedApplies--;
+            if (_disposed || _guardedApplies > 0 || (!_ryzenApplyPending && !_intelApplyPending)) return;
+            if (_stabilityTimer == null) _stabilityTimer = new Timer(OnStabilityWindowElapsed, null, StabilityGuardWindowMs, Timeout.Infinite);
+            else _stabilityTimer.Change(StabilityGuardWindowMs, Timeout.Infinite);
+        }
+
         private void OnStabilityWindowElapsed(object state)
         {
             lock (_gate)
             {
-                if (_disposed || (!_ryzenApplyPending && !_intelApplyPending)) return;
+                if (_disposed || _guardedApplies > 0 || (!_ryzenApplyPending && !_intelApplyPending)) return;
                 _ryzenApplyPending = false;
                 _intelApplyPending = false;
                 string ignoreErr;

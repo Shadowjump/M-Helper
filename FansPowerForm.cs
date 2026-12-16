@@ -1202,19 +1202,28 @@ namespace MHelper
             int? co = _chkCo.Checked ? (int?)_sldCo.Value : (undoCo ? (int?)0 : null);
             int? tdp = _chkTdp.Checked ? (int?)_sldTdp.Value : null;
             int? temp = _chkTemp.Checked ? (int?)_sldTemp.Value : (undoTemp ? (int?)_smu.StockTempC : null);
-            RyzenApplyResult res = co.HasValue || tdp.HasValue || temp.HasValue
-                ? _settings.ApplyWithCrashGuard(_smu, co, tdp, temp)
-                : new RyzenApplyResult { Ok = true, Summary = "" };
 
             // The power limit has no normal value to send: a mode round trip makes the firmware send its own again.
+            // Done first, so the firmware's mode change can't overwrite the CO / temperature limit sent below.
+            bool cycled = true;
             if (undoTdp)
             {
                 // Without this the watch would see the laptop's own limit come back and send the old one again.
                 if (_smu != null) _smu.StopLimitWatch("stopped: power limit unticked");
                 Cursor = Cursors.WaitCursor;
-                bool cycled = false;
+                cycled = false;
                 try { cycled = _acpi != null && _acpi.CyclePerformanceMode(); } catch { }
+                // Let the firmware finish its own mode-change writes before CO / temperature go on top.
+                if (cycled && (co.HasValue || temp.HasValue)) System.Threading.Thread.Sleep(1000);
                 Cursor = Cursors.Default;
+            }
+
+            RyzenApplyResult res = co.HasValue || tdp.HasValue || temp.HasValue
+                ? _settings.ApplyWithCrashGuard(_smu, co, tdp, temp)
+                : new RyzenApplyResult { Ok = true, Summary = "" };
+
+            if (undoTdp)
+            {
                 if (cycled)
                     res.Summary = (res.Summary + " " + L.T("Power limit: back to the laptop's own")).Trim();
                 else
@@ -1227,7 +1236,8 @@ namespace MHelper
                 res.Summary = res.Summary.Replace("Temp=" + _smu.StockTempC + "C", L.F("Temp limit: back to {0}C (AMD's maximum)", _smu.StockTempC));
 
             bool enableAuto = _chkAutoApply.Checked && res.Ok && anyOn;
-            if (_chkAutoApply.Checked && !res.Ok)
+            // Not kept: a failed apply, or nothing ticked any more (nothing to re-apply at startup).
+            if (_chkAutoApply.Checked && !enableAuto)
             {
                 _loading = true;
                 _chkAutoApply.Checked = false;

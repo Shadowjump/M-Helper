@@ -981,6 +981,12 @@ namespace MHelper
                 try { BeginInvoke((Action)(() => CheckPowerSource(false))); } catch { }
                 return;
             }
+            if (e.Mode == PowerModes.Suspend)
+            {
+                // The firmware puts its own limits back across sleep; auto-apply on resume starts a new watch if wanted.
+                if (_smu != null) _smu.StopLimitWatch("stopped: sleep");
+                return;
+            }
             if (e.Mode == PowerModes.Resume)
             {
                 try { BeginInvoke((Action)OnResumeGame); } catch { }
@@ -1176,6 +1182,7 @@ namespace MHelper
         }
 
         private const int WM_QUERYENDSESSION = 0x0011;
+        private volatile bool _windowsEnding;   // restart / shutdown / sign-out under way: no waits on the way out
         private const int WM_ENDSESSION = 0x0016;
 
         protected override void WndProc(ref Message m)
@@ -1183,6 +1190,7 @@ namespace MHelper
             // Normal restart / shutdown / sign-out: tell the crash guard this was not a crash.
             if (m.Msg == WM_QUERYENDSESSION || (m.Msg == WM_ENDSESSION && m.WParam != IntPtr.Zero))
             {
+                _windowsEnding = true;
                 try { _settings.MarkCleanShutdown(); } catch { }
             }
             base.WndProc(ref m);
@@ -1192,6 +1200,7 @@ namespace MHelper
         {
             if (e.CloseReason == CloseReason.WindowsShutDown)
             {
+                _windowsEnding = true;
                 try { _settings.MarkCleanShutdown(); } catch { }
             }
             bool systemClosing = e.CloseReason == CloseReason.WindowsShutDown || e.CloseReason == CloseReason.TaskManagerClosing;
@@ -2701,6 +2710,7 @@ namespace MHelper
                     else if (cur.HasValue && cur.Value == (byte)ShiftMode.Balanced) next = ShiftMode.Extreme;
                     else if (cur.HasValue && cur.Value == (byte)ShiftMode.Extreme) next = ShiftMode.Eco;
                     else next = ShiftMode.Balanced;
+                    if (_smu != null) _smu.StopLimitWatch("stopped: performance mode changed by hotkey");
                     bool ok = _acpi.SetShiftMode(next);
                     SetStatus(ok ? L.F("Performance mode set to {0}.", ShiftModeName(next)) : L.T("Failed to set performance mode."), !ok);
                     if (ok)

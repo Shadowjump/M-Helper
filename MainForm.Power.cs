@@ -106,6 +106,9 @@ namespace MHelper
             ShiftMode old = _lastShift;
             _lastShift = now;
             if (old == ShiftMode.Unknown || old == now) return;
+            // Switched outside M-Helper (MSI key, another app): the firmware's limits for the new mode apply now, so the
+            // old limit watch stops. Not during a Game mode switch: that one stops it itself and starts the profile's.
+            if (_smu != null && Volatile.Read(ref _switchPending) == 0) _smu.StopLimitWatch("stopped: performance mode changed");
             ApplyGpuTuningAsync(2000);
             if (!_settings.PerModeEnabled || GameHoldsSettings) return;   // a game profile owns the settings right now
 

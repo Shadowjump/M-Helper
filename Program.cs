@@ -228,7 +228,7 @@ namespace MHelper
                         int v;
                         if (a.StartsWith("--pl1=", StringComparison.OrdinalIgnoreCase))
                         {
-                            if (!int.TryParse(a.Substring(6), out v) || v < IntelMsrController.MinPl1W || v > IntelMsrController.MaxPl1W)
+                            if (!int.TryParse(a.Substring(6), NumberStyles.Integer, CultureInfo.InvariantCulture, out v) || v < IntelMsrController.MinPl1W || v > IntelMsrController.MaxPl1W)
                             {
                                 Console.Error.WriteLine("ERROR: --pl1 must be an integer between {0} and {1} (Watts).", IntelMsrController.MinPl1W, IntelMsrController.MaxPl1W);
                                 return 2;
@@ -237,7 +237,7 @@ namespace MHelper
                         }
                         else if (a.StartsWith("--pl2=", StringComparison.OrdinalIgnoreCase))
                         {
-                            if (!int.TryParse(a.Substring(6), out v) || v < IntelMsrController.MinPl2W || v > IntelMsrController.MaxPl2W)
+                            if (!int.TryParse(a.Substring(6), NumberStyles.Integer, CultureInfo.InvariantCulture, out v) || v < IntelMsrController.MinPl2W || v > IntelMsrController.MaxPl2W)
                             {
                                 Console.Error.WriteLine("ERROR: --pl2 must be an integer between {0} and {1} (Watts).", IntelMsrController.MinPl2W, IntelMsrController.MaxPl2W);
                                 return 2;
@@ -246,7 +246,7 @@ namespace MHelper
                         }
                         else if (a.StartsWith("--temp=", StringComparison.OrdinalIgnoreCase))
                         {
-                            if (!int.TryParse(a.Substring(7), out v) || v < IntelMsrController.MinTempC || v > IntelMsrController.MaxTempC)
+                            if (!int.TryParse(a.Substring(7), NumberStyles.Integer, CultureInfo.InvariantCulture, out v) || v < IntelMsrController.MinTempC || v > IntelMsrController.MaxTempC)
                             {
                                 Console.Error.WriteLine("ERROR: --temp must be an integer between {0} and {1} (Celsius).", IntelMsrController.MinTempC, IntelMsrController.MaxTempC);
                                 return 2;
@@ -255,7 +255,7 @@ namespace MHelper
                         }
                         else if (a.StartsWith("--uv=", StringComparison.OrdinalIgnoreCase))
                         {
-                            if (!int.TryParse(a.Substring(5), out v) || v < IntelMsrController.MinUvMv || v > IntelMsrController.MaxUvMv)
+                            if (!int.TryParse(a.Substring(5), NumberStyles.Integer, CultureInfo.InvariantCulture, out v) || v < IntelMsrController.MinUvMv || v > IntelMsrController.MaxUvMv)
                             {
                                 Console.Error.WriteLine("ERROR: --uv must be an integer between {0} and {1} (mV; 0 removes the undervolt).", IntelMsrController.MinUvMv, IntelMsrController.MaxUvMv);
                                 return 2;
@@ -264,7 +264,7 @@ namespace MHelper
                         }
                         else if (a.StartsWith("--uv-cache=", StringComparison.OrdinalIgnoreCase))
                         {
-                            if (!int.TryParse(a.Substring(11), out v) || v < IntelMsrController.MinUvMv || v > IntelMsrController.MaxUvMv)
+                            if (!int.TryParse(a.Substring(11), NumberStyles.Integer, CultureInfo.InvariantCulture, out v) || v < IntelMsrController.MinUvMv || v > IntelMsrController.MaxUvMv)
                             {
                                 Console.Error.WriteLine("ERROR: --uv-cache must be an integer between {0} and {1} (mV).", IntelMsrController.MinUvMv, IntelMsrController.MaxUvMv);
                                 return 2;
@@ -315,7 +315,7 @@ namespace MHelper
                 if (cmd == "--battery")
                 {
                     int pct;
-                    if (args.Length != 2 || !int.TryParse(args[1], out pct) || pct < 50 || pct > 100)
+                    if (args.Length != 2 || !int.TryParse(args[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out pct) || pct < 50 || pct > 100)
                     {
                         Console.Error.WriteLine("ERROR: Battery limit must be an integer between 50 and 100.");
                         return 2;
@@ -380,7 +380,7 @@ namespace MHelper
                         int v;
                         if (a.StartsWith("--co=", StringComparison.OrdinalIgnoreCase))
                         {
-                            if (!int.TryParse(a.Substring(5), out v) || v < RyzenSmuController.MinCo || v > RyzenSmuController.MaxCo)
+                            if (!int.TryParse(a.Substring(5), NumberStyles.Integer, CultureInfo.InvariantCulture, out v) || v < RyzenSmuController.MinCo || v > RyzenSmuController.MaxCo)
                             {
                                 Console.Error.WriteLine("ERROR: --co must be an integer between {0} and {1}.", RyzenSmuController.MinCo, RyzenSmuController.MaxCo);
                                 return 2;
@@ -389,7 +389,7 @@ namespace MHelper
                         }
                         else if (a.StartsWith("--tdp=", StringComparison.OrdinalIgnoreCase))
                         {
-                            if (!int.TryParse(a.Substring(6), out v) || v < RyzenSmuController.MinTdpW || v > RyzenSmuController.MaxTdpW)
+                            if (!int.TryParse(a.Substring(6), NumberStyles.Integer, CultureInfo.InvariantCulture, out v) || v < RyzenSmuController.MinTdpW || v > RyzenSmuController.MaxTdpW)
                             {
                                 Console.Error.WriteLine("ERROR: --tdp must be an integer between {0} and {1} (Watts).", RyzenSmuController.MinTdpW, RyzenSmuController.MaxTdpW);
                                 return 2;
@@ -398,7 +398,7 @@ namespace MHelper
                         }
                         else if (a.StartsWith("--temp=", StringComparison.OrdinalIgnoreCase))
                         {
-                            if (!int.TryParse(a.Substring(7), out v) || v < RyzenSmuController.MinTempC || v > RyzenSmuController.MaxTempC)
+                            if (!int.TryParse(a.Substring(7), NumberStyles.Integer, CultureInfo.InvariantCulture, out v) || v < RyzenSmuController.MinTempC || v > RyzenSmuController.MaxTempC)
                             {
                                 Console.Error.WriteLine("ERROR: --temp must be an integer between {0} and {1} (Celsius).", RyzenSmuController.MinTempC, RyzenSmuController.MaxTempC);
                                 return 2;
@@ -475,7 +475,7 @@ namespace MHelper
                 }
                 else if (a.StartsWith("--brightness=", StringComparison.OrdinalIgnoreCase))
                 {
-                    if (!int.TryParse(a.Substring(13), out brightness) || brightness < 0 || brightness > 100)
+                    if (!int.TryParse(a.Substring(13), NumberStyles.Integer, CultureInfo.InvariantCulture, out brightness) || brightness < 0 || brightness > 100)
                     {
                         Console.Error.WriteLine("ERROR: --brightness must be an integer between 0 and 100.");
                         return 2;

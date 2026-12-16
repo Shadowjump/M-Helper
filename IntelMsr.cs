@@ -721,7 +721,9 @@ namespace MHelper.Hardware
 
                         // PL2 (burst) must never be below PL1 (sustained): raise PL2 to match, even when only PL1 was set.
                         // Capped at MaxPl2W: an unrequested firmware PL1 (can be 0x7FFF = 4095 W) is not clamped above.
-                        if (targetPl2 < targetPl1)
+                        // A PL1 the firmware left disabled (bit 15 off) isn't a limit at all: don't lift PL2 to it.
+                        bool pl1Active = pl1Watts.HasValue || ((r610 >> 15) & 1UL) != 0;
+                        if (pl1Active && targetPl2 < targetPl1)
                         {
                             targetPl2 = Math.Min(targetPl1, MaxPl2W);
                             pl2Watts = targetPl2;

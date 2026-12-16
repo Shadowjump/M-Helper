@@ -840,7 +840,18 @@ namespace MHelper.Hardware
                 for (int t = 0; t < waitMs.Length && !fresh; t++)
                 {
                     fresh = Execute("ioctl_update_pm_table", new long[0], new long[0]);
-                    if (!fresh) { refreshErr = _lastExecError; if (waitMs[t] > 0) Thread.Sleep(waitMs[t]); }
+                    if (!fresh)
+                    {
+                        refreshErr = _lastExecError;
+                        if (waitMs[t] > 0)
+                        {
+                            // Don't hold the machine-wide PCI lock while waiting (HWiNFO and others need it too).
+                            _pciMutex.ReleaseMutex(); locked = false;
+                            Thread.Sleep(waitMs[t]);
+                            try { locked = _pciMutex.WaitOne(1000); } catch (AbandonedMutexException) { locked = true; }
+                            if (!locked) { s.Note = "Access_PCI busy"; return s; }
+                        }
+                    }
                 }
                 if (!fresh) s.Note = "NOT refreshed (" + refreshErr + "), values may be old";
                 long[] q = new long[512]; // 4 KB, the module maps one page
@@ -1028,7 +1039,8 @@ namespace MHelper.Hardware
                     byte b4 = SendCommandLocked(RsmuAddrMsg, RsmuAddrRsp, RsmuAddrArg, CmdRsmuPptLimit, mw);
                     w.LastSendSec = w.Clock.Elapsed.TotalSeconds;
                     w.Resends++;
-                    bool ok = b1 == 1 && b2 == 1 && b3 == 1 && b4 == 1;
+                    // Same rule as ApplyTuning: desktop AM5 answers 0xFE to the STAPM command and that is fine.
+                    bool ok = (b1 == 1 || (_cpuKind == RyzenCpuKind.DesktopAm5 && b1 == 0xFE)) && b2 == 1 && b3 == 1 && b4 == 1;
                     WatchLog(w, string.Format(inv, "{0,7:0.00} s  back to {1:0.#} / {2:0.#} / {3:0.#} W after {4:0.00} s; sent again: {5:X2} {6:X2} {7:X2} {8:X2}",
                         t, st, fa, sl, held, b1, b2, b3, b4));
                     if (!ok)

@@ -20,7 +20,7 @@ namespace MHelper
         /// <summary>True while a game profile is active or being swapped: per-mode swaps and battery/AC mode changes wait.</summary>
         private bool GameHoldsSettings { get { return Volatile.Read(ref _switchPending) > 0 || (_game != null && _game.GameActive); } }
 
-        private struct CpuTuneState { public bool Uv, Co, Limits; }
+        private struct CpuTuneState { public bool Uv, Co, Limits, RyzenTemp; }
 
         private CpuTuneState CpuNow()
         {
@@ -30,7 +30,8 @@ namespace MHelper
             {
                 Uv = i.UvEnabled,
                 Co = r.CoEnabled,
-                Limits = i.Pl1Enabled || i.Pl2Enabled || i.TempEnabled || r.TdpEnabled || r.TempEnabled
+                Limits = i.Pl1Enabled || i.Pl2Enabled || i.TempEnabled || r.TdpEnabled || r.TempEnabled,
+                RyzenTemp = r.TempEnabled
             };
         }
 
@@ -41,7 +42,8 @@ namespace MHelper
             {
                 Uv = b("IntelUvEnabled"),
                 Co = b("RyzenCoEnabled"),
-                Limits = b("IntelPl1Enabled") || b("IntelPl2Enabled") || b("IntelTempEnabled") || b("RyzenTdpEnabled") || b("RyzenTempEnabled")
+                Limits = b("IntelPl1Enabled") || b("IntelPl2Enabled") || b("IntelTempEnabled") || b("RyzenTdpEnabled") || b("RyzenTempEnabled"),
+                RyzenTemp = b("RyzenTempEnabled")
             };
         }
 
@@ -204,6 +206,10 @@ namespace MHelper
                     {
                         // Re-read: an earlier switch may have finished while this one waited.
                         try { curMode = ReadShiftNow(); curCb = ReadCoolerBoostNow(); } catch { }
+                        // A mode change brings the firmware's own power limits: the old profile's limit watch must not
+                        // send its TDP over them (ApplyModeProfileAsync below starts a new one if this profile has one).
+                        // Always: the new profile's own TDP (if any) starts a new watch in ApplyModeProfileAsync below.
+                        if (_smu != null) _smu.StopLimitWatch("stopped: Game mode profile switch");
                         if (target != ShiftMode.Unknown && target != curMode) _acpi.SetShiftMode(target);
                         else if (target != ShiftMode.Unknown && before.Limits && !now.Limits)
                         {
@@ -221,6 +227,9 @@ namespace MHelper
                             _settings.ApplyIntelWithCrashGuard(_intel, null, null, null, 0, 0);
                         if (before.Co && !now.Co && _smu != null && _smu.IsCpuSupported)
                             _settings.ApplyWithCrashGuard(_smu, 0, null, null);
+                        // The temperature limit survives a mode change: put the normal one back when this profile has none.
+                        if (before.RyzenTemp && !now.RyzenTemp && _smu != null && _smu.IsCpuSupported)
+                            _settings.ApplyWithCrashGuard(_smu, null, null, _smu.StockTempC);
                     }
                 }
                 catch { }
@@ -275,20 +284,33 @@ namespace MHelper
                 {
                     CpuTuneState before = CpuNow();
                     bool fanWasOn = _settings.GetCustomFanSettings().Enabled;
-                    _settings.CaptureGameKeys(AppSettings.GameProfilePrefix);
+                    // Mid-switch the live keys are half old, half new profile: don't save them as the game profile.
+                    if (Volatile.Read(ref _switchPending) == 0) _settings.CaptureGameKeys(AppSettings.GameProfilePrefix);
                     _settings.RestoreGameKeys(AppSettings.GameSavedPrefix);
                     _settings.SetExtra("Game.Active", false);
                     string e; _settings.Save(out e);
                     CpuTuneState now = CpuNow();
                     ShiftMode target = ParseShift(_settings.GetExtra(AppSettings.GameSavedPrefix + "Shift", ""));
-                    if (target != ShiftMode.Unknown) _acpi.SetShiftMode(target);
+                    if (_smu != null) _smu.StopLimitWatch("stopped: quit during a game");
+                    UiCategorySettings cats = _settings.GetCategories();
+                    if (target != ShiftMode.Unknown && target != ReadShiftNow())
+                    {
+                        _acpi.SetShiftMode(target);
+                        // The firmware writes its own fan table after a mode switch: ours goes on after it. Not while Windows
+                        // is shutting down (it has little time; the firmware's own table is fine then).
+                        if (!_windowsEnding) Thread.Sleep(1500);
+                    }
                     if (ReadCoolerBoostNow() != _settings.GetExtraBool(AppSettings.GameSavedPrefix + "CoolerBoost", false))
                         _acpi.SetCoolerBoost(!ReadCoolerBoostNow());
                     CustomFanSettings fs = _settings.GetCustomFanSettings();
-                    if (fs.Enabled && fs.CpuSpeeds != null && fs.GpuSpeeds != null) _acpi.ApplyCustomFanSpeeds(fs.CpuSpeeds, fs.GpuSpeeds);
+                    if (cats.ShowCustomFanCurves && fs.Enabled && fs.CpuSpeeds != null && fs.GpuSpeeds != null) _acpi.ApplyCustomFanSpeeds(fs.CpuSpeeds, fs.GpuSpeeds);
                     else if (fanWasOn) _acpi.RestoreAutoFanMode(FanMode.Auto);
-                    if (before.Uv && !now.Uv && _intel != null && _intel.IsCpuSupported) _intel.ApplyTuning(null, null, null, 0, 0);
-                    if (before.Co && !now.Co && _smu != null && _smu.IsCpuSupported) _smu.ApplyTuning(0, null, null);
+                    if (cats.ShowRyzenTuning && RyzenSmuController.IsPawnIoInstalled())
+                    {
+                        if (before.Uv && !now.Uv && _intel != null && _intel.IsCpuSupported) _intel.ApplyTuning(null, null, null, 0, 0);
+                        if (before.Co && !now.Co && _smu != null && _smu.IsCpuSupported) _smu.ApplyTuning(0, null, null);
+                        if (before.RyzenTemp && !now.RyzenTemp && _smu != null && _smu.IsCpuSupported) _smu.ApplyTuning(null, null, _smu.StockTempC);
+                    }
                 }
             }
             catch { }
