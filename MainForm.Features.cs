@@ -79,6 +79,12 @@ namespace MHelper
                     if (_intel != null && _intel.IsCpuSupported && _intel.TryReadLivePower(out w, out reasons) && w > 0) return w;
                     return null;   // otherwise the overlay uses Windows' energy meter counter
                 });
+            _overlay.OpenDeskSettings = delegate
+            {
+                if (_modalOpen) { FocusActiveModal(); return; }
+                ShowPopup();
+                OpenOverlayWindow(true);
+            };
             _overlay.ApplySettings();
         }
 
@@ -94,10 +100,13 @@ namespace MHelper
             if (_overlay != null) { try { _overlay.Dispose(); } catch { } _overlay = null; }
         }
 
-        private void OpenOverlayWindow()
+        private void OpenOverlayWindow() { OpenOverlayWindow(false); }
+
+        /// <summary>desk: open on the desktop overlay tab.</summary>
+        private void OpenOverlayWindow(bool desk)
         {
             if (!ShowOverlayButton || _overlay == null) return;
-            OpenSubWindow(() => new OverlayForm(_settings, _overlay));
+            OpenSubWindow(() => new OverlayForm(_settings, _overlay, desk));
         }
 
         private void OpenGpuWindow()

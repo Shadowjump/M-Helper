@@ -180,13 +180,22 @@ M-Helper follows your Windows display language. To pick another one, open **`⚙
 ## 8. Overlay, GPU Tuning, Automation & Updates (v1.0.8)
 
 ### In-game overlay
-Click **Overlay** on the main popup. Like RivaTuner, it draws outlined text inside the game window (top left or top right), only while the game is in front:
-- Row 1: CPU usage, CPU temp, CPU watts. Row 2: GPU temp, GPU watts, VRAM. Row 3: FPS, labelled with the graphics API (DX12, DX11, Vulkan, OpenGL...).
+Click **Overlay** on the main popup and pick the **In game** tab. Like RivaTuner, it draws outlined text inside the game window (top left or top right), only while the game is in front:
+- Row 1: CPU usage, CPU temp, CPU watts. Row 2: GPU temp, GPU watts, VRAM. Row 3: RAM used (GB) and RAM load (%), off until you tick them. Row 4: FPS, labelled with the graphics API (DX12, DX11, Vulkan, OpenGL...).
 - Each item can be turned on or off. You can set the text size, a colour per row (the label) or per item (the value), and an optional background.
 - Pick a font (Default, Orbitron or Tomorrow). The Overlay window shows a live preview of how it will look.
 - A hotkey you pick (default **Ctrl+Shift+Alt+O**) shows or hides it: click the hotkey button, then press your combo.
 - The NVIDIA GPU is only read while a game is running and the GPU is already awake, so the overlay never wakes it up.
 - Exclusive-fullscreen games may draw over it. Use borderless / windowed fullscreen.
+
+### Desktop overlay (floating)
+The **Desktop (floating)** tab of the same window turns on a small stats panel for outside games: CPU, GPU and RAM rows, no FPS (only games have one).
+- Drag it anywhere with the left mouse button; it remembers the spot. **Reset position** puts it back in the top-right corner.
+- The pin in its corner (or **Keep on top of other windows**) keeps it above other windows. Unpinned, it sits among normal windows and comes forward when you click it.
+- It has its own hotkey (default **Ctrl+Shift+Alt+D**), separate from the in-game one. Right-click it for pin, settings, hide and turn off.
+- It has its own items and background; font, text size and colours are shared with the in-game overlay.
+- While the in-game overlay is drawing in a game, the desktop one steps aside.
+- The NVIDIA GPU is read only while it is already awake; a sleeping GPU shows as *asleep* and is not woken.
 
 ### GPU tuning (NVIDIA)
 Click **GPU** on the main popup (shown only on laptops with an NVIDIA GPU): core and memory clock offsets, plus an optional maximum core clock. Settings are re-applied after a restart and a mode change. **Reset** goes back to stock.

@@ -12,20 +12,34 @@ using MHelper.Hardware;
 
 namespace MHelper
 {
+    // Two overlays share this config: in-game (prefix "Ovl.") and the floating desktop one (prefix "Desk.").
     // Settings (all in m-helper.ini via AppSettings.GetExtra/SetExtra):
-    //   Ovl.Enabled, Ovl.Hotkey, Ovl.Position (TopLeft|TopRight), Ovl.FontSize (9-24), Ovl.Opacity (0-80 %),
-    //   Ovl.Interval (500|1000 ms), Ovl.PerItemColor, Ovl.ShowApi,
-    //   items on/off: Ovl.CpuUsage Ovl.CpuTemp Ovl.CpuPower Ovl.GpuTemp Ovl.GpuPower Ovl.Vram Ovl.Fps,
-    //   colours (RRGGBB): Ovl.ColRow1..3 and, with per-item colours, Ovl.ColCpuUsage ... Ovl.ColFps
+    //   per overlay (<p> = Ovl. or Desk.): <p>Enabled, <p>Hotkey, <p>HotkeyMods, <p>HotkeyVk, <p>Opacity (0-80 %),
+    //     <p>Interval (500|1000 ms), items on/off: <p>CpuUsage <p>CpuTemp <p>CpuPower <p>GpuTemp <p>GpuPower <p>Vram
+    //     <p>RamUsed <p>RamLoad (+ Ovl.Fps; the desktop overlay has no FPS)
+    //   in-game only: Ovl.Position (TopLeft|TopRight), Ovl.ShowApi
+    //   desktop only: Desk.Pinned (always on top), Desk.X / Desk.Y (screen position, physical pixels)
+    //   shared look: Ovl.Font, Ovl.FontSize (9-24), Ovl.PerItemColor, colours (RRGGBB): Ovl.ColRow1..4 (CPU, GPU, FPS, RAM)
+    //     and, with per-item colours, Ovl.ColCpuUsage ... Ovl.ColRamLoad
     internal sealed class OvlConfig
     {
-        public static readonly string[] ItemNames = { "CpuUsage", "CpuTemp", "CpuPower", "GpuTemp", "GpuPower", "Vram", "Fps" };
-        public static readonly string[] ItemTitles = { L.T("CPU usage"), L.T("CPU temp"), L.T("CPU power"), L.T("GPU temp"), L.T("GPU power"), L.T("VRAM used"), "FPS" };   // display only (OverlayForm checkboxes)
-        public const int ItemCount = 7;
+        // Stored order (indices are part of the saved colour keys): RAM was added last, but is shown between GPU and FPS.
+        public static readonly string[] ItemNames = { "CpuUsage", "CpuTemp", "CpuPower", "GpuTemp", "GpuPower", "Vram", "Fps", "RamUsed", "RamLoad" };
+        public static readonly string[] ItemTitles = { L.T("CPU usage"), L.T("CPU temp"), L.T("CPU power"), L.T("GPU temp"), L.T("GPU power"), L.T("VRAM used"), "FPS", L.T("RAM used"), L.T("RAM load") };   // display only (OverlayForm checkboxes)
+        public const int ItemCount = 9;
+        public const int ItemFps = 6, ItemRamUsed = 7, ItemRamLoad = 8;
+        public const int RowCount = 4, RowCpu = 0, RowGpu = 1, RowFps = 2, RowRam = 3;   // ColRow1..4 follow this order
 
-        public bool Enabled, Hotkey, Right, PerItem, ShowApi;
+        public bool Desk, Enabled, Hotkey, Right, PerItem, ShowApi, Pinned;
+        public int PosX = int.MinValue, PosY = int.MinValue;   // desktop overlay; MinValue = not placed yet
         public int HotkeyMods = DefaultHotkeyMods, HotkeyVk = DefaultHotkeyVk;   // Win32 MOD_* bits (Alt 1, Ctrl 2, Shift 4, Win 8) + virtual key
-        public const int DefaultHotkeyMods = 7, DefaultHotkeyVk = 0x4F;          // Ctrl+Shift+Alt+O
+        public const int DefaultHotkeyMods = 7, DefaultHotkeyVk = 0x4F;          // Ctrl+Shift+Alt+O (in game)
+        public const int DefaultDeskHotkeyVk = 0x44;                             // Ctrl+Shift+Alt+D (desktop)
+
+        /// <summary>Settings key prefix of one overlay.</summary>
+        public static string Prefix(bool desk) { return desk ? "Desk." : "Ovl."; }
+
+        public OvlConfig Clone() { return (OvlConfig)MemberwiseClone(); }
 
         public static string HotkeyText(int mods, int vk)
         {
@@ -64,10 +78,10 @@ namespace MHelper
         public int FontPt = 12, Opacity = 0, IntervalMs = 1000;
         public string FontKey = "Default";
         public bool[] On = new bool[ItemCount];
-        public Color[] RowColor = new Color[3];
+        public Color[] RowColor = new Color[RowCount];
         public Color?[] ItemColorRaw = new Color?[ItemCount];
 
-        public static int RowOf(int item) { return item < 3 ? 0 : (item < 6 ? 1 : 2); }
+        public static int RowOf(int item) { return item < 3 ? RowCpu : (item < 6 ? RowGpu : (item == ItemFps ? RowFps : RowRam)); }
 
         public static Color DefaultRowColor(int row)
         {
@@ -75,6 +89,7 @@ namespace MHelper
             {
                 case 0: return Color.FromArgb(96, 165, 250);
                 case 1: return Color.FromArgb(52, 211, 153);
+                case 3: return Color.FromArgb(192, 132, 252);
                 default: return Color.FromArgb(251, 191, 36);
             }
         }
@@ -95,26 +110,38 @@ namespace MHelper
             return Color.FromArgb((v >> 16) & 255, (v >> 8) & 255, v & 255);
         }
 
-        public static OvlConfig Read(AppSettings st)
+        public static OvlConfig Read(AppSettings st) { return Read(st, false); }
+
+        public static OvlConfig Read(AppSettings st, bool desk)
         {
             OvlConfig c = new OvlConfig();
-            c.Enabled = st.GetExtraBool("Ovl.Enabled", false);
-            c.Hotkey = st.GetExtraBool("Ovl.Hotkey", false);
-            int hm = st.GetExtraInt("Ovl.HotkeyMods", DefaultHotkeyMods), hv = st.GetExtraInt("Ovl.HotkeyVk", DefaultHotkeyVk);
+            string p = Prefix(desk);
+            c.Desk = desk;
+            c.Enabled = st.GetExtraBool(p + "Enabled", false);
+            c.Hotkey = st.GetExtraBool(p + "Hotkey", false);
+            int defVk = desk ? DefaultDeskHotkeyVk : DefaultHotkeyVk;
+            c.HotkeyVk = defVk;
+            int hm = st.GetExtraInt(p + "HotkeyMods", DefaultHotkeyMods), hv = st.GetExtraInt(p + "HotkeyVk", defVk);
             if (hv > 0 && hv < 256 && (hm & ~15) == 0) { c.HotkeyMods = hm; c.HotkeyVk = hv; }
             c.Right = string.Equals(st.GetExtra("Ovl.Position", "TopLeft"), "TopRight", StringComparison.OrdinalIgnoreCase);
             c.PerItem = st.GetExtraBool("Ovl.PerItemColor", false);
             c.ShowApi = st.GetExtraBool("Ovl.ShowApi", true);
             c.FontPt = Math.Max(9, Math.Min(24, st.GetExtraInt("Ovl.FontSize", 12)));
-            c.Opacity = Math.Max(0, Math.Min(80, st.GetExtraInt("Ovl.Opacity", 0)));
+            c.Opacity = Math.Max(0, Math.Min(80, st.GetExtraInt(p + "Opacity", desk ? 60 : 0)));
             c.FontKey = OvlFonts.Normalize(st.GetExtra("Ovl.Font", "Default"));
-            c.IntervalMs = st.GetExtraInt("Ovl.Interval", 1000) <= 500 ? 500 : 1000;
+            c.IntervalMs = st.GetExtraInt(p + "Interval", 1000) <= 500 ? 500 : 1000;
+            c.Pinned = st.GetExtraBool("Desk.Pinned", true);
+            c.PosX = st.GetExtraInt("Desk.X", int.MinValue);
+            c.PosY = st.GetExtraInt("Desk.Y", int.MinValue);
             for (int i = 0; i < ItemCount; i++)
             {
-                c.On[i] = st.GetExtraBool("Ovl." + ItemNames[i], true);
+                // RAM is new: on by default on the desktop, off in game (no surprise line for existing overlay users).
+                bool def = i == ItemRamUsed || i == ItemRamLoad ? desk : true;
+                c.On[i] = st.GetExtraBool(p + ItemNames[i], def);
                 c.ItemColorRaw[i] = ParseHex(st.GetExtra("Ovl.Col" + ItemNames[i]));
             }
-            for (int r = 0; r < 3; r++)
+            if (desk) c.On[ItemFps] = false;
+            for (int r = 0; r < RowCount; r++)
             {
                 Color? col = ParseHex(st.GetExtra("Ovl.ColRow" + (r + 1)));
                 c.RowColor[r] = col.HasValue ? col.Value : DefaultRowColor(r);
@@ -298,6 +325,322 @@ namespace MHelper
         protected override void Dispose(bool disposing)
         {
             if (disposing) _painter.Dispose();
+            base.Dispose(disposing);
+        }
+    }
+
+    // The floating desktop overlay: layered (per-pixel alpha), never takes focus, dragged with the left mouse button
+    // anywhere on its panel, pin glyph top-right toggles "always on top", right-click opens a small menu.
+    // Dragging is done by hand (mouse capture + SetWindowPos): a WS_EX_NOACTIVATE window moved through HTCAPTION
+    // does not follow the mouse live on every Windows build.
+    internal sealed class DeskOvlWindow : Form
+    {
+        private const int WS_EX_LAYERED = 0x80000, WS_EX_TOOLWINDOW = 0x80, WS_EX_NOACTIVATE = 0x08000000;
+        private static readonly IntPtr HWND_TOPMOST = new IntPtr(-1), HWND_NOTOPMOST = new IntPtr(-2), HWND_TOP = IntPtr.Zero;
+        private const uint SWP_NOSIZE = 1, SWP_NOMOVE = 2, SWP_NOZORDER = 4, SWP_NOACTIVATE = 0x10;
+        [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint f);
+        [DllImport("user32.dll")] private static extern bool UpdateLayeredWindow(IntPtr h, IntPtr hdcDst, ref Point pDst, ref Size sz, IntPtr hdcSrc, ref Point pSrc, int key, ref BLEND b, int flags);
+        [DllImport("user32.dll")] private static extern IntPtr GetDC(IntPtr h);
+        [DllImport("user32.dll")] private static extern int ReleaseDC(IntPtr h, IntPtr dc);
+        [DllImport("gdi32.dll")] private static extern IntPtr CreateCompatibleDC(IntPtr dc);
+        [DllImport("gdi32.dll")] private static extern IntPtr SelectObject(IntPtr dc, IntPtr o);
+        [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr o);
+        [DllImport("gdi32.dll")] private static extern bool DeleteDC(IntPtr dc);
+        [StructLayout(LayoutKind.Sequential)] private struct BLEND { public byte Op, Flags, SrcAlpha, AlphaFormat; }
+
+        private readonly OvlPainter _painter = new OvlPainter();
+        private readonly float _scale;
+        private int _maxW;
+        private string _lastKey = "";
+        private bool _pinned = true;
+        private bool _placed;
+        private Point _wantPos = new Point(int.MinValue, int.MinValue);
+        private Point _pos;
+        private Size _size;
+        private Rectangle _pinRect;          // client coordinates
+        private bool _dragging, _moved, _pinDown;
+        private Point _dragStart, _dragOrigin;
+        private Font _iconFont;
+        private string _pinOn = "", _pinOff = "";
+
+        public Action PinClicked;
+        public Action<Point> Moved;           // new top-left after a drag (screen pixels)
+        public Action<Point> MenuRequested;   // screen point of the right-click
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                CreateParams cp = base.CreateParams;
+                cp.ExStyle |= WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
+                return cp;
+            }
+        }
+
+        protected override bool ShowWithoutActivation { get { return true; } }
+
+        public DeskOvlWindow()
+        {
+            AutoScaleMode = AutoScaleMode.None;
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            StartPosition = FormStartPosition.Manual;
+            Location = new Point(-32000, -32000);
+            Size = new Size(1, 1);
+            _scale = OvlWindow.SystemScale();
+            _painter.Scale = _scale;
+            Cursor = Cursors.SizeAll;
+            // Pin glyphs: Segoe Fluent Icons (Windows 11) or Segoe MDL2 Assets (Windows 10): Pin E718, Pinned E840.
+            foreach (string fam in new[] { "Segoe Fluent Icons", "Segoe MDL2 Assets" })
+            {
+                try
+                {
+                    using (FontFamily ff = new FontFamily(fam))
+                        if (ff.IsStyleAvailable(FontStyle.Regular))
+                        {
+                            _iconFont = new Font(fam, 11f * _scale * 96f / 72f, FontStyle.Regular, GraphicsUnit.Pixel);
+                            _pinOn = ""; _pinOff = "";
+                            break;
+                        }
+                }
+                catch { }
+            }
+        }
+
+        /// <summary>Saved position (MinValue = top-right of the main screen). Used at the first draw and after Reset.</summary>
+        public void SetWantedPosition(int x, int y)
+        {
+            _wantPos = new Point(x, y);
+            _placed = false;
+            _lastKey = "";
+        }
+
+        public void ResetLayout() { _maxW = 0; _lastKey = ""; }
+
+        public bool Pinned
+        {
+            get { return _pinned; }
+            set
+            {
+                if (_pinned == value) return;
+                _pinned = value;
+                _lastKey = "";
+                ApplyZOrder(!value);
+            }
+        }
+
+        /// <summary>Puts the window at the top of its z-band (pinned: above all normal windows) without activating it.</summary>
+        public void ApplyZOrder(bool raise)
+        {
+            if (!IsHandleCreated || !Visible) return;
+            const uint f = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+            if (_pinned) { SetWindowPos(Handle, HWND_TOPMOST, 0, 0, 0, 0, f); return; }
+            // HWND_TOP alone keeps a topmost window topmost: drop the flag first, then raise among normal windows.
+            SetWindowPos(Handle, HWND_NOTOPMOST, 0, 0, 0, 0, f);
+            if (raise) SetWindowPos(Handle, HWND_TOP, 0, 0, 0, 0, f);
+        }
+
+        public void KeepTop() { if (_pinned) ApplyZOrder(false); }
+
+        public void HideOverlay()
+        {
+            if (Visible) Hide();
+            _lastKey = "";
+            _dragging = false;
+        }
+
+        public void Render(List<List<OvlSeg>> rows, OvlConfig cfg)
+        {
+            if (rows.Count == 0) { HideOverlay(); return; }
+            if (_dragging) return;   // a redraw would fight the mouse
+            OvlConfig textCfg = cfg.Clone();
+            textCfg.Opacity = 0;      // the panel is drawn here (always hit-testable, room for the pin)
+            using (Bitmap text = _painter.Draw(rows, textCfg, _maxW))
+            {
+                _maxW = text.Width;
+                int pad = (int)Math.Round(6 * _scale), pinSz = (int)Math.Round(18 * _scale), gap = (int)Math.Round(4 * _scale);
+                int w = pad + text.Width + gap + pinSz + pad / 2;
+                int h = Math.Max(text.Height, pinSz) + pad * 2;
+                bool justPlaced = !_placed;
+                if (!_placed)
+                {
+                    _pos = Place(new Size(w, h));
+                    _placed = true;
+                }
+                else _pos = Clamp(_pos, new Size(w, h), Screen.FromRectangle(new Rectangle(_pos, new Size(w, h))).WorkingArea);   // grew wider at an edge
+                StringBuilder key = new StringBuilder();
+                foreach (List<OvlSeg> row in rows)
+                {
+                    foreach (OvlSeg sg in row) key.Append(sg.Text).Append('|').Append(sg.Col.ToArgb()).Append(';');
+                    key.Append('\n');
+                }
+                key.Append(w).Append(',').Append(h).Append(',').Append(cfg.Opacity).Append(',').Append(cfg.FontKey).Append(',').Append(_pinned).Append(',').Append(_pos.X).Append(',').Append(_pos.Y);
+                string k = key.ToString();
+                if (k == _lastKey && Visible) return;
+                _lastKey = k;
+
+                using (Bitmap bmp = new Bitmap(w, h, PixelFormat.Format32bppPArgb))
+                {
+                    using (Graphics g = Graphics.FromImage(bmp))
+                    {
+                        g.Clear(Color.Transparent);
+                        g.SmoothingMode = SmoothingMode.AntiAlias;
+                        // At least alpha 3: a layered window lets clicks through fully transparent pixels.
+                        int alpha = Math.Max(3, (int)Math.Round(cfg.Opacity * 2.55));
+                        int rad = (int)Math.Round(7 * _scale);
+                        using (GraphicsPath gp = OvlWindow.RoundRect(new Rectangle(0, 0, w - 1, h - 1), rad))
+                        using (SolidBrush bg = new SolidBrush(Color.FromArgb(alpha, 12, 14, 18)))
+                            g.FillPath(bg, gp);
+                        g.DrawImage(text, pad, (h - text.Height) / 2, text.Width, text.Height);
+                        _pinRect = new Rectangle(w - pad / 2 - pinSz, pad / 2, pinSz, pinSz);
+                        DrawPin(g, _pinRect);
+                    }
+                    if (!Visible) { Show(); ApplyZOrder(true); }
+                    else if (justPlaced) ApplyZOrder(true);
+                    _size = new Size(w, h);
+
+                    IntPtr scr = GetDC(IntPtr.Zero);
+                    IntPtr mem = CreateCompatibleDC(scr);
+                    IntPtr hb = bmp.GetHbitmap(Color.FromArgb(0));
+                    IntPtr old = SelectObject(mem, hb);
+                    Point dst = _pos, src = Point.Empty;
+                    Size sz = _size;
+                    BLEND bl = new BLEND { Op = 0, Flags = 0, SrcAlpha = 255, AlphaFormat = 1 };
+                    UpdateLayeredWindow(Handle, scr, ref dst, ref sz, mem, ref src, 0, ref bl, 2);
+                    SelectObject(mem, old); DeleteObject(hb); DeleteDC(mem); ReleaseDC(IntPtr.Zero, scr);
+                }
+            }
+        }
+
+        private void DrawPin(Graphics g, Rectangle r)
+        {
+            Color col = _pinned ? Color.FromArgb(96, 165, 250) : Color.FromArgb(150, 156, 168);
+            if (_iconFont != null)
+            {
+                g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+                using (StringFormat sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+                using (SolidBrush b = new SolidBrush(col))
+                    g.DrawString(_pinned ? _pinOn : _pinOff, _iconFont, b, r, sf);
+                return;
+            }
+            // No icon font: a small round head with a needle.
+            using (Pen p = new Pen(col, Math.Max(1f, 1.5f * _scale)))
+            using (SolidBrush b = new SolidBrush(col))
+            {
+                int d = r.Width / 2;
+                Rectangle head = new Rectangle(r.X + (r.Width - d) / 2, r.Y + r.Height / 8, d, d);
+                if (_pinned) g.FillEllipse(b, head); else g.DrawEllipse(p, head);
+                g.DrawLine(p, r.X + r.Width / 2, head.Bottom, r.X + r.Width / 2, r.Bottom - r.Height / 8);
+            }
+        }
+
+        // Saved spot, pulled fully onto the screen it overlaps most (dragged half off the edge, or a resolution change);
+        // no overlap with any screen now (monitor unplugged) -> top-right of the main screen's work area.
+        private Point Place(Size s)
+        {
+            if (_wantPos.X != int.MinValue && _wantPos.Y != int.MinValue)
+            {
+                Rectangle want = new Rectangle(_wantPos, s);
+                Rectangle best = Rectangle.Empty;
+                int bestArea = 0;
+                foreach (Screen sc in Screen.AllScreens)
+                {
+                    Rectangle hit = Rectangle.Intersect(sc.WorkingArea, want);
+                    int a = hit.Width * hit.Height;
+                    if (a > bestArea) { bestArea = a; best = sc.WorkingArea; }
+                }
+                if (bestArea > 0) return Clamp(_wantPos, s, best);
+            }
+            Rectangle wa = Screen.PrimaryScreen.WorkingArea;
+            int m = (int)Math.Round(16 * _scale);
+            return new Point(wa.Right - s.Width - m, wa.Top + m);
+        }
+
+        [DllImport("user32.dll")] private static extern bool EnableWindow(IntPtr h, bool enable);
+
+        private static Point Clamp(Point p, Size s, Rectangle area)
+        {
+            return new Point(Math.Max(area.Left, Math.Min(p.X, area.Right - s.Width)),
+                             Math.Max(area.Top, Math.Min(p.Y, area.Bottom - s.Height)));
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == 0x21) { m.Result = (IntPtr)3; return; }   // WM_MOUSEACTIVATE -> MA_NOACTIVATE
+            base.WndProc(ref m);
+            // M-Helper's sub-windows are modal (ShowDialog), which disables every other window of the UI thread:
+            // keep the panel usable (drag, pin, menu) while one is open.
+            if (m.Msg == 0x0A && m.WParam == IntPtr.Zero && IsHandleCreated) EnableWindow(Handle, true);   // WM_ENABLE(false)
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (e.Button != MouseButtons.Left) return;
+            if (_pinRect.Contains(e.Location)) { _pinDown = true; return; }
+            _dragging = true; _moved = false;
+            _dragStart = Cursor.Position;
+            _dragOrigin = _pos;
+            Capture = true;
+            if (!_pinned) ApplyZOrder(true);
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            if (_dragging)
+            {
+                Point c = Cursor.Position;
+                int dx = c.X - _dragStart.X, dy = c.Y - _dragStart.Y;
+                if (!_moved && Math.Abs(dx) + Math.Abs(dy) < 3) return;
+                _moved = true;
+                // Stops at the edges of the screen under the mouse (work area: not under the taskbar).
+                _pos = Clamp(new Point(_dragOrigin.X + dx, _dragOrigin.Y + dy), _size, Screen.FromPoint(c).WorkingArea);
+                SetWindowPos(Handle, IntPtr.Zero, _pos.X, _pos.Y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+                return;
+            }
+            Cursor want = _pinRect.Contains(e.Location) ? Cursors.Hand : Cursors.SizeAll;
+            if (Cursor != want) Cursor = want;
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            base.OnMouseUp(e);
+            if (e.Button == MouseButtons.Right)
+            {
+                if (MenuRequested != null) MenuRequested(Cursor.Position);
+                return;
+            }
+            if (e.Button != MouseButtons.Left) return;
+            if (_pinDown)
+            {
+                _pinDown = false;
+                if (_pinRect.Contains(e.Location) && PinClicked != null) PinClicked();
+                return;
+            }
+            if (!_dragging) return;
+            _dragging = false;
+            Capture = false;
+            if (_moved)
+            {
+                _wantPos = _pos;
+                if (Moved != null) Moved(_pos);
+            }
+        }
+
+        protected override void OnMouseCaptureChanged(EventArgs e)
+        {
+            base.OnMouseCaptureChanged(e);
+            if (_dragging && !Capture) { _dragging = false; if (_moved && Moved != null) { _wantPos = _pos; Moved(_pos); } }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _painter.Dispose();
+                if (_iconFont != null) { _iconFont.Dispose(); _iconFont = null; }
+            }
             base.Dispose(disposing);
         }
     }
@@ -536,6 +879,8 @@ namespace MHelper
         }
     }
 
+    // One sampler and one timer drive both overlays: the in-game one (drawn inside the game window) and the floating
+    // desktop one. The desktop overlay steps aside while the in-game overlay is drawing.
     internal sealed class OverlayService : IDisposable
     {
         [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
@@ -548,16 +893,21 @@ namespace MHelper
         private readonly AppSettings _settings;
         private readonly Func<int?> _cpuTempC;
         private readonly Func<double?> _cpuPowerW;
-        private OvlConfig _cfg;
+        private OvlConfig _cfg, _dcfg;
         private OvlSampler _sampler;
         private OvlWindow _win;
+        private DeskOvlWindow _desk;
+        private ContextMenuStrip _deskMenu;
         private System.Windows.Forms.Timer _timer;
-        private OvlHotkeyWindow _hk;
-        private bool _visible = true;
+        private OvlHotkeyWindow _hk, _dhk;
+        private bool _visible = true, _dvisible = true;
         private bool _running;
         private bool _disposed;
         private int _tick;
-        private string _hkError = "";
+        private string _hkError = "", _dhkError = "";
+
+        /// <summary>Opens the overlay settings on the desktop tab (set by MainForm; used by the desktop overlay's menu).</summary>
+        public Action OpenDeskSettings;
 
         public OverlayService(AppSettings settings, Func<int?> cpuTempC, Func<double?> cpuPowerW)
         {
@@ -566,32 +916,47 @@ namespace MHelper
             _cpuPowerW = cpuPowerW;
         }
 
-        /// <summary>True while the overlay is drawn (feature enabled and not toggled off with the hotkey).</summary>
+        /// <summary>True while an overlay is running (enabled and not toggled off with its hotkey).</summary>
         public bool IsRunning { get { return _running; } }
 
         /// <summary>Text of the last drawn frame (diagnostics).</summary>
         internal string LastText = "";
 
-        /// <summary>Short problem text for the settings window ("" = fine): ETW or hotkey errors.</summary>
-        public string Status
+        /// <summary>Short problem text for the settings window ("" = fine): ETW or hotkey errors of one overlay.</summary>
+        public string StatusOf(bool desk)
         {
-            get
-            {
-                if (_hkError.Length > 0) return _hkError;
-                if (_running && _sampler != null && !_sampler.EtwRunning) return _sampler.EtwError.Length > 0 ? L.F("FPS unavailable: {0}", _sampler.EtwError) : "";
-                return "";
-            }
+            if (desk) return _dhkError;
+            if (_hkError.Length > 0) return _hkError;
+            if (_win != null && _sampler != null && !_sampler.EtwRunning) return _sampler.EtwError.Length > 0 ? L.F("FPS unavailable: {0}", _sampler.EtwError) : "";
+            return "";
         }
 
-        /// <summary>Releases the hotkey while the user records a new one (ApplySettings registers it again).</summary>
-        public void SuspendHotkey() { if (!_disposed) UpdateHotkey(false); }
+        public string Status { get { return StatusOf(false); } }
 
-        /// <summary>Hotkey: show/hide the overlay without changing the saved setting. No effect while the feature is disabled.</summary>
+        /// <summary>Releases both hotkeys while the user records a new one (ApplySettings registers them again).</summary>
+        public void SuspendHotkey()
+        {
+            if (_disposed) return;
+            if (_hk != null) { _hk.Dispose(); _hk = null; }
+            if (_dhk != null) { _dhk.Dispose(); _dhk = null; }
+            _hkError = _dhkError = "";
+        }
+
+        /// <summary>In-game hotkey: show/hide that overlay without changing the saved setting.</summary>
         public void Toggle()
         {
             if (_disposed || _cfg == null || !_cfg.Enabled) return;
             _visible = !_visible;
             ApplySettings();
+        }
+
+        /// <summary>Desktop hotkey: show/hide the desktop overlay without changing the saved setting.</summary>
+        public void ToggleDesk()
+        {
+            if (_disposed || _dcfg == null || !_dcfg.Enabled) return;
+            _dvisible = !_dvisible;
+            ApplySettings();
+            if (_dvisible && _desk != null) _desk.ApplyZOrder(true);
         }
 
         /// <summary>Start/stop/refresh according to the settings. Call on the UI thread after load and after every settings change.</summary>
@@ -600,40 +965,121 @@ namespace MHelper
             if (_disposed) return;
             try
             {
-                OvlConfig c = OvlConfig.Read(_settings);
-                _cfg = c;
-                UpdateHotkey(c.Enabled && c.Hotkey);
+                OvlConfig c = OvlConfig.Read(_settings, false), d = OvlConfig.Read(_settings, true);
+                _cfg = c; _dcfg = d;
+                UpdateHotkeys();
                 // No working hotkey to bring it back -> never stay hidden.
-                if (!c.Hotkey || _hkError.Length > 0) _visible = true;
-                if (!c.Enabled) { _visible = true; StopRun(); return; }
-                if (!_visible) { StopRun(); return; }
-                bool wasRunning = _running;
+                if (!c.Enabled || !c.Hotkey || _hkError.Length > 0) _visible = true;
+                if (!d.Enabled || !d.Hotkey || _dhkError.Length > 0) _dvisible = true;
+                bool gameOn = c.Enabled && _visible, deskOn = d.Enabled && _dvisible;
+                if (!gameOn && !deskOn) { StopRun(); return; }
                 StartRun();
-                _timer.Interval = c.IntervalMs;
-                _win.ResetLayout();
-                if (wasRunning || _running) DoTick();
+                _sampler.SetWantFps(gameOn);
+                if (gameOn && _win == null) _win = new OvlWindow();
+                if (!gameOn && _win != null) { _win.Close(); _win.Dispose(); _win = null; }
+                if (deskOn && _desk == null) CreateDesk(d);
+                if (!deskOn && _desk != null) DisposeDesk();
+                if (_desk != null) _desk.Pinned = d.Pinned;
+                _timer.Interval = Math.Min(gameOn ? c.IntervalMs : 1000, deskOn ? d.IntervalMs : 1000);
+                if (_win != null) _win.ResetLayout();
+                if (_desk != null) _desk.ResetLayout();
+                DoTick();
             }
             catch (Exception ex) { _hkError = L.F("Overlay: {0}", ex.Message); }
         }
 
-        private void UpdateHotkey(bool want)
+        /// <summary>Puts the desktop overlay back at the top-right corner (forgets the saved spot).</summary>
+        public void ResetDeskPosition()
         {
-            if (!want)
+            _settings.SetExtra("Desk.X", (string)null);
+            _settings.SetExtra("Desk.Y", (string)null);
+            string err; _settings.Save(out err);
+            if (_desk != null) { _desk.SetWantedPosition(int.MinValue, int.MinValue); DoTick(); }
+        }
+
+        private void UpdateHotkeys()
+        {
+            bool want = _cfg.Enabled && _cfg.Hotkey, dwant = _dcfg.Enabled && _dcfg.Hotkey;
+            bool same = want && dwant && _cfg.HotkeyMods == _dcfg.HotkeyMods && _cfg.HotkeyVk == _dcfg.HotkeyVk;
+            if (!want) { if (_hk != null) { _hk.Dispose(); _hk = null; } _hkError = ""; }
+            else
             {
-                if (_hk != null) { _hk.Dispose(); _hk = null; }
-                _hkError = "";
-                return;
+                if (_hk == null) _hk = new OvlHotkeyWindow(Toggle);
+                _hkError = _hk.Register(_cfg.HotkeyMods, _cfg.HotkeyVk) ? "" : L.F("Hotkey {0} is in use by another program.", OvlConfig.HotkeyText(_cfg.HotkeyMods, _cfg.HotkeyVk));
             }
-            if (_hk == null) _hk = new OvlHotkeyWindow(Toggle);
-            _hkError = _hk.Register(_cfg.HotkeyMods, _cfg.HotkeyVk) ? "" : L.F("Hotkey {0} is in use by another program.", OvlConfig.HotkeyText(_cfg.HotkeyMods, _cfg.HotkeyVk));
+            if (!dwant || same)
+            {
+                if (_dhk != null) { _dhk.Dispose(); _dhk = null; }
+                _dhkError = same ? L.F("Hotkey {0} is already used by the in-game overlay.", OvlConfig.HotkeyText(_dcfg.HotkeyMods, _dcfg.HotkeyVk)) : "";
+            }
+            else
+            {
+                if (_dhk == null) _dhk = new OvlHotkeyWindow(ToggleDesk);
+                _dhkError = _dhk.Register(_dcfg.HotkeyMods, _dcfg.HotkeyVk) ? "" : L.F("Hotkey {0} is in use by another program.", OvlConfig.HotkeyText(_dcfg.HotkeyMods, _dcfg.HotkeyVk));
+            }
+        }
+
+        private void CreateDesk(OvlConfig d)
+        {
+            _desk = new DeskOvlWindow();
+            _desk.SetWantedPosition(d.PosX, d.PosY);
+            _desk.Pinned = d.Pinned;
+            _desk.PinClicked = delegate { SetPinned(!(_dcfg != null && _dcfg.Pinned)); };
+            _desk.Moved = delegate (Point p)
+            {
+                _settings.SetExtra("Desk.X", p.X);
+                _settings.SetExtra("Desk.Y", p.Y);
+                string err; _settings.Save(out err);
+            };
+            _desk.MenuRequested = ShowDeskMenu;
+        }
+
+        // The menu is kept until the next right-click / Dispose: its own click handler may get here.
+        private void DisposeDesk()
+        {
+            if (_deskMenu != null) _deskMenu.Close();
+            if (_desk != null) { _desk.Close(); _desk.Dispose(); _desk = null; }
+        }
+
+        private void SetPinned(bool pinned)
+        {
+            _settings.SetExtra("Desk.Pinned", pinned);
+            string err; _settings.Save(out err);
+            ApplySettings();
+        }
+
+        [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr h);
+
+        private void ShowDeskMenu(Point at)
+        {
+            if (_desk == null || _dcfg == null) return;
+            if (_deskMenu != null) { _deskMenu.Dispose(); _deskMenu = null; }
+            ModernDarkMenuStrip m = new ModernDarkMenuStrip();
+            bool pinned = _dcfg.Pinned;
+            m.Items.Add(new ToolStripMenuItem(pinned ? L.T("Unpin (stop keeping on top)") : L.T("Pin (keep on top of other windows)"), null, delegate { SetPinned(!pinned); }));
+            if (OpenDeskSettings != null)
+                m.Items.Add(new ToolStripMenuItem(L.T("Overlay settings..."), null, delegate { if (OpenDeskSettings != null) OpenDeskSettings(); }));
+            if (_dcfg.Hotkey && _dhkError.Length == 0)
+                m.Items.Add(new ToolStripMenuItem(L.F("Hide ({0} shows it again)", OvlConfig.HotkeyText(_dcfg.HotkeyMods, _dcfg.HotkeyVk)), null, delegate { ToggleDesk(); }));
+            m.Items.Add(new ToolStripMenuItem(L.T("Turn off the desktop overlay"), null, delegate
+            {
+                _settings.SetExtra("Desk.Enabled", false);
+                string err; _settings.Save(out err);
+                ApplySettings();
+            }));
+            _deskMenu = m;
+            // The panel never activates: without a foreground window of ours the menu would not close on a click elsewhere
+            // (same trick as tray menus).
+            try { SetForegroundWindow(_desk.Handle); } catch { }
+            m.Show(at);
         }
 
         private void StartRun()
         {
             if (_running) return;
             if (_sampler == null) _sampler = new OvlSampler();
+            _sampler.SetWantFps(_cfg != null && _cfg.Enabled && _visible);
             _sampler.Start();
-            _win = new OvlWindow();
             _timer = new System.Windows.Forms.Timer();
             _timer.Interval = 1000;
             _timer.Tick += delegate { DoTick(); };
@@ -647,33 +1093,62 @@ namespace MHelper
             if (_timer != null) { _timer.Stop(); _timer.Dispose(); _timer = null; }
             if (_sampler != null) _sampler.Stop();
             if (_win != null) { _win.Close(); _win.Dispose(); _win = null; }
+            DisposeDesk();
             _running = false;
         }
 
+        private static bool AnyGpuItem(OvlConfig c) { return c.On[3] || c.On[4] || c.On[5]; }
+
         private void DoTick()
         {
-            if (!_running || _win == null || _cfg == null) return;
+            if (!_running || _cfg == null || _dcfg == null) return;
             try
             {
-                OvlConfig c = _cfg;
+                OvlConfig c = _cfg, d = _dcfg;
+                bool gameOn = _win != null, deskOn = _desk != null;
+                _sampler.DeskGpu = deskOn && AnyGpuItem(d);
                 OvlSnapshot s = _sampler.Sample();
                 int? ct = null; double? cp = null;
-                if (c.On[1] && _cpuTempC != null) { try { ct = _cpuTempC(); } catch { } }
-                if (c.On[2] && _cpuPowerW != null) { try { cp = _cpuPowerW(); } catch { } }
+                if (_cpuTempC != null && ((gameOn && c.On[1]) || (deskOn && d.On[1]))) { try { ct = _cpuTempC(); } catch { } }
+                if (_cpuPowerW != null && ((gameOn && c.On[2]) || (deskOn && d.On[2]))) { try { cp = _cpuPowerW(); } catch { } }
                 if (!cp.HasValue) cp = s.CpuPowerW;
-                List<List<OvlSeg>> rows = Compose(c, s, ct, cp);
 
-                // Like RivaTuner: drawn inside the game window, only while the game is in front.
-                Rectangle area = Rectangle.Empty;
-                if (s.GamePid != 0) area = GameArea(s.GamePid);
-                if (area.IsEmpty) rows.Clear();
-                StringBuilder dbg = new StringBuilder();
-                foreach (List<OvlSeg> rw in rows) { foreach (OvlSeg sg in rw) dbg.Append(sg.Text).Append(' '); dbg.Append(" / "); }
-                LastText = dbg.ToString();
-                _win.Render(rows, c, area);
-                if (++_tick % Math.Max(1, 1000 / c.IntervalMs) == 0) _win.KeepTop();
+                bool gameDrawn = false;
+                if (gameOn)
+                {
+                    List<List<OvlSeg>> rows = Compose(c, s, ct, cp);
+                    // Like RivaTuner: drawn inside the game window, only while the game is in front.
+                    Rectangle area = Rectangle.Empty;
+                    if (s.GamePid != 0) area = GameArea(s.GamePid);
+                    if (area.IsEmpty) rows.Clear();
+                    gameDrawn = rows.Count > 0;
+                    LastText = Describe(rows);
+                    _win.Render(rows, c, area);
+                }
+                if (deskOn)
+                {
+                    if (gameDrawn) _desk.HideOverlay();
+                    else
+                    {
+                        List<List<OvlSeg>> rows = Compose(d, s, ct, cp);
+                        if (!gameOn) LastText = Describe(rows);
+                        _desk.Render(rows, d);
+                    }
+                }
+                if (++_tick % Math.Max(1, 1000 / _timer.Interval) == 0)
+                {
+                    if (_win != null) _win.KeepTop();
+                    if (_desk != null) _desk.KeepTop();
+                }
             }
             catch { }
+        }
+
+        private static string Describe(List<List<OvlSeg>> rows)
+        {
+            StringBuilder dbg = new StringBuilder();
+            foreach (List<OvlSeg> rw in rows) { foreach (OvlSeg sg in rw) dbg.Append(sg.Text).Append(' '); dbg.Append(" / "); }
+            return dbg.ToString();
         }
 
         private Rectangle GameArea(int pid)
@@ -681,7 +1156,7 @@ namespace MHelper
             try
             {
                 IntPtr fw = GetForegroundWindow();
-                if (fw == IntPtr.Zero || fw == _win.Handle || IsIconic(fw)) return Rectangle.Empty;
+                if (fw == IntPtr.Zero || (_win != null && fw == _win.Handle) || IsIconic(fw)) return Rectangle.Empty;
                 uint fp;
                 GetWindowThreadProcessId(fw, out fp);
                 if (fp != (uint)pid) return Rectangle.Empty;
@@ -697,6 +1172,7 @@ namespace MHelper
 
         private static string N0(double v) { return ((int)Math.Round(v)).ToString(CultureInfo.InvariantCulture); }
 
+        // Shown order: CPU, GPU, RAM, FPS (RAM is stored after FPS, see OvlConfig).
         internal static List<List<OvlSeg>> Compose(OvlConfig c, OvlSnapshot s, int? cpuTemp, double? cpuPower)
         {
             List<List<OvlSeg>> rows = new List<List<OvlSeg>>();
@@ -705,20 +1181,27 @@ namespace MHelper
             if (c.On[0]) Item(r1, c, 0, s.CpuPercent.HasValue ? N0(s.CpuPercent.Value) : null, "%");
             if (c.On[1]) Item(r1, c, 1, cpuTemp.HasValue ? cpuTemp.Value.ToString(CultureInfo.InvariantCulture) : null, "°C");
             if (c.On[2]) Item(r1, c, 2, cpuPower.HasValue ? N0(cpuPower.Value) : null, "W");
-            AddRow(rows, r1, "CPU", c.RowColor[0]);
+            AddRow(rows, r1, "CPU", c.RowColor[OvlConfig.RowCpu]);
 
             List<OvlSeg> r2 = new List<OvlSeg>();
             if (c.On[3]) Item(r2, c, 3, s.GpuTempC.HasValue ? s.GpuTempC.Value.ToString(CultureInfo.InvariantCulture) : null, "°C");
             if (c.On[4]) Item(r2, c, 4, s.GpuPowerW.HasValue ? N0(s.GpuPowerW.Value) : null, "W");
             if (c.On[5]) Item(r2, c, 5, s.VramGB.HasValue ? s.VramGB.Value.ToString("0.0", CultureInfo.InvariantCulture) : null, "GB");
-            AddRow(rows, r2, "GPU", c.RowColor[1]);
+            // Desktop: a sleeping dGPU is not woken to be read.
+            if (c.Desk && r2.Count == 0 && s.GpuAsleep && AnyGpuItem(c)) r2.Add(new OvlSeg(L.T("asleep"), Color.FromArgb(160, 166, 178), 1));
+            AddRow(rows, r2, "GPU", c.RowColor[OvlConfig.RowGpu]);
 
-            // Row 3: the label is the graphics API (DX12, Vulkan, OpenGL...) like RivaTuner, or "FPS".
-            if (c.On[6])
+            List<OvlSeg> r4 = new List<OvlSeg>();
+            if (c.On[OvlConfig.ItemRamUsed]) Item(r4, c, OvlConfig.ItemRamUsed, s.RamUsedGB.HasValue ? s.RamUsedGB.Value.ToString("0.0", CultureInfo.InvariantCulture) : null, "GB");
+            if (c.On[OvlConfig.ItemRamLoad]) Item(r4, c, OvlConfig.ItemRamLoad, s.RamPercent.HasValue ? N0(s.RamPercent.Value) : null, "%");
+            AddRow(rows, r4, "RAM", c.RowColor[OvlConfig.RowRam]);
+
+            // FPS row (in game only): the label is the graphics API (DX12, Vulkan, OpenGL...) like RivaTuner, or "FPS".
+            if (!c.Desk && c.On[OvlConfig.ItemFps])
             {
                 List<OvlSeg> r3 = new List<OvlSeg>();
-                Item(r3, c, 6, s.Fps.HasValue ? N0(s.Fps.Value) : null, "FPS");
-                AddRow(rows, r3, c.ShowApi && !string.IsNullOrEmpty(s.Api) ? s.Api : "FPS", c.RowColor[2]);
+                Item(r3, c, OvlConfig.ItemFps, s.Fps.HasValue ? N0(s.Fps.Value) : null, "FPS");
+                AddRow(rows, r3, c.ShowApi && !string.IsNullOrEmpty(s.Api) ? s.Api : "FPS", c.RowColor[OvlConfig.RowFps]);
             }
             return rows;
         }
@@ -745,6 +1228,8 @@ namespace MHelper
             try { StopRun(); } catch { }
             if (_sampler != null) { _sampler.Dispose(); _sampler = null; }
             if (_hk != null) { _hk.Dispose(); _hk = null; }
+            if (_dhk != null) { _dhk.Dispose(); _dhk = null; }
+            if (_deskMenu != null) { _deskMenu.Dispose(); _deskMenu = null; }
         }
     }
 }

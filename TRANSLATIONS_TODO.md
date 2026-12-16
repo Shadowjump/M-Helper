@@ -6,6 +6,31 @@ English in every language (missing keys fall back to English). The key is the En
 To finish one: add `"<English>": "<translation>"` to each of the 13 files in `lang/`, then run
 `tools/validate.py` (in `D:\AI Cloud Drive\Claude\Random\m-helper-i18n\tools`) and delete the row here.
 
+## Open (not released yet: desktop overlay, RAM row)
+
+| Key (English) | Where | Context |
+|---|---|---|
+| `Stats overlay` | `OverlayForm.cs`, window title | Title of the overlay settings window (both tabs). |
+| `In game` | `OverlayForm.cs`, tab | Tab button: settings of the overlay drawn inside games. |
+| `Desktop (floating)` | `OverlayForm.cs`, tab | Tab button: settings of the small movable stats panel for the desktop. |
+| `Show the desktop overlay` | `OverlayForm.cs`, checkbox | Turns the desktop panel on. |
+| `Keep on top of other windows` | `OverlayForm.cs`, checkbox | Same as the pin on the panel. |
+| `Kept on top.` | `OverlayForm.cs`, status | After ticking the box above. |
+| `Not kept on top.` | `OverlayForm.cs`, status | After unticking it. |
+| `Reset position` | `OverlayForm.cs`, button | Moves the panel back to the top-right corner. Button is sized to fit the text. |
+| `Moved back to the top-right corner.` | `OverlayForm.cs`, status | After Reset position. |
+| `The in-game overlay already uses that key. Pick another one.` | `OverlayForm.cs`, status | Hotkey recorder, desktop tab. |
+| `The desktop overlay already uses that key. Pick another one.` | `OverlayForm.cs`, status | Hotkey recorder, in-game tab. |
+| `RAM used` | `Overlay.cs`, item | Checkbox: memory in use, in GB. |
+| `RAM load` | `Overlay.cs`, item | Checkbox: memory in use, in %. |
+| `asleep` | `Overlay.cs`, panel text | Shown after "GPU" on the panel while the NVIDIA GPU sleeps. Short, lower case. |
+| `Hotkey {0} is already used by the in-game overlay.` | `Overlay.cs`, status | {0} = key combo like Ctrl+Shift+Alt+D. |
+| `Unpin (stop keeping on top)` | `Overlay.cs`, right-click menu | Panel menu item. |
+| `Pin (keep on top of other windows)` | `Overlay.cs`, right-click menu | Panel menu item. |
+| `Overlay settings...` | `Overlay.cs`, right-click menu | Opens the overlay window on the desktop tab. |
+| `Hide ({0} shows it again)` | `Overlay.cs`, right-click menu | {0} = key combo. |
+| `Turn off the desktop overlay` | `Overlay.cs`, right-click menu | Unticks Show the desktop overlay. |
+
 ## Open (added in v1.0.31, GPU Curve Lab card)
 
 | Key (English) | Where | Context |

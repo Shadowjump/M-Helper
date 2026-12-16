@@ -21,6 +21,8 @@ namespace MHelper
         public double? Fps;
         public string Api = "";
         public int GamePid;
+        public double? RamUsedGB, RamPercent;
+        public bool GpuAsleep;   // NVIDIA dGPU present but sleeping (desktop overlay shows "asleep" instead of waking it)
     }
 
     // ---- Real-time ETW on Microsoft-Windows-DxgKrnl, Present_Info (id 184): presents per process ----
@@ -509,6 +511,8 @@ namespace MHelper
         private readonly OvlEtwFps _etw = OvlEtwFps.Shared;
         private int _etwId;
         private readonly OvlGpuProbe _gpu = new OvlGpuProbe();
+        private const double GpuAwakeHoldSec = 5.0;   // dGPU awake this long in a row before NVML is touched (see Sample)
+        private double _gpuD0Since = -1;
         private readonly OvlApiDetector _api = new OvlApiDetector();
         private readonly Queue<Win> _win = new Queue<Win>();
         private readonly Dictionary<uint, string> _names = new Dictionary<uint, string>();
@@ -518,10 +522,28 @@ namespace MHelper
         private double _last;
         private bool _started;
         private readonly uint _self = (uint)Process.GetCurrentProcess().Id;
+        private bool _wantFps = true;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct MEMSTAT { public uint Length, Load; public ulong TotalPhys, AvailPhys, TotalPage, AvailPage, TotalVirt, AvailVirt, AvailExt; }
+        [DllImport("kernel32.dll")] private static extern bool GlobalMemoryStatusEx(ref MEMSTAT m);
+
+        /// <summary>Desktop overlay wants GPU values without a game in front (read only while the dGPU is awake, never wakes it).</summary>
+        public bool DeskGpu;
 
         public bool Started { get { return _started; } }
         public string EtwError { get { return _etw.Error; } }
         public bool EtwRunning { get { return _etw.IsRunning; } }
+
+        /// <summary>FPS / game detection (ETW) only while the in-game overlay runs.</summary>
+        public void SetWantFps(bool want)
+        {
+            if (want == _wantFps) return;
+            _wantFps = want;
+            if (!_started) return;
+            if (want) { _etwId = _etw.Acquire(); _win.Clear(); }
+            else { _etw.Release(_etwId); _etwId = 0; _win.Clear(); }
+        }
 
         public void Start()
         {
@@ -529,7 +551,7 @@ namespace MHelper
             _started = true;
             _cpu = new OvlCpuMeter();
             _win.Clear();
-            _etwId = _etw.Acquire();
+            _etwId = _wantFps ? _etw.Acquire() : 0;
             _sw = Stopwatch.StartNew();
             _last = 0;
         }
@@ -540,7 +562,8 @@ namespace MHelper
             _started = false;
             _etw.Release(_etwId);
             _etwId = 0;
-            _gpu.Shutdown();
+            if (_gpu.NvmlActive && _gpu.PowerState() == 1) _gpu.Shutdown();   // asleep: stays open for the next Start (closing would wake it)
+            _gpuD0Since = -1;
             if (_cpu != null) { _cpu.Close(); _cpu = null; }
             _win.Clear();
             _names.Clear();
@@ -579,7 +602,18 @@ namespace MHelper
             double now = _sw.Elapsed.TotalSeconds;
             double dt = Math.Max(0.05, now - _last);
             _last = now;
-            _win.Enqueue(new Win { Dt = dt, Counts = _etw.Drain(_etwId) });
+            try
+            {
+                MEMSTAT m = new MEMSTAT { Length = (uint)Marshal.SizeOf(typeof(MEMSTAT)) };
+                if (GlobalMemoryStatusEx(ref m) && m.TotalPhys > 0)
+                {
+                    double used = m.TotalPhys - m.AvailPhys;
+                    s.RamUsedGB = used / 1073741824.0;
+                    s.RamPercent = used * 100.0 / m.TotalPhys;
+                }
+            }
+            catch { }
+            _win.Enqueue(new Win { Dt = dt, Counts = _etwId != 0 ? _etw.Drain(_etwId) : new Dictionary<uint, int>() });
             double span = 0;
             foreach (Win w in _win) span += w.Dt;
             // ~2 s window: one late/early ETW batch moves the reading by ~10%, not to 0 or double
@@ -621,15 +655,24 @@ namespace MHelper
 
             if (_cpu != null) { s.CpuPercent = _cpu.Read(); s.CpuPowerW = _cpu.PowerW; }
 
-            // GPU: only with a game in front (the overlay draws nothing for a background presenter) AND the dGPU awake (D0)
-            if (game != 0 && game == fg && _gpu.PowerState() == 1)
+            // GPU: only with a game in front (the in-game overlay draws nothing for a background presenter) or for the
+            // desktop overlay, AND only once the dGPU has been awake (D0) GpuAwakeHoldSec in a row. A18 Hybrid 12-16:
+            // the idle card wakes by itself for 1-3 s now and then; nvmlInit on a sleeping card and nvmlShutdown while it
+            // is D3 both wake it, so "read whenever D0" + "shut down when not" kept it awake in a loop. Reads while D0
+            // do not hold it awake (D3 ~1 s after a read). So NVML is closed only while the card is awake anyway.
+            bool wantGpu = (game != 0 && game == fg) || DeskGpu;
+            int ps = wantGpu || _gpu.NvmlActive ? _gpu.PowerState() : -2;
+            if (ps == 1) { if (_gpuD0Since < 0) _gpuD0Since = now; }
+            else _gpuD0Since = -1;
+            if (wantGpu && ps == 1 && now - _gpuD0Since >= GpuAwakeHoldSec)
             {
                 int? t; double? p, v;
                 if (_gpu.Read(out t, out p, out v)) { s.GpuTempC = t; s.GpuPowerW = p; s.VramGB = v; }
             }
             else
             {
-                _gpu.Shutdown();
+                if (ps == 1) _gpu.Shutdown();
+                s.GpuAsleep = wantGpu && ps >= 1;   // D1-D3, or a short wake of an idle card; -1 / -2 = unknown or no NVIDIA GPU
             }
             return s;
         }

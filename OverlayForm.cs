@@ -6,7 +6,8 @@ using MHelper.Hardware;
 
 namespace MHelper
 {
-    // Settings window for the in-game stats overlay. Every change is saved and applied to the running overlay at once.
+    // Settings window for the two stats overlays (in game / floating desktop), one tab each; the look (font, size,
+    // colours) is shared. Every change is saved and applied to the running overlay at once.
     public sealed class OverlayForm : Form
     {
         private static readonly Color BgWindow = Color.FromArgb(24, 26, 31);
@@ -28,12 +29,14 @@ namespace MHelper
         private bool _recording;
         private Button _btnHotkey;
         private bool _dirty;
+        private bool _desk;   // which overlay the window edits
 
-        private CheckBox _chkEnabled, _chkHotkey, _chkPerItem, _chkApi;
+        private CheckBox _chkEnabled, _chkHotkey, _chkPerItem, _chkApi, _chkPin;
         private CheckBox[] _chkItem = new CheckBox[OvlConfig.ItemCount];
         private Button[] _swItem = new Button[OvlConfig.ItemCount];
-        private Button[] _swRow = new Button[3];
-        private Button _btnLeft, _btnRight, _btnHalf, _btnOne;
+        private Button[] _swRow = new Button[OvlConfig.RowCount];
+        private Label _lblFpsRow, _lblPosition;
+        private Button _btnLeft, _btnRight, _btnHalf, _btnOne, _btnResetPos, _tabGame, _tabDesk;
         private ModernSlider _sliderFont, _sliderOpacity;
         private readonly Button[] _btnFont = new Button[3];
         private PictureBox _preview;
@@ -43,17 +46,19 @@ namespace MHelper
         private int S(int px) { return (int)Math.Round(px * _dpi); }
 
         /// <summary>onChanged runs after every change (MainForm calls OverlayService.ApplySettings there).</summary>
-        public OverlayForm(AppSettings settings, Action onChanged) : this(settings, onChanged, null) { }
+        public OverlayForm(AppSettings settings, Action onChanged) : this(settings, onChanged, null, false) { }
 
-        /// <summary>Same, but applies the changes to the service directly and can show its status (FPS/hotkey problems).</summary>
-        internal OverlayForm(AppSettings settings, OverlayService service) : this(settings, null, service) { }
+        /// <summary>Same, but applies the changes to the service directly and can show its status (FPS/hotkey problems).
+        /// desk: open on the desktop overlay tab.</summary>
+        internal OverlayForm(AppSettings settings, OverlayService service, bool desk) : this(settings, null, service, desk) { }
 
-        private OverlayForm(AppSettings settings, Action onChanged, OverlayService service)
+        private OverlayForm(AppSettings settings, Action onChanged, OverlayService service, bool desk)
         {
             UiFit.Hook(this);
             _settings = settings;
             _onChanged = onChanged;
             _service = service;
+            _desk = desk;
 
             AutoScaleMode = AutoScaleMode.None;
             _dpi = UiDpi.GetScale(this);
@@ -108,7 +113,7 @@ namespace MHelper
             var hdr = new Panel { Location = new Point(1, 1), Size = new Size(ClientSize.Width - 2, S(40)), BackColor = BgWindow };
             var lblHdr = new Label
             {
-                Text = L.T("In-game overlay"),
+                Text = L.T("Stats overlay"),
                 Font = UiFonts.SubWindowTitle,
                 ForeColor = TextPrimary,
                 Location = new Point(pad - 1, S(10)),
@@ -137,23 +142,43 @@ namespace MHelper
 
             int y = hdr.Bottom + S(4);
 
-            // --- CARD 1: ON / POSITION ---
+            // --- TABS: which overlay ---
+            int tabW = (w - S(8)) / 2;
+            _tabGame = CreateButton(L.T("In game"), pad, y, tabW, S(30));
+            _tabDesk = CreateButton(L.T("Desktop (floating)"), pad + tabW + S(8), y, w - tabW - S(8), S(30));
+            _tabGame.Click += delegate { SetMode(false); };
+            _tabDesk.Click += delegate { SetMode(true); };
+            Controls.Add(_tabGame);
+            Controls.Add(_tabDesk);
+            y += S(30) + S(10);
+
+            // --- CARD 1: ON / POSITION (one set of controls, filled per tab by LoadMode) ---
             var c1 = CreateCard(pad, y, w, S(160), L.T("OVERLAY"));
             _chkEnabled = CreateCheck(L.T("Show the stats overlay"), cpad, S(30));
-            _chkEnabled.Checked = cfg.Enabled;
-            _chkEnabled.CheckedChanged += delegate { if (!_loading) Change("Ovl.Enabled", _chkEnabled.Checked, _chkEnabled.Checked ? L.T("Overlay on.") : L.T("Overlay off.")); };
+            _chkEnabled.CheckedChanged += delegate { if (!_loading) Change(K("Enabled"), _chkEnabled.Checked, _chkEnabled.Checked ? L.T("Overlay on.") : L.T("Overlay off.")); };
             _chkHotkey = CreateCheck(L.T("Show / hide with a hotkey"), cpad, S(56));
-            _chkHotkey.Checked = cfg.Hotkey;
-            _chkHotkey.CheckedChanged += delegate { if (!_loading) Change("Ovl.Hotkey", _chkHotkey.Checked, _chkHotkey.Checked ? L.T("Hotkey on.") : L.T("Hotkey off.")); };
-            _btnHotkey = CreateButton(OvlConfig.HotkeyText(cfg.HotkeyMods, cfg.HotkeyVk), S(250), S(52), inner - S(250) + cpad, S(28));
+            _chkHotkey.CheckedChanged += delegate { if (!_loading) Change(K("Hotkey"), _chkHotkey.Checked, _chkHotkey.Checked ? L.T("Hotkey on.") : L.T("Hotkey off.")); };
+            _btnHotkey = CreateButton("", S(250), S(52), inner - S(250) + cpad, S(28));
             _btnHotkey.Click += delegate { StartRecording(); };
             c1.Controls.AddRange(new Control[] { _chkEnabled, _chkHotkey, _btnHotkey });
 
-            c1.Controls.Add(MutedLabel(L.T("Position"), cpad, S(92)));
+            _lblPosition = MutedLabel(L.T("Position"), cpad, S(92));
+            c1.Controls.Add(_lblPosition);
             _btnLeft = CreateButton(L.T("Top left"), S(110), S(86), S(100), S(28));
             _btnRight = CreateButton(L.T("Top right"), S(216), S(86), S(100), S(28));
             _btnLeft.Click += delegate { SetPosition(false); };
             _btnRight.Click += delegate { SetPosition(true); };
+            // Desktop tab: same row holds the pin and the position reset.
+            _chkPin = CreateCheck(L.T("Keep on top of other windows"), cpad, S(92));
+            _chkPin.CheckedChanged += delegate { if (!_loading) Change("Desk.Pinned", _chkPin.Checked, _chkPin.Checked ? L.T("Kept on top.") : L.T("Not kept on top.")); };
+            int rpW = Math.Max(S(120), TextRenderer.MeasureText(L.T("Reset position"), UiFonts.Semibold84).Width + S(20));
+            _btnResetPos = CreateButton(L.T("Reset position"), inner + cpad - rpW, S(86), rpW, S(28));
+            _btnResetPos.Click += delegate
+            {
+                if (_service != null) _service.ResetDeskPosition();
+                ShowStatus(L.T("Moved back to the top-right corner."), false);
+            };
+            c1.Controls.AddRange(new Control[] { _chkPin, _btnResetPos });
             c1.Controls.Add(MutedLabel(L.T("Update every"), cpad, S(126)));
             _btnHalf = CreateButton("0.5 s", S(110), S(120), S(100), S(28));
             _btnOne = CreateButton("1 s", S(216), S(120), S(100), S(28));
@@ -188,7 +213,7 @@ namespace MHelper
             _sliderOpacity.ValueChanged += delegate
             {
                 _lblOpacity.Text = _sliderOpacity.Value + " %";
-                if (!_loading) Change("Ovl.Opacity", _sliderOpacity.Value, null);
+                if (!_loading) Change(K("Opacity"), _sliderOpacity.Value, null);
             };
             _sliderOpacity.ValueCommitted += delegate { CommitSave(L.F("Background {0} %.", _sliderOpacity.Value)); };
             c2.Controls.AddRange(new Control[] { _sliderFont, _lblFont, _sliderOpacity, _lblOpacity });
@@ -201,13 +226,16 @@ namespace MHelper
             y += c2.Height + S(10);
 
             // --- CARD 3: ITEMS + COLOURS ---
-            var c3 = CreateCard(pad, y, w, S(166), L.T("ROWS, ITEMS AND COLOURS"));
+            var c3 = CreateCard(pad, y, w, S(198), L.T("ROWS, ITEMS AND COLOURS"));
             int cellW = S(124), cellX0 = cpad + S(42);
-            string[] rowNames = { "CPU", "GPU", "FPS" };
-            for (int r = 0; r < 3; r++)
+            // Shown order CPU, GPU, RAM, FPS; stored rows are CPU, GPU, FPS, RAM (see OvlConfig).
+            string[] rowNames = { "CPU", "GPU", "FPS", "RAM" };
+            for (int r = 0; r < OvlConfig.RowCount; r++)
             {
-                int ry = S(30) + r * S(32);
-                c3.Controls.Add(new Label { Text = rowNames[r], Font = UiFonts.Semibold85, ForeColor = TextMuted, Location = new Point(cpad, ry + S(5)), AutoSize = true, UseMnemonic = false });
+                int ry = S(30) + ShownRow(r) * S(32);
+                var lbl = new Label { Text = rowNames[r], Font = UiFonts.Semibold85, ForeColor = TextMuted, Location = new Point(cpad, ry + S(5)), AutoSize = true, UseMnemonic = false };
+                if (r == OvlConfig.RowFps) _lblFpsRow = lbl;
+                c3.Controls.Add(lbl);
                 int row = r;
                 _swRow[r] = CreateSwatch(inner + cpad - S(26), ry + S(2));
                 _swRow[r].Click += delegate { PickRowColor(row); };
@@ -216,8 +244,8 @@ namespace MHelper
             for (int i = 0; i < OvlConfig.ItemCount; i++)
             {
                 int row = OvlConfig.RowOf(i);
-                int col = i < 3 ? i : (i < 6 ? i - 3 : 0);
-                int cx = cellX0 + col * cellW, cy = S(30) + row * S(32) + S(2);
+                int col = i < 3 ? i : (i < 6 ? i - 3 : (i == OvlConfig.ItemFps ? 0 : i - OvlConfig.ItemRamUsed));
+                int cx = cellX0 + col * cellW, cy = S(30) + ShownRow(row) * S(32) + S(2);
                 int item = i;
                 _chkItem[i] = CreateCheck(OvlConfig.ItemTitles[i], cx, cy + S(2));
                 Size pref = _chkItem[i].PreferredSize;
@@ -226,18 +254,17 @@ namespace MHelper
                     _chkItem[i].AutoSize = false;
                     _chkItem[i].Size = new Size(cellW - S(32), pref.Height);
                 }
-                _chkItem[i].Checked = cfg.On[i];
-                _chkItem[i].CheckedChanged += delegate { if (!_loading) Change("Ovl." + OvlConfig.ItemNames[item], _chkItem[item].Checked, null); };
+                _chkItem[i].CheckedChanged += delegate { if (!_loading) Change(K(OvlConfig.ItemNames[item]), _chkItem[item].Checked, null); };
                 _swItem[i] = CreateSwatch(cx + cellW - S(30), cy);
                 _swItem[i].Click += delegate { PickItemColor(item); };
                 c3.Controls.Add(_chkItem[i]);
                 c3.Controls.Add(_swItem[i]);
             }
-            _chkApi = CreateCheck(L.T("Graphics API name"), cellX0 + cellW, S(30) + 2 * S(32) + S(4));
+            _chkApi = CreateCheck(L.T("Graphics API name"), cellX0 + cellW, S(30) + ShownRow(OvlConfig.RowFps) * S(32) + S(4));
             _chkApi.Checked = cfg.ShowApi;
             _chkApi.CheckedChanged += delegate { if (!_loading) Change("Ovl.ShowApi", _chkApi.Checked, null); };
             c3.Controls.Add(_chkApi);
-            _chkPerItem = CreateCheck(L.T("A different colour for each item"), cpad, S(30) + 3 * S(32) + S(4));
+            _chkPerItem = CreateCheck(L.T("A different colour for each item"), cpad, S(30) + OvlConfig.RowCount * S(32) + S(4));
             _chkPerItem.Checked = cfg.PerItem;
             _chkPerItem.CheckedChanged += delegate
             {
@@ -263,9 +290,54 @@ namespace MHelper
             y += S(28);
 
             _loading = false;
+            LoadMode();
+            UiScroll.SetHeight(this, y, null);
+        }
+
+        // Row position on screen: CPU, GPU, RAM, FPS.
+        private static int ShownRow(int row)
+        {
+            switch (row)
+            {
+                case OvlConfig.RowCpu: return 0;
+                case OvlConfig.RowGpu: return 1;
+                case OvlConfig.RowRam: return 2;
+                default: return 3;
+            }
+        }
+
+        // Settings key of the overlay this tab edits.
+        private string K(string name) { return OvlConfig.Prefix(_desk) + name; }
+
+        private void SetMode(bool desk)
+        {
+            if (_recording) return;
+            _desk = desk;
+            LoadMode();
+            ShowStatus("", false);
+        }
+
+        // Fills the per-overlay controls from the settings of the selected tab.
+        private void LoadMode()
+        {
+            OvlConfig c = OvlConfig.Read(_settings, _desk);
+            _loading = true;
+            Mark(_tabGame, !_desk); Mark(_tabDesk, _desk);
+            _chkEnabled.Text = _desk ? L.T("Show the desktop overlay") : L.T("Show the stats overlay");
+            _chkEnabled.Checked = c.Enabled;
+            _chkHotkey.Checked = c.Hotkey;
+            _btnHotkey.Text = OvlConfig.HotkeyText(c.HotkeyMods, c.HotkeyVk);
+            _lblPosition.Visible = _btnLeft.Visible = _btnRight.Visible = !_desk;
+            _chkPin.Visible = _btnResetPos.Visible = _desk;
+            _chkPin.Checked = c.Pinned;
+            _sliderOpacity.Value = c.Opacity;
+            _lblOpacity.Text = c.Opacity + " %";
+            for (int i = 0; i < OvlConfig.ItemCount; i++) _chkItem[i].Checked = c.On[i];
+            bool fps = !_desk;
+            _lblFpsRow.Visible = _chkItem[OvlConfig.ItemFps].Visible = _chkApi.Visible = fps;
+            _loading = false;
             RefreshColors();
             RefreshSegments();
-            UiScroll.SetHeight(this, y, null);
         }
 
         // ---- hotkey recorder: click the button, press the combo (Esc cancels) ----
@@ -283,7 +355,7 @@ namespace MHelper
         private void StopRecording(string msg)
         {
             _recording = false;
-            OvlConfig c = OvlConfig.Read(_settings);
+            OvlConfig c = OvlConfig.Read(_settings, _desk);
             _btnHotkey.Text = OvlConfig.HotkeyText(c.HotkeyMods, c.HotkeyVk);
             _btnHotkey.ForeColor = TextPrimary;
             if (msg == null) { Apply(); ShowStatus("", false); }
@@ -306,9 +378,15 @@ namespace MHelper
                     return true;
                 }
                 int m = ((mods & Keys.Alt) != 0 ? 1 : 0) | ((mods & Keys.Control) != 0 ? 2 : 0) | ((mods & Keys.Shift) != 0 ? 4 : 0);
-                _settings.SetExtra("Ovl.HotkeyMods", m);
-                _settings.SetExtra("Ovl.HotkeyVk", (int)key);
-                if (!_chkHotkey.Checked) { _loading = true; _chkHotkey.Checked = true; _loading = false; _settings.SetExtra("Ovl.Hotkey", true); }
+                OvlConfig other = OvlConfig.Read(_settings, !_desk);
+                if (other.HotkeyMods == m && other.HotkeyVk == (int)key)
+                {
+                    ShowStatus(_desk ? L.T("The in-game overlay already uses that key. Pick another one.") : L.T("The desktop overlay already uses that key. Pick another one."), true);
+                    return true;
+                }
+                _settings.SetExtra(K("HotkeyMods"), m);
+                _settings.SetExtra(K("HotkeyVk"), (int)key);
+                if (!_chkHotkey.Checked) { _loading = true; _chkHotkey.Checked = true; _loading = false; _settings.SetExtra(K("Hotkey"), true); }
                 string text = OvlConfig.HotkeyText(m, (int)key);
                 StopRecording(text);
                 CommitSave(L.F("Hotkey set to {0}.", text));
@@ -351,7 +429,7 @@ namespace MHelper
 
         private void ShowStatus(string msg, bool warn)
         {
-            string svc = _service != null ? _service.Status : "";
+            string svc = _service != null ? _service.StatusOf(_desk) : "";
             if (svc.Length > 0 && !warn) { _lblStatus.Text = svc; _lblStatus.ForeColor = AccentAmber; return; }
             _lblStatus.Text = msg;
             _lblStatus.ForeColor = warn ? AccentAmber : AccentGreen;
@@ -372,13 +450,13 @@ namespace MHelper
             using (var sky = new System.Drawing.Drawing2D.LinearGradientBrush(r, Color.FromArgb(150, 190, 225), Color.FromArgb(60, 70, 60), 90f))
                 g.FillRectangle(sky, r);
             using (var sun = new SolidBrush(Color.FromArgb(235, 240, 245))) g.FillEllipse(sun, r.Width * 2 / 3, -r.Height / 3, r.Height, r.Height);
-            OvlConfig c = OvlConfig.Read(_settings);
-            var snap = new OvlSnapshot { CpuPercent = 37, GpuTempC = 68, GpuPowerW = 112, VramGB = 6.4, CpuPowerW = 54, Fps = 144, Api = "DX12" };
+            OvlConfig c = OvlConfig.Read(_settings, _desk);
+            var snap = new OvlSnapshot { CpuPercent = 37, GpuTempC = 68, GpuPowerW = 112, VramGB = 6.4, CpuPowerW = 54, Fps = 144, Api = "DX12", RamUsedGB = 11.8, RamPercent = 37 };
             List<List<OvlSeg>> rows = OverlayService.Compose(c, snap, 78, 54);
             if (rows.Count == 0) return;
             using (Bitmap b = _prevPainter.Draw(rows, c, 0))
             {
-                int x = c.Right ? r.Width - b.Width - S(8) : S(8);
+                int x = c.Right || _desk ? r.Width - b.Width - S(8) : S(8);
                 g.DrawImageUnscaled(b, x, S(6));
             }
         }
@@ -392,14 +470,14 @@ namespace MHelper
 
         private void SetInterval(int ms)
         {
-            _settings.SetExtra("Ovl.Interval", ms);
+            _settings.SetExtra(K("Interval"), ms);
             RefreshSegments();
             CommitSave(ms == 500 ? L.T("Updating every 0.5 s.") : L.T("Updating every 1 s."));
         }
 
         private void RefreshSegments()
         {
-            OvlConfig c = OvlConfig.Read(_settings);
+            OvlConfig c = OvlConfig.Read(_settings, _desk);
             Mark(_btnLeft, !c.Right); Mark(_btnRight, c.Right);
             Mark(_btnHalf, c.IntervalMs == 500); Mark(_btnOne, c.IntervalMs != 500);
             for (int i = 0; i < _btnFont.Length; i++) Mark(_btnFont[i], OvlFonts.Keys[i] == c.FontKey);
@@ -416,16 +494,16 @@ namespace MHelper
 
         private void RefreshColors()
         {
-            OvlConfig c = OvlConfig.Read(_settings);
-            for (int r = 0; r < 3; r++)
+            OvlConfig c = OvlConfig.Read(_settings, _desk);
+            for (int r = 0; r < OvlConfig.RowCount; r++)
             {
                 _swRow[r].BackColor = c.RowColor[r];
-                _swRow[r].Visible = !c.PerItem;
+                _swRow[r].Visible = !c.PerItem && (r != OvlConfig.RowFps || !_desk);
             }
             for (int i = 0; i < OvlConfig.ItemCount; i++)
             {
                 _swItem[i].BackColor = c.ColorOf(i);
-                _swItem[i].Visible = c.PerItem;
+                _swItem[i].Visible = c.PerItem && (i != OvlConfig.ItemFps || !_desk);
             }
         }
 
