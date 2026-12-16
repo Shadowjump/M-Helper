@@ -242,6 +242,7 @@ namespace MHelper
                     case 'r': sb.Append('\r'); break;
                     case 't': sb.Append('\t'); break;
                     case 'u':
+                        if (i + 4 > s.Length) throw new FormatException("Short \\u escape at " + i);
                         sb.Append((char)int.Parse(s.Substring(i, 4), NumberStyles.HexNumber, CultureInfo.InvariantCulture));
                         i += 4;
                         break;

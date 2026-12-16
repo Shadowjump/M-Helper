@@ -329,6 +329,7 @@ namespace MHelper
             _chkGameAc = CreateCheck(L.T("Only plugged in"), btnGames.Right + S(10), S(29));
             _pnlGame.Controls.AddRange(new Control[] { _lblGameProfile, btnUse, btnGames, _chkGameAc });
             var tip = new ToolTip();
+            Disposed += delegate { tip.Dispose(); };
             tip.SetToolTip(btnUse, L.T("Set things up the way you like to play (mode, fans, undervolt, CPU limits), then click this."));
             tip.SetToolTip(btnGames, L.T("See which programs were detected as games, or add one yourself."));
         }

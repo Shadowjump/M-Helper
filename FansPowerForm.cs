@@ -1682,6 +1682,7 @@ namespace MHelper
                     _btnResetAuto.Location = new Point(autoX, S(186));
                     _btnResetAuto.Size = new Size(_fanCardW - _fanCpad - autoX, S(30));
                 }
+                UiFit.Apply(_btnResetAuto);   // the narrow curve-tab size needs its own text fit
             }
             UpdateManualFanLabels();
             if (_lblFanResult != null)

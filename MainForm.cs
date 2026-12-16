@@ -131,6 +131,13 @@ namespace MHelper
             }
         }
 
+        // Submenu arrows: light on the dark menu (the default draws them black).
+        protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
+        {
+            e.ArrowColor = e.Item != null && !e.Item.Enabled ? TextDisabled : TextNormal;
+            base.OnRenderArrow(e);
+        }
+
         protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
         {
             var r = new Rectangle(0, 0, e.AffectedBounds.Width - 1, e.AffectedBounds.Height - 1);
@@ -1956,10 +1963,11 @@ namespace MHelper
             bool showRgbQuick = c.ShowKeyboardRgb && _rgb != null && _rgb.IsSupported;
             if (_miSepRgb != null) _miSepRgb.Visible = showRgbQuick;
             if (_miRgbOff != null) _miRgbOff.Visible = showRgbQuick;
-            if (_miSepBattery != null) _miSepBattery.Visible = c.ShowBatteryLimit;
-            if (_miBat60 != null) _miBat60.Visible = c.ShowBatteryLimit;
-            if (_miBat80 != null) _miBat80.Visible = c.ShowBatteryLimit;
-            if (_miBat100 != null) _miBat100.Visible = c.ShowBatteryLimit;
+            bool trayBat = c.ShowBatteryLimit && (_acpi == null || _acpi.HasChargeLimit);   // same rule as the battery card
+            if (_miSepBattery != null) _miSepBattery.Visible = trayBat;
+            if (_miBat60 != null) _miBat60.Visible = trayBat;
+            if (_miBat80 != null) _miBat80.Visible = trayBat;
+            if (_miBat100 != null) _miBat100.Visible = trayBat;
 
             if (Visible)
             {

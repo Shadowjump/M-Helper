@@ -70,7 +70,13 @@ namespace MHelper
             Font = UiFonts.DialogBody;
             DoubleBuffered = true;
             KeyPreview = true;
-            KeyDown += (s, e) => { if (e.KeyCode == Keys.Escape && !_busyServices) Close(); };
+            KeyDown += (s, e) =>
+            {
+                if (e.KeyCode != Keys.Escape || _busyServices) return;
+                var cb = ActiveControl as ComboBox;
+                if (cb != null && cb.DroppedDown) return;   // Esc only closes the open list
+                Close();
+            };
             ClientSize = new Size(S(436), S(320));
 
             BuildUi();
@@ -342,6 +348,22 @@ namespace MHelper
                     });
                 };
                 cardOled.Controls.AddRange(new Control[] { _chkPixelShift, _cmbShiftMin, lblShiftMin, lblOledNote, _chkShiftScreen, lblScreenNote, _btnShiftTest });
+                if (OledCare.Shared.TestRunning)
+                {
+                    // Reopened while a test from before is still running: same state as during our own test.
+                    _btnShiftTest.Enabled = false;
+                    _chkShiftScreen.Enabled = false;
+                    var wait = new System.Windows.Forms.Timer { Interval = 500 };
+                    wait.Tick += delegate
+                    {
+                        if (IsDisposed || OledCare.Shared.TestRunning) return;
+                        wait.Stop();
+                        _btnShiftTest.Enabled = true;
+                        _chkShiftScreen.Enabled = true;
+                    };
+                    Disposed += delegate { wait.Stop(); wait.Dispose(); };
+                    wait.Start();
+                }
                 Controls.Add(cardOled);
                 y += cardOled.Height + S(10);
             }

@@ -33,7 +33,7 @@ namespace MHelper
 
             // Startup: put the laptop in the state chosen for the current power source.
             var t = new System.Windows.Forms.Timer { Interval = 1500 };
-            t.Tick += delegate { t.Stop(); t.Dispose(); CheckPowerSource(true); ApplyGpuTuningAsync(0); };
+            t.Tick += delegate { t.Stop(); t.Dispose(); if (IsDisposed) return; CheckPowerSource(true); ApplyGpuTuningAsync(0); };
             t.Start();
         }
 

@@ -164,6 +164,7 @@ namespace MHelper
                 ForeColor = TextMuted,
                 Location = new Point(cpad, S(110)),
                 Size = new Size(w - cpad * 2, S(18)),
+                AutoEllipsis = true,   // long translations: "..." and the full text on hover, not a cut-off line
                 UseMnemonic = false
             };
             cardMain.Controls.AddRange(new Control[] { _chkEnabled, _chkOsd, _chkMicLed, _lblMsi });
@@ -284,6 +285,7 @@ namespace MHelper
             _lblStatus.Location = new Point(pad, fy);
             fy += S(28);
             UiScroll.SetHeight(this, fy, null);
+            UiFit.Apply(this);   // the rows were just rebuilt: fit their (translated) text again
             ResumeLayout(true);
             Invalidate();
         }

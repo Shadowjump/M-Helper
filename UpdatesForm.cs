@@ -178,6 +178,7 @@ namespace MHelper
             _busy = true;
             _btnRecheck.Enabled = false;
             _btnDownload.Enabled = false;
+            _btnDownload.BackColor = BgButton;   // not blue while there's nothing to download
             _lblVerdict.Text = L.T("Checking...");
             _lblVerdict.ForeColor = TextMuted;
             SetStatus(L.T("Checking MSI's website..."), false);
@@ -260,6 +261,9 @@ namespace MHelper
                 _scroll.Controls.RemoveAt(i);
                 c.Dispose();
             }
+
+            for (int i = _cardDrivers.Controls.Count - 1; i >= 0; i--)   // the last check's note goes in every case
+                if (_cardDrivers.Controls[i].Tag as string == "hint") { Control o = _cardDrivers.Controls[i]; _cardDrivers.Controls.RemoveAt(i); o.Dispose(); }
 
             if (err != null || r.Drivers.Count == 0)
             {
