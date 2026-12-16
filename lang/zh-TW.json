@@ -585,6 +585,7 @@
   "MSI sent a driver list M-Helper could not read.": "MSI 傳回了 M-Helper 無法讀取的驅動程式清單。",
   "MSI has no support page for this model.": "MSI 沒有此型號的支援頁面。",
   "MSI's website refused the request (HTTP {0}).": "MSI 網站拒絕了要求（HTTP {0}）。",
+  "MSI blocked this connection (HTTP 403). Using a VPN?": "MSI 封鎖了此連線（HTTP 403）。是否正在使用 VPN?",
   "MSI's website did not answer in time.": "MSI 網站未及時回應。",
   "Could not reach MSI's website. Check your internet connection.": "無法連線到 MSI 網站。請檢查你的網際網路連線。",
   "Could not reach MSI's website.": "無法連線到 MSI 網站。",

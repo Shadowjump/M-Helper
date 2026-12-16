@@ -135,10 +135,21 @@ namespace MHelper
             return r;
         }
 
+        // MSI's CDN sometimes refuses one request (HTTP 403) and lets the next one through: one more try after a pause.
         private static bool Fetch(string slug, string type, out string json, out string error)
+        {
+            int status;
+            if (FetchOnce(slug, type, out json, out error, out status)) return true;
+            if (status != 403) return false;
+            System.Threading.Thread.Sleep(1500);
+            return FetchOnce(slug, type, out json, out error, out status);
+        }
+
+        private static bool FetchOnce(string slug, string type, out string json, out string error, out int status)
         {
             json = null;
             error = null;
+            status = 0;
             try
             {
                 ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
@@ -180,9 +191,13 @@ namespace MHelper
                 var h = ex.Response as HttpWebResponse;
                 if (h != null)
                     using (h)   // an undisposed error response keeps one of the two connections to the host
-                        error = (int)h.StatusCode == 404
-                            ? L.T("MSI has no support page for this model.")
-                            : L.F("MSI's website refused the request (HTTP {0}).", (int)h.StatusCode);
+                    {
+                        status = (int)h.StatusCode;
+                        error = status == 404 ? L.T("MSI has no support page for this model.")
+                              // 403 = MSI's CDN turned this connection away (VPNs, some networks); short: one line in the window
+                              : status == 403 ? L.T("MSI blocked this connection (HTTP 403). Using a VPN?")
+                              : L.F("MSI's website refused the request (HTTP {0}).", status);
+                    }
                 else if (ex.Status == WebExceptionStatus.Timeout)
                     error = L.T("MSI's website did not answer in time.");
                 else

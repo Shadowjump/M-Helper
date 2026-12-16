@@ -585,6 +585,7 @@
   "MSI sent a driver list M-Helper could not read.": "MSI wysłało listę sterowników, której M-Helper nie może odczytać.",
   "MSI has no support page for this model.": "MSI nie ma strony wsparcia dla tego modelu.",
   "MSI's website refused the request (HTTP {0}).": "Strona MSI odrzuciła żądanie (HTTP {0}).",
+  "MSI blocked this connection (HTTP 403). Using a VPN?": "MSI zablokowało to połączenie (HTTP 403). Używasz VPN?",
   "MSI's website did not answer in time.": "Strona MSI nie odpowiedziała na czas.",
   "Could not reach MSI's website. Check your internet connection.": "Nie można połączyć się ze stroną MSI. Sprawdź połączenie z internetem.",
   "Could not reach MSI's website.": "Nie można połączyć się ze stroną MSI.",
