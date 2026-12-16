@@ -464,7 +464,7 @@ namespace MHelper.Hardware
                 return _v1 == null ? "MSI_ACPI (" + _acpiClassName + ")"
                     : "WMI data blocks, " + _v1.Describe() + ", map " + _v1Profile.Name + "; " + _v1Profile.Notes
                       + "; direct EC (charge limit, Cooler Boost, Fn/Win): "
-                      + (_ecDirect != null ? "PawnIO OK" : "off (" + (_ecDirectProblem ?? "not tried") + ")");
+                      + (_ecDirect != null ? "PawnIO OK (" + _ecDirect.Stats + ")" : "off (" + (_ecDirectProblem ?? "not tried") + ")");
             }
         }
 
@@ -634,9 +634,10 @@ namespace MHelper.Hardware
             string want = EcFirmware != null && EcFirmware.Length >= 12 ? EcFirmware.Substring(0, 12) : null;
             var got = new StringBuilder();
             bool ok = false;
-            for (int attempt = 0; attempt < 3 && !ok && want != null; attempt++)
+            // The EC can be busy at start-up (Windows' own EC traffic): up to ~2 s of tries before giving up.
+            for (int attempt = 0; attempt < 6 && !ok && want != null; attempt++)
             {
-                if (attempt > 0) Thread.Sleep(50);
+                if (attempt > 0) Thread.Sleep(attempt * 100);
                 got.Length = 0;
                 ok = RunBatchLocked(delegate
                 {
@@ -651,7 +652,7 @@ namespace MHelper.Hardware
             }
             if (!ok)
             {
-                _ecDirectProblem = got.Length == 12 ? "EC RAM firmware '" + got + "' does not match" : "EC RAM not readable";
+                _ecDirectProblem = (got.Length == 12 ? "EC RAM firmware '" + got + "' does not match" : "EC RAM not readable") + "; " + ec.Stats;
                 ec.Dispose();
                 return;
             }

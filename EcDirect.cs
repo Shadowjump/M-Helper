@@ -54,6 +54,22 @@ namespace MHelper.Hardware
         public string Problem { get; private set; }
         public bool IsOpen { get { return _dev != IntPtr.Zero; } }
 
+        // Diagnostics for the report: why reads fail on a given laptop.
+        private int _reads, _readFails, _lockTimeouts, _obfBusy, _obfDrained, _ibfTimeouts, _noReply, _disagree, _sciPending, _lastStatus = -1;
+        private const int StatusBurst = 0x10;
+        private const int StatusSciEvt = 0x20;
+
+        public string Stats
+        {
+            get
+            {
+                return string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                    "reads {0} ({1} failed), EC lock busy {2}, event pending {9}, output byte waiting {3} (cleared {4}), input busy {5}, no reply {6}, reads disagreed {7}{8}",
+                    _reads, _readFails, _lockTimeouts, _obfBusy, _obfDrained, _ibfTimeouts, _noReply, _disagree,
+                    _lastStatus >= 0 ? ", last status 0x" + _lastStatus.ToString("X2") : "", _sciPending);
+            }
+        }
+
         /// <summary>Test seam (set by reflection from a harness only): EC address -> value (-1 = failed); write ok.</summary>
         internal static Func<int, int> SimRead = null;
         internal static Func<int, int, bool> SimWrite = null;
@@ -118,6 +134,7 @@ namespace MHelper.Hardware
             {
                 // Windows' own EC driver shares these ports and ignores Access_EC: a read can catch a byte meant
                 // for it (seen as 0x90 runs in a dump). Two reads in a row must agree.
+                _reads++;
                 for (int i = 0; i < Attempts; i++)
                 {
                     int? v = ReadOnce(address);
@@ -125,9 +142,11 @@ namespace MHelper.Hardware
                     {
                         int? again = ReadOnce(address);
                         if (again.HasValue && again.Value == v.Value) return (byte?)(byte)v.Value;
+                        if (again.HasValue) _disagree++;
                     }
                     Thread.Sleep(5);
                 }
+                _readFails++;
                 return (byte?)null;
             }, null);
         }
@@ -162,7 +181,7 @@ namespace MHelper.Hardware
                 {
                     try { held = _accessEc.WaitOne(1000); }
                     catch (AbandonedMutexException) { held = true; }
-                    if (!held) return fail;
+                    if (!held) { _lockTimeouts++; return fail; }
                 }
                 return action();
             }
@@ -175,20 +194,44 @@ namespace MHelper.Hardware
 
         private int? ReadOnce(byte addr)
         {
-            // A byte still waiting in the output buffer belongs to someone else (Windows' EC driver): let it collect it.
-            if (!WaitStatus(StatusObf, false)) return null;
-            if (!WaitStatus(StatusIbf, false)) return null;
+            // The EC has an event for Windows: let Windows ask for it first (it sends its own command next).
+            if (!WaitStatus(StatusSciEvt, false)) { _sciPending++; return null; }
+            // A byte still waiting in the output buffer belongs to someone else (Windows' EC driver, e.g. an event
+            // number it asked for): let it collect it. Taking it would hand Windows our data byte as an event number.
+            if (!WaitStatus(StatusObf, false))
+            {
+                _obfBusy++;
+                if (!ClearOrphanByte()) return null;
+            }
+            if (!WaitStatus(StatusIbf, false)) { _ibfTimeouts++; return null; }
             if (!PortOut(PortCmd, CmdReadEc)) return null;
-            if (!WaitStatus(StatusIbf, false)) return null;
+            if (!WaitStatus(StatusIbf, false)) { _ibfTimeouts++; return null; }
             if (!PortOut(PortData, addr)) return null;
-            if (!WaitStatus(StatusIbf, false)) return null;
-            if (!WaitStatus(StatusObf, true)) return null;
+            if (!WaitStatus(StatusIbf, false)) { _ibfTimeouts++; return null; }
+            if (!WaitStatus(StatusObf, true)) { _noReply++; return null; }
             return PortIn(PortData);
+        }
+
+        /// <summary>
+        /// The output byte has waited the whole WaitMs and nobody took it. Windows collects its bytes within microseconds,
+        /// so with no event pending (SCI_EVT clear) and no burst mode it is a leftover: read it away once.
+        /// </summary>
+        private bool ClearOrphanByte()
+        {
+            int? st = PortIn(PortCmd);
+            if (!st.HasValue) return false;
+            _lastStatus = st.Value;
+            if ((st.Value & StatusObf) == 0) return true;
+            if ((st.Value & (StatusSciEvt | StatusBurst)) != 0) return false;
+            PortIn(PortData);
+            _obfDrained++;
+            return WaitStatus(StatusObf, false);
         }
 
         private bool WriteOnce(byte addr, byte value)
         {
             // Don't start while a byte is still waiting for whoever read last (Windows' own EC driver): let it finish.
+            if (!WaitStatus(StatusSciEvt, false)) { _sciPending++; return false; }
             if (!WaitStatus(StatusObf, false)) return false;
             if (!WaitStatus(StatusIbf, false)) return false;
             if (!PortOut(PortCmd, CmdWriteEc)) return false;
