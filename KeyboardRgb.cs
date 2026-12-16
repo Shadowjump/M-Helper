@@ -20,13 +20,6 @@ namespace MHelper.Hardware
         Wave = 4
     }
 
-    public enum KeyboardRgbSpeed
-    {
-        Slow = 0,
-        Medium = 1,
-        Fast = 2
-    }
-
     public enum KeyboardRgbKind
     {
         None = 0,
@@ -608,13 +601,34 @@ namespace MHelper.Hardware
             payload[offset + 3] = b;
         }
 
-        public bool Apply(KeyboardRgbMode mode, Color color, int brightnessPct, KeyboardRgbSpeed speed, bool saveToFlash, out string error)
+        public const int DefaultSpeedPct = 50;
+
+        /// <summary>
+        /// Effect period in keyboard ticks for a speed of 0 % (slowest) .. 100 % (fastest). The ends are the former
+        /// Slow and Fast presets; the scale between them is geometric, so 50 % is close to the former Medium.
+        /// </summary>
+        public static ushort EffectTicks(KeyboardRgbMode mode, int speedPct)
         {
-            return Apply(mode, color, brightnessPct, speed, saveToFlash, null, out error);
+            double slow, fast;
+            switch (mode)
+            {
+                case KeyboardRgbMode.Breathing: slow = 600; fast = 120; break;
+                case KeyboardRgbMode.Cycle: slow = 800; fast = 200; break;
+                case KeyboardRgbMode.Wave: slow = 600; fast = 140; break;
+                default: return 100;
+            }
+            double t = Math.Max(0, Math.Min(100, speedPct)) / 100.0;
+            return (ushort)Math.Round(slow * Math.Pow(fast / slow, t));
         }
 
+        public bool Apply(KeyboardRgbMode mode, Color color, int brightnessPct, int speedPct, bool saveToFlash, out string error)
+        {
+            return Apply(mode, color, brightnessPct, speedPct, saveToFlash, null, out error);
+        }
+
+        /// <param name="speedPct">Breathing / Cycle / Wave speed, 0 (slowest) .. 100 (fastest).</param>
         /// <param name="effectColors">Wave / Cycle colours; null or empty = rainbow. One colour = that colour fading to dark and back.</param>
-        public bool Apply(KeyboardRgbMode mode, Color color, int brightnessPct, KeyboardRgbSpeed speed, bool saveToFlash, Color[] effectColors, out string error)
+        public bool Apply(KeyboardRgbMode mode, Color color, int brightnessPct, int speedPct, bool saveToFlash, Color[] effectColors, out string error)
         {
             int bright = Math.Max(0, Math.Min(100, brightnessPct));
             if (mode == KeyboardRgbMode.Off || bright <= 0)
@@ -625,22 +639,7 @@ namespace MHelper.Hardware
             if (Kind == KeyboardRgbKind.SteelSeriesKlc)
                 return ApplyKlc(mode, color, bright, out error);
 
-            ushort ticks;
-            switch (mode)
-            {
-                case KeyboardRgbMode.Breathing:
-                    ticks = speed == KeyboardRgbSpeed.Slow ? (ushort)600 : (speed == KeyboardRgbSpeed.Fast ? (ushort)120 : (ushort)300);
-                    break;
-                case KeyboardRgbMode.Cycle:
-                    ticks = speed == KeyboardRgbSpeed.Slow ? (ushort)800 : (speed == KeyboardRgbSpeed.Fast ? (ushort)200 : (ushort)450);
-                    break;
-                case KeyboardRgbMode.Wave:
-                    ticks = speed == KeyboardRgbSpeed.Slow ? (ushort)600 : (speed == KeyboardRgbSpeed.Fast ? (ushort)140 : (ushort)300);
-                    break;
-                default:
-                    ticks = 100;
-                    break;
-            }
+            ushort ticks = EffectTicks(mode, speedPct);
 
             byte[] payload = new byte[48];
             payload[0] = (byte)mode;

@@ -133,7 +133,12 @@ On Intel laptops the same card shows **Intel CPU Tuning** instead. It uses the s
 
 Click **Keyboard RGB** on the main popup to configure MSI Mystic Light USB keyboards on demand (uses zero background memory when closed):
 - **Modes:** `Off`, `Static`, `Breath`, `Cycle`, or `Wave`.
-- **Colors & Sliders:** Pick from 8 quick presets or open **Custom Color...**, adjust brightness (`0%–100%`), and pick animation speed (`Slow` / `Medium` / `Fast`).
+- **Colors & Sliders:** Pick from 8 quick presets or open **Custom Color...**, adjust brightness (`0%–100%`), and set the Breath / Cycle / Wave speed (`0%` slowest – `100%` fastest).
+- **Lighting that follows your PC:** Three drop-downs let the lighting react while M-Helper runs:
+  - **Speed follows** – CPU load, GPU load, the higher of the two, CPU temperature, GPU temperature, or the hotter of the two. The effect runs at the Speed slider's value when idle and speeds up to `100%` at full load (or `90 °C`). Breath, Cycle and Wave only.
+  - **Brightness follows** – the same choices. The lighting starts at the Brightness slider's value and brightens to `100%` at full load (or `90 °C`).
+  - **Colour follows** – CPU, GPU or the hotter temperature. The colour goes from blue (`40 °C` and below) through green and yellow to red (`90 °C` and above). Wave and Cycle then run in that one colour.
+  - Temperatures come from the laptop's EC, like the fan curves; GPU load from Windows' GPU counters (does not wake a sleeping NVIDIA GPU). The keyboard is updated at most every 4 seconds, and only when the speed, brightness or colour actually changes. These live changes are **not saved to the keyboard's flash**: after a restart, or if M-Helper is closed, the keyboard shows what the sliders are set to.
 - **Wave / Cycle colours:** By default Wave and Cycle run through the rainbow. Click **+** to use your own colours instead (up to 6). Click a colour to change it, right-click it to remove it, or click **Rainbow** to go back. With one colour, Wave runs a single-colour band across the keyboard.
 - **Per-key keyboards:** The effect covers the whole keyboard. Different colours for individual keys aren't supported yet.
 - **Quick Off:** Right-click the M-Helper tray icon and click **Keyboard RGB: Off** at any time.
