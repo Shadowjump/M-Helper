@@ -1002,6 +1002,7 @@ namespace MHelper
                 }
                 ScheduleReapplyFnWinSwap(2500);
                 ScheduleReapplyKeyboardRgb(2500);
+                ApplyGpuTuningAsync(2500);   // skipped while the GPU sleeps or GPU Curve Lab owns the clocks
             }
         }
 

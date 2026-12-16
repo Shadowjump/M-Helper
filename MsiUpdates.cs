@@ -141,7 +141,7 @@ namespace MHelper
             error = null;
             try
             {
-                ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
+                ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
                 var req = (HttpWebRequest)WebRequest.Create(Api + Uri.EscapeDataString(slug) + "&type=" + type);
                 req.Method = "GET";
                 req.Timeout = 10000;
@@ -158,17 +158,31 @@ namespace MHelper
                 req.Headers["Accept-Encoding"] = "gzip, deflate";
                 req.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
                 using (var resp = (HttpWebResponse)req.GetResponse())
-                using (var rd = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
-                    json = rd.ReadToEnd();
+                {
+                    if (resp.ResponseUri == null || resp.ResponseUri.Scheme != Uri.UriSchemeHttps)
+                    {
+                        error = L.T("Could not reach MSI's website.");
+                        return false;
+                    }
+                    using (var rd = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                    {
+                        char[] cb = new char[4 * 1024 * 1024 + 1];   // the lists are well under 1 MB
+                        int got = 0, n;
+                        while (got < cb.Length && (n = rd.Read(cb, got, cb.Length - got)) > 0) got += n;
+                        if (got >= cb.Length) { error = L.T("Could not reach MSI's website."); return false; }
+                        json = new string(cb, 0, got);
+                    }
+                }
                 return true;
             }
             catch (WebException ex)
             {
                 var h = ex.Response as HttpWebResponse;
                 if (h != null)
-                    error = (int)h.StatusCode == 404
-                        ? L.T("MSI has no support page for this model.")
-                        : L.F("MSI's website refused the request (HTTP {0}).", (int)h.StatusCode);
+                    using (h)   // an undisposed error response keeps one of the two connections to the host
+                        error = (int)h.StatusCode == 404
+                            ? L.T("MSI has no support page for this model.")
+                            : L.F("MSI's website refused the request (HTTP {0}).", (int)h.StatusCode);
                 else if (ex.Status == WebExceptionStatus.Timeout)
                     error = L.T("MSI's website did not answer in time.");
                 else
@@ -186,7 +200,7 @@ namespace MHelper
         {
             var list = new List<MsiDownload>();
             var ser = new JavaScriptSerializer();
-            ser.MaxJsonLength = int.MaxValue;
+            ser.MaxJsonLength = 8 * 1024 * 1024;
             var root = ser.DeserializeObject(json) as Dictionary<string, object>;
             if (root == null) throw new InvalidDataException();
             var result = Get(root, "result") as Dictionary<string, object>;
@@ -210,7 +224,7 @@ namespace MHelper
                     m.Url = Str(d, "download_url");
                     m.Os = Str(d, "os");
                     long sz;
-                    long.TryParse(Str(d, "download_size"), out sz);
+                    long.TryParse(Str(d, "download_size"), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out sz);
                     m.SizeBytes = sz;
                     if (m.Title.Length > 0) list.Add(m);
                 }

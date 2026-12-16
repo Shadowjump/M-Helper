@@ -75,8 +75,26 @@ namespace MHelper
             {
                 string f = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), @"GpuCurveLab\gpu-curve.txt");
                 if (!File.Exists(f)) return false;
+                string text = null;
+                // The lab may be rewriting the file right now: share everything, retry briefly, and if it still can't be
+                // read, count the lab as in use (fail closed) rather than write over its curve.
+                for (int attempt = 0; text == null; attempt++)
+                {
+                    try
+                    {
+                        using (var fs = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                        {
+                            if (fs.Length > 65536) break;
+                            using (var sr = new StreamReader(fs)) text = sr.ReadToEnd();
+                        }
+                    }
+                    catch (FileNotFoundException) { return false; }
+                    catch (DirectoryNotFoundException) { return false; }
+                    catch (IOException) { if (attempt >= 4) break; System.Threading.Thread.Sleep(50); }
+                }
+                if (text == null) { detail = L.T("GPU Curve Lab is saving its settings."); return true; }
                 int mv = 0, mhz = 0;
-                foreach (string line in File.ReadAllLines(f))
+                foreach (string line in text.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries))
                 {
                     int i = line.IndexOf('=');
                     if (i <= 0) continue;
@@ -88,6 +106,7 @@ namespace MHelper
                 detail = L.F("GPU Curve Lab has a curve applied ({0} MHz at {1} mV). Press \"Reset to stock\" there to use M-Helper's GPU tuning again.", mhz, mv);
                 return true;
             }
+            catch (UnauthorizedAccessException) { detail = L.T("GPU Curve Lab is saving its settings."); return true; }
             catch { return false; }
         }
 
@@ -106,6 +125,9 @@ namespace MHelper
         private static string _name = "";
         private static bool _limitActive;             // -lgc sent this session and not yet reset
 
+        /// <summary>A clock limit M-Helper set (-lgc) may still be in the driver (persisted as KeyLimitActive).</summary>
+        public static bool LimitActive { get { lock (Gate) { return _limitActive; } } }
+
         private static T Fn<T>(uint id) where T : class
         {
             IntPtr p = QueryInterface(id);
@@ -123,7 +145,7 @@ namespace MHelper
         private static bool EnsureInit()
         {
             if (_gpu != IntPtr.Zero) return true;
-            if (_inited && unchecked(Environment.TickCount - _initTick) < InitRetryMs) return false;
+            if (_inited && unchecked((uint)(Environment.TickCount - _initTick)) < (uint)InitRetryMs) return false;   // uint: right across the 24.9-day TickCount wrap
             _inited = true;
             _initTick = Environment.TickCount;
             try
@@ -169,7 +191,8 @@ namespace MHelper
             rc = Fn<D_Int>(ID_CurPstate)(_gpu, out ps);
             // API not initialized / device not found / invalid or invalidated handle / not a GPU handle (e.g. after a
             // driver update): drop the handle so EnsureInit sets NVAPI up again (rate-limited).
-            if (rc == -4 || rc == -6 || rc == -8 || rc == -10 || rc == -101) _gpu = IntPtr.Zero;
+            // Returns false then (callers check _gpu == IntPtr.Zero to tell "handle lost" from "asleep").
+            if (rc == -4 || rc == -6 || rc == -8 || rc == -10 || rc == -101) { _gpu = IntPtr.Zero; return false; }
             return rc != NotPowered;
         }
 
@@ -216,7 +239,11 @@ namespace MHelper
                 try
                 {
                     int rc;
-                    if (!Awake(out rc) && !wakeIfAsleep) return info;
+                    if (!Awake(out rc))
+                    {
+                        if (_gpu == IntPtr.Zero) { error = Err(rc); return info; }
+                        if (!wakeIfAsleep) return info;
+                    }
                     IntPtr buf = Marshal.AllocHGlobal(SizeV3);
                     try
                     {
@@ -285,15 +312,16 @@ namespace MHelper
         // Asleep GPU: returns false with error == AsleepMessage (nothing woken, nothing written).
         public static bool Apply(int coreMhz, int memMhz, out string error)
         {
-            error = CurveLabNotice();
-            if (error != null) return false;
             lock (Gate)
             {
+                // Checked inside the lock: a call that waited here behind a slow nvidia-smi sees a lab that started meanwhile.
+                error = CurveLabNotice();
+                if (error != null) return false;
                 if (!EnsureInit()) { error = L.T("No laptop NVIDIA GPU found."); return false; }
                 try
                 {
                     int rc;
-                    if (!Awake(out rc)) { error = AsleepMessage; return false; }
+                    if (!Awake(out rc)) { error = _gpu == IntPtr.Zero ? Err(rc) : AsleepMessage; return false; }
                     string e;
                     GpuClockInfo info = Read(false, out e);
                     if (info == null || !info.Awake) { error = e ?? AsleepMessage; return false; }
@@ -341,15 +369,15 @@ namespace MHelper
         // asleep, because nvidia-smi would wake it.
         public static bool SetClockLimit(int? maxMhz, out string error)
         {
-            error = CurveLabNotice();
-            if (error != null) return false;
             lock (Gate)
             {
+                error = CurveLabNotice();
+                if (error != null) return false;
                 if (!EnsureInit()) { error = L.T("No laptop NVIDIA GPU found."); return false; }
                 try
                 {
                     int rc;
-                    if (!Awake(out rc)) { error = AsleepMessage; return false; }
+                    if (!Awake(out rc)) { error = _gpu == IntPtr.Zero ? Err(rc) : AsleepMessage; return false; }
                     string exe = FindSmi();
                     if (exe == null) { error = L.T("nvidia-smi not found."); return false; }
                     string args;

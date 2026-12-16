@@ -146,6 +146,10 @@ namespace MHelper
                     // GitHub redirects to its download host: never accept a hop that ends on plain http.
                     if (resp.ResponseUri == null || resp.ResponseUri.Scheme != Uri.UriSchemeHttps)
                         throw new InvalidDataException(L.T("The download link is not secure (not HTTPS)."));
+                    // ...and that stays on GitHub (github.com or its *.githubusercontent.com download hosts).
+                    string host = resp.ResponseUri.Host.ToLowerInvariant();
+                    if (host != "github.com" && !host.EndsWith(".githubusercontent.com", StringComparison.Ordinal))
+                        throw new InvalidDataException(L.T("The download was redirected away from GitHub."));
                     using (Stream rs = resp.GetResponseStream())
                         zipBytes = ReadAllCapped(rs, MaxZipBytes);
                 }
@@ -199,6 +203,8 @@ namespace MHelper
                 var newVer = new Version(fvi.FileMajorPart, fvi.FileMinorPart, fvi.FileBuildPart);
                 if (newVer != target)
                     throw new InvalidDataException(L.F("Downloaded M-Helper.exe is v{0}, expected {1}.", newVer, tag));
+                if (!string.Equals(System.Reflection.AssemblyName.GetAssemblyName(Path.Combine(dir, ExeName + ".new")).Name, "M-Helper", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException(L.T("The downloaded file is not M-Helper."));
             }
             catch (Exception ex)
             {
@@ -214,6 +220,7 @@ namespace MHelper
                 {
                     string cur = Path.Combine(dir, name);
                     string old = cur + ".old";
+                    if (AppSettings.IsReparsePointOrSymlink(old)) throw new IOException(L.F("Refusing to write over a symlink ({0}).", name + ".old"));
                     if (File.Exists(old)) File.Delete(old);
                     if (File.Exists(cur)) { File.Move(cur, old); swapped.Add(name); }
                     File.Move(cur + ".new", cur);

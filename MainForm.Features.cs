@@ -118,7 +118,7 @@ namespace MHelper
         /// <summary>Re-applies saved GPU clock offsets (quietly skipped while the GPU sleeps).</summary>
         private void ApplyGpuTuningAsync(int delayMs)
         {
-            if (!NvapiPresent || !_settings.GetExtraBool("Gpu.Enabled", false)) return;
+            if (!NvapiPresent || !_settings.GetExtraBool("Gpu.Enabled", false) || !_settings.GetExtraBool(KeyCatGpu, true)) return;
             ThreadPool.QueueUserWorkItem(delegate
             {
                 try

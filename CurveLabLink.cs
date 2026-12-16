@@ -100,9 +100,24 @@ namespace MHelper
         /// unelevated program could be named GpuCurveLab. Every candidate must be a real GpuCurveLab assembly.</summary>
         public static string FindExe()
         {
-            foreach (string p in new[] { OwnCopyPath, Path.Combine(AppDir, ExeName), TaskExe() })
-                if (IsLab(p)) return p;
-            return null;
+            // In order, and the startup-task lookup (runs schtasks) only when the first two are missing.
+            if (IsLab(OwnCopyPath)) return OwnCopyPath;
+            string next = Path.Combine(AppDir, ExeName);
+            if (IsLab(next)) return next;
+            string task = TaskExe();
+            return IsLab(task) && TaskTargetIsAdminOnly(task) ? task : null;
+        }
+
+        // M-Helper runs elevated: a path read from a scheduled task is only started when nobody but admins can change
+        // the file or its folder (anyone can register a task with this name and point it at their own exe).
+        private static bool TaskTargetIsAdminOnly(string exe)
+        {
+            try
+            {
+                if (!StartupTask.IsDirectoryAdminOnlyWritable(Path.GetDirectoryName(exe))) return false;
+                return StartupTask.HasOnlyAdminWriteAces(File.GetAccessControl(exe));
+            }
+            catch { return false; }
         }
 
         private static bool IsLab(string path)
@@ -132,9 +147,14 @@ namespace MHelper
                 };
                 using (Process p = Process.Start(psi))
                 {
-                    string xml = p.StandardOutput.ReadToEnd();
+                    // Both pipes drained in the background, so the 10 s timeout is real and a full pipe cannot block.
+                    System.Threading.Tasks.Task<string> so = p.StandardOutput.ReadToEndAsync();
+                    System.Threading.Tasks.Task<string> se = p.StandardError.ReadToEndAsync();
                     if (!p.WaitForExit(10000)) { try { p.Kill(); } catch { } return null; }
-                    if (p.ExitCode != 0) return null;
+                    if (p.ExitCode != 0 || !so.Wait(2000)) return null;
+                    string xml = so.Result;
+                    // The lab registers it to run elevated; a task that doesn't is not the lab's.
+                    if (xml.IndexOf("<RunLevel>HighestAvailable</RunLevel>", StringComparison.OrdinalIgnoreCase) < 0) return null;
                     int a = xml.IndexOf("<Command>", StringComparison.OrdinalIgnoreCase), b = xml.IndexOf("</Command>", StringComparison.OrdinalIgnoreCase);
                     if (a < 0 || b < a) return null;
                     return xml.Substring(a + 9, b - a - 9).Replace("&amp;", "&").Replace("&quot;", "\"").Replace("&apos;", "'")
@@ -184,7 +204,9 @@ namespace MHelper
                     SetForegroundWindow(h);
                     return;
                 }
-            Process.Start(new ProcessStartInfo(exe) { WorkingDirectory = Path.GetDirectoryName(exe), UseShellExecute = false });
+            // Checked again right before starting it elevated: the file may have changed since FindExe / Download.
+            if (!IsLab(exe)) throw new InvalidOperationException(L.T("the file is not GPU Curve Lab"));
+            using (Process.Start(new ProcessStartInfo(exe) { WorkingDirectory = Path.GetDirectoryName(exe), UseShellExecute = false })) { }
         }
 
         // ---------- downloading it ----------
@@ -204,7 +226,19 @@ namespace MHelper
         {
             string json;
             using (WebResponse resp = Request("https://api.github.com/repos/" + Repo + "/releases/latest").GetResponse())
-            using (var sr = new StreamReader(resp.GetResponseStream())) json = sr.ReadToEnd();
+            {
+                Uri ru = resp.ResponseUri;
+                if (ru == null || ru.Scheme != Uri.UriSchemeHttps || !string.Equals(ru.Host, "api.github.com", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException(L.T("the release check was redirected away from GitHub"));
+                using (var sr = new StreamReader(resp.GetResponseStream()))
+                {
+                    char[] cb = new char[1024 * 1024 + 1];   // a release JSON is a few KB: cap it at 1 MB
+                    int got = 0, n;
+                    while (got < cb.Length && (n = sr.Read(cb, got, cb.Length - got)) > 0) got += n;
+                    if (got >= cb.Length) throw new InvalidOperationException(L.T("the release information is too large"));
+                    json = new string(cb, 0, got);
+                }
+            }
             var rel = new JavaScriptSerializer().DeserializeObject(json) as Dictionary<string, object>;
             if (rel == null || Bool(rel, "draft") || Bool(rel, "prerelease")) return null;
             Version v;
@@ -256,7 +290,7 @@ namespace MHelper
                             dst.Write(buf, 0, n); done += n;
                             if (done > 64L * 1024 * 1024) throw new InvalidOperationException(L.T("the download is far larger than the app"));
                             int pct = total > 0 ? (int)Math.Min(100, done * 100 / total) : 0;
-                            if (pct != last) { last = pct; progress(pct); }
+                            if (pct != last) { last = pct; if (progress != null) progress(pct); }
                         }
                     }
                 }
@@ -268,15 +302,26 @@ namespace MHelper
                 AssemblyName an = AssemblyName.GetAssemblyName(tmp);
                 if (!string.Equals(an.Name, AsmName, StringComparison.OrdinalIgnoreCase) || Norm(an.Version) != r.Version)
                     throw new InvalidOperationException(L.T("the downloaded file is not GPU Curve Lab"));
+                if (AppSettings.IsReparsePointOrSymlink(exe) || AppSettings.IsReparsePointOrSymlink(tmp))
+                    throw new InvalidOperationException(L.T("the GpuCurveLab folder is a link"));
                 // Replace an older copy of ours (the lab may have been running from it: then it can only be renamed).
+                // The old copy is deleted only after the new one is in place, and put back if that fails.
+                string old = null;
                 if (File.Exists(exe))
                 {
-                    string old = exe + ".old";
+                    old = exe + ".old";
                     try { if (File.Exists(old)) File.Delete(old); } catch { old = exe + "." + DateTime.Now.Ticks + ".old"; }
                     File.Move(exe, old);
-                    try { File.Delete(old); } catch { }
                 }
-                File.Move(tmp, exe);
+                try { File.Move(tmp, exe); }
+                catch
+                {
+                    if (old != null) try { if (!File.Exists(exe)) File.Move(old, exe); } catch { }
+                    throw;
+                }
+                if (old != null) try { File.Delete(old); } catch { }
+                // M-Helper in Program Files (Run on Startup): keep the lab there admin-only too.
+                try { if (StartupTask.IsDirectoryAdminOnlyWritable(dir)) StartupTask.ApplyProtectedFileAcl(exe); } catch { }
                 return exe;
             }
             catch { try { File.Delete(tmp); } catch { } throw; }

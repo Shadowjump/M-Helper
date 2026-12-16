@@ -200,7 +200,17 @@ namespace MHelper
                 Size = new Size(iw, S(38)), UseMnemonic = false
             };
             _btnLab = CreateButton(L.T("Open GPU Curve Lab"), cpad, S(74), iw, S(30));
+            _btnLab.Enabled = false;   // until RefreshLab knows whether the lab is installed (else a click offers a download)
             _btnLab.Click += delegate { LabButton(); };
+            // Closing mid-download would leave the download thread writing with no window to report to.
+            FormClosing += (s, e) =>
+            {
+                if (_labBusy && e.CloseReason == CloseReason.UserClosing)
+                {
+                    e.Cancel = true;
+                    SetLabMessage(L.T("Wait for the GPU Curve Lab download to finish."), true);
+                }
+            };
             labCard.Controls.AddRange(new Control[] { _lblLab, _btnLab });
             Controls.Add(labCard);
             y += labCard.Height + S(10);
@@ -247,6 +257,7 @@ namespace MHelper
                 {
                     _labExe = exe;
                     if (_labBusy) return;
+                    _btnLab.Enabled = true;
                     _btnLab.Text = exe != null ? L.T("Open GPU Curve Lab") : L.T("Download GPU Curve Lab");
                     _lblLab.ForeColor = st.Mv > 0 ? TextPrimary : TextMuted;
                     _lblLab.Text = exe != null || st.Mv > 0 ? CurveLabLink.StateText(st)
@@ -425,6 +436,16 @@ namespace MHelper
                 {
                     SetBusy(false);
                     SetStatus(msg, warn);
+                    // Remember a clock limit that may still be in the driver, so a later -rgc (ApplySaved) is not skipped
+                    // after a restart. A failed -rgc (GPU asleep) keeps what was saved.
+                    bool iniActive = _settings.GetExtraBool(GpuTuning.KeyLimitActive, false);
+                    bool nowActive = GpuTuning.LimitActive || (iniActive && !ok2);
+                    if (nowActive != iniActive)
+                    {
+                        _settings.SetExtra(GpuTuning.KeyLimitActive, nowActive ? "True" : null);
+                        string se;
+                        _settings.Save(out se);
+                    }
                     if (ok1) ReadGpu(false);
                 });
             });
