@@ -48,20 +48,52 @@ namespace MHelper
 
         private ModernSlider _sliderSpeed;
         private Label _lblSpeedVal;
-        private ComboBox _cmbSpeedSrc;
         private Timer _speedCommit;
-        private ComboBox _cmbColorSrc;
-        private ComboBox _cmbBrightSrc;
 
-        private static readonly KeyboardRgbSensor[] SpeedSources =
+        // FOLLOW THE PC card.
+        private ComboBox _cmbEffectSrc;
+        private ComboBox _cmbBusyMode;
+        private ModernSlider _sliderSwitch;
+        private Label _lblSwitchVal;
+        private ComboBox _cmbSpeedSrc;
+        private ModernSlider _sliderSpeedMax;
+        private Label _lblSpeedMaxVal;
+        private ComboBox _cmbBrightSrc;
+        private ModernSlider _sliderBrightMax;
+        private Label _lblBrightMaxVal;
+        private ComboBox _cmbColorSrc;
+        private readonly Button[] _followBtns = new Button[AppSettings.MaxRgbFollowColors];
+        private Button _btnAddFollow;
+        private Button _btnPresetNoGreen;
+        private Button _btnPresetGreen;
+        private GradientBar _gradient;
+        private ComboBox _cmbTempLow;
+        private ComboBox _cmbTempHigh;
+        private Timer _followCommit;
+        private Panel _followCard;
+        private Panel _followSwatches;
+        private string _followLayoutKey;      // which rows are shown now; relaid out only when it changes
+
+        // One row of the FOLLOW THE PC card: shown when Show() holds, its controls at fixed offsets from the row's top.
+        private sealed class FollowRow
+        {
+            public Control[] Items;
+            public int[] Offsets;
+            public Func<bool> Show;
+        }
+        private readonly List<FollowRow> _followRows = new List<FollowRow>();
+
+        private static readonly KeyboardRgbSensor[] Sources =
         {
             KeyboardRgbSensor.None, KeyboardRgbSensor.CpuLoad, KeyboardRgbSensor.GpuLoad, KeyboardRgbSensor.MaxLoad,
             KeyboardRgbSensor.CpuTemp, KeyboardRgbSensor.GpuTemp, KeyboardRgbSensor.MaxTemp
         };
-        private static readonly KeyboardRgbSensor[] ColorSources =
+        private static readonly KeyboardRgbMode[] BusyModes =
         {
-            KeyboardRgbSensor.None, KeyboardRgbSensor.CpuTemp, KeyboardRgbSensor.GpuTemp, KeyboardRgbSensor.MaxTemp
+            KeyboardRgbMode.Static, KeyboardRgbMode.Breathing, KeyboardRgbMode.Cycle, KeyboardRgbMode.Wave
         };
+        private static readonly int[] GreenFollowColors = { 0x0050FF, 0x00DCFF, 0x00FF3C, 0xFFC800, 0xFF5000, 0xFF0000 };
+        private const int TempStepC = 5;
 
         private readonly Button[] _swatchBtns = new Button[8];
         private Button _btnCustomColor;
@@ -82,6 +114,14 @@ namespace MHelper
         private KeyboardRgbSensor _speedSrc;
         private KeyboardRgbSensor _colorSrc;
         private KeyboardRgbSensor _brightSrc;
+        private KeyboardRgbSensor _effectSrc;
+        private KeyboardRgbMode _busyMode;
+        private int _switchPct;
+        private int _speedMax;
+        private int _brightMax;
+        private int _tempLow;
+        private int _tempHigh;
+        private readonly List<int> _followColors = new List<int>();
         private bool _suppressUi;
 
         // SteelSeries per-key keyboard: Off / Static only, nothing stored in the keyboard, white balance per channel.
@@ -130,6 +170,14 @@ namespace MHelper
             _speedSrc = init.SpeedSource;
             _colorSrc = init.ColorSource;
             _brightSrc = init.BrightnessSource;
+            _effectSrc = init.EffectSource;
+            _busyMode = init.BusyMode;
+            _switchPct = init.EffectSwitchPct;
+            _speedMax = init.SpeedMaxPct;
+            _brightMax = init.BrightnessMaxPct;
+            _tempLow = init.TempLowC;
+            _tempHigh = init.TempHighC;
+            if (init.FollowColors != null) _followColors.AddRange(init.FollowColors);
             if (init.EffectColors != null)
                 foreach (int c in init.EffectColors)
                     _effectColors.Add(Color.FromArgb((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF));
@@ -260,7 +308,7 @@ namespace MHelper
             int topY = y;
 
             // --- CARD 1: EFFECT MODE & SPEED ---
-            var cardMode = CreateCard(pad, y, w, S(150), L.T("EFFECT MODE & SPEED"));
+            var cardMode = CreateCard(pad, y, w, S(108), L.T("EFFECT MODE & SPEED"));
             int gap5 = S(5);
             int bw5 = (w - cpad * 2 - gap5 * 4) / 5;
             _btnOff = CreateButton(L.T("Off"), cpad, S(31), bw5, S(28));
@@ -285,16 +333,7 @@ namespace MHelper
                 AutoSize = true,
                 UseMnemonic = false
             };
-            var lblSpdSrc = new Label
-            {
-                Text = L.T("Speed follows:"),
-                ForeColor = TextMuted,
-                Font = UiFonts.Regular83,
-                Location = new Point(cpad, S(113)),
-                AutoSize = true,
-                UseMnemonic = false
-            };
-            int spdX = Math.Max(cpad + S(60), cpad + Math.Max(lblSpd.PreferredWidth, lblSpdSrc.PreferredWidth) + S(8));
+            int spdX = Math.Max(cpad + S(60), cpad + lblSpd.PreferredWidth + S(8));
             int spdValW = S(64);
             _lblSpeedVal = new Label
             {
@@ -312,7 +351,7 @@ namespace MHelper
                 Location = new Point(spdX - S(4), S(70)),
                 Size = new Size(w - cpad - spdValW - S(4) - (spdX - S(4)), S(26))
             };
-            _sliderSpeed.ValueChanged += delegate { if (!_suppressUi) _lblSpeedVal.Text = RangeText(_sliderSpeed.Value, SpeedFollows()); };
+            _sliderSpeed.ValueChanged += delegate { if (!_suppressUi) _lblSpeedVal.Text = RangeText(_sliderSpeed.Value, _speedMax, SpeedFollows()); };
             // Arrow keys commit every step, and each apply saves to the keyboard's flash: apply once the keys rest.
             _speedCommit = new Timer { Interval = 400 };
             _speedCommit.Tick += delegate { _speedCommit.Stop(); if (!IsDisposed) ApplySpeed(_sliderSpeed.Value); };
@@ -325,27 +364,16 @@ namespace MHelper
             };
             _tips.SetToolTip(_sliderSpeed, L.T("Breathing, Cycle and Wave speed. 0% is the slowest, 100% the fastest."));
 
-            _cmbSpeedSrc = CreateCombo(new[]
-            {
-                L.T("Fixed"), L.T("CPU load"), L.T("GPU load"), L.T("CPU or GPU load (higher)"),
-                L.T("CPU temperature"), L.T("GPU temperature"), L.T("CPU or GPU temperature (hotter)")
-            }, spdX, S(109), w - cpad - spdX);
-            _cmbSpeedSrc.SelectedIndex = Math.Max(0, Array.IndexOf(SpeedSources, _speedSrc));
-            _cmbSpeedSrc.SelectedIndexChanged += delegate { if (!_suppressUi) ApplySources(); };
-            _tips.SetToolTip(_cmbSpeedSrc, L.F(
-                "The effect speeds up from the Speed slider (idle, {0}°C) to 100% (full load, {1}°C).\nM-Helper must be running; the keyboard keeps the slider speed after a restart.",
-                KeyboardRgbLive.ColdC, KeyboardRgbLive.HotC));
-
             cardMode.Controls.AddRange(new Control[]
             {
                 _btnOff, _btnStatic, _btnBreath, _btnCycle, _btnWave,
-                lblSpd, _sliderSpeed, _lblSpeedVal, lblSpdSrc, _cmbSpeedSrc
+                lblSpd, _sliderSpeed, _lblSpeedVal
             });
             Controls.Add(cardMode);
             y += cardMode.Height + S(10);
 
             // --- CARD 2: COLOR & BRIGHTNESS ---
-            var cardColor = CreateCard(pad, y, w, S(248), L.T("COLOR & BRIGHTNESS"));
+            var cardColor = CreateCard(pad, y, w, S(178), L.T("COLOR & BRIGHTNESS"));
             _lblState = new Label
             {
                 Text = string.Format("{0} • {1}%", ModeName(KeyboardRgbMode.Static), 100),
@@ -478,7 +506,7 @@ namespace MHelper
             {
                 if (_suppressUi) return;
                 int v = _sliderBright.Value;
-                _lblBrightVal.Text = RangeText(v, _brightSrc != KeyboardRgbSensor.None && v > 0);
+                _lblBrightVal.Text = RangeText(v, _brightMax, _brightSrc != KeyboardRgbSensor.None && v > 0);
                 _lblState.Text = v <= 0
                     ? L.T("Off (0%)")
                     : string.Format("{0} • {1}%", ModeName(_mode == KeyboardRgbMode.Off ? KeyboardRgbMode.Static : _mode), v);
@@ -497,49 +525,6 @@ namespace MHelper
             colorControls.Add(_lblBrightVal);
             colorControls.Add(_sliderBright);
 
-            var lblColorSrc = new Label
-            {
-                Text = L.T("Colour follows:"),
-                ForeColor = TextMuted,
-                Font = UiFonts.Regular83,
-                Location = new Point(cpad, S(178)),
-                AutoSize = true,
-                UseMnemonic = false
-            };
-            var lblBrightSrc = new Label
-            {
-                Text = L.T("Brightness follows:"),
-                ForeColor = TextMuted,
-                Font = UiFonts.Regular83,
-                Location = new Point(cpad, S(212)),
-                AutoSize = true,
-                UseMnemonic = false
-            };
-            int csX = Math.Max(cpad + S(60), cpad + Math.Max(lblColorSrc.PreferredWidth, lblBrightSrc.PreferredWidth) + S(8));
-            _cmbColorSrc = CreateCombo(new[]
-            {
-                L.T("Off"), L.T("CPU temperature"), L.T("GPU temperature"), L.T("CPU or GPU temperature (hotter)")
-            }, csX, S(174), w - cpad - csX);
-            _cmbColorSrc.SelectedIndex = Math.Max(0, Array.IndexOf(ColorSources, _colorSrc));
-            _cmbColorSrc.SelectedIndexChanged += delegate { if (!_suppressUi) ApplySources(); };
-            _tips.SetToolTip(_cmbColorSrc, L.F(
-                "Static, Breathing, Wave and Cycle take a colour from blue ({0}°C) to red ({1}°C).\nWave and Cycle run in that one colour. M-Helper must be running.",
-                KeyboardRgbLive.ColdC, KeyboardRgbLive.HotC));
-            colorControls.Add(lblColorSrc);
-            colorControls.Add(_cmbColorSrc);
-
-            _cmbBrightSrc = CreateCombo(new[]
-            {
-                L.T("Fixed"), L.T("CPU load"), L.T("GPU load"), L.T("CPU or GPU load (higher)"),
-                L.T("CPU temperature"), L.T("GPU temperature"), L.T("CPU or GPU temperature (hotter)")
-            }, csX, S(208), w - cpad - csX);
-            _cmbBrightSrc.SelectedIndex = Math.Max(0, Array.IndexOf(SpeedSources, _brightSrc));
-            _cmbBrightSrc.SelectedIndexChanged += delegate { if (!_suppressUi) ApplySources(); };
-            _tips.SetToolTip(_cmbBrightSrc, L.F(
-                "The lighting brightens from the Brightness slider (idle, {0}°C) to 100% (full load, {1}°C).\nM-Helper must be running; the keyboard keeps the slider brightness after a restart.",
-                KeyboardRgbLive.ColdC, KeyboardRgbLive.HotC));
-            colorControls.Add(lblBrightSrc);
-            colorControls.Add(_cmbBrightSrc);
             cardColor.Controls.AddRange(colorControls.ToArray());
             Controls.Add(cardColor);
             y += cardColor.Height + S(10);
@@ -686,6 +671,8 @@ namespace MHelper
                 y += cardKeys.Height + S(10);
             }
 
+            y = BuildFollowCard(pad, y, _steelSeries ? fullW : w, cpad);
+
             if (_hasLightbar)
             {
                 bool wideBar = fullW >= S(600);
@@ -831,16 +818,337 @@ namespace MHelper
             ApplyState(nextMode, _color, _brightness > 0 ? _brightness : 100, nextSpeed);
         }
 
-        // A "follows" choice changed: saved and started by the main window (_onChanged). Nothing is written to the keyboard's flash.
-        private void ApplySources()
+        // --- CARD: FOLLOW THE PC --- (returns the y below it)
+        private int BuildFollowCard(int x, int y, int w, int cpad)
         {
-            KeyboardRgbSensor speedSrc = SpeedSources[Math.Max(0, _cmbSpeedSrc.SelectedIndex)];
-            KeyboardRgbSensor colorSrc = ColorSources[Math.Max(0, _cmbColorSrc.SelectedIndex)];
-            KeyboardRgbSensor brightSrc = SpeedSources[Math.Max(0, _cmbBrightSrc.SelectedIndex)];
-            _speedSrc = speedSrc;
-            _colorSrc = colorSrc;
-            _brightSrc = brightSrc;
+            int rowH = S(34);
+            int sub = S(14);   // indent of a setting that belongs to the row above
+            string[] srcNames =
+            {
+                L.T("Fixed"), L.T("CPU load"), L.T("GPU load"), L.T("CPU or GPU load (higher)"),
+                L.T("CPU temperature"), L.T("GPU temperature"), L.T("CPU or GPU temperature (hotter)")
+            };
+            string[] labels =
+            {
+                L.T("Effect follows:"), L.T("Busy effect:"), L.T("Switch at:"),
+                L.T("Speed follows:"), L.T("Fastest:"),
+                L.T("Brightness follows:"), L.T("Brightest:"),
+                L.T("Colour follows:"), L.T("Colours:"), "", L.T("Presets:"),
+                L.T("Temperature range:")
+            };
+            bool[] indented = { false, true, true, false, true, false, true, false, true, true, true, false };
+            var controls = new List<Control>();
+            int labelW = 0;
+            var rowLabels = new Label[labels.Length];
+            for (int i = 0; i < labels.Length; i++)
+            {
+                rowLabels[i] = new Label
+                {
+                    Text = labels[i],
+                    ForeColor = TextMuted,
+                    Font = UiFonts.Regular83,
+                    Location = new Point(cpad + (indented[i] ? sub : 0), S(38) + i * rowH),
+                    AutoSize = true,
+                    UseMnemonic = false
+                };
+                labelW = Math.Max(labelW, rowLabels[i].Left + rowLabels[i].PreferredWidth);
+                controls.Add(rowLabels[i]);
+            }
+            int cx = Math.Max(cpad + S(120), labelW + S(10));
+            int cw = w - cpad - cx;
+            int valW = S(64);
+            Func<int, int> rowY = i => S(34) + i * rowH;
+
+            // Effect
+            _cmbEffectSrc = CreateCombo(srcNames, cx, rowY(0), cw);
+            _cmbEffectSrc.SelectedIndexChanged += delegate { if (!_suppressUi) ApplyFollow(); };
+            _tips.SetToolTip(_cmbEffectSrc, L.T("Switch to the busy effect when the PC gets busy or hot, and back when it calms down."));
+            _cmbBusyMode = CreateCombo(new[] { L.T("Static"), L.T("Breath"), L.T("Cycle"), L.T("Wave") },
+                cx, rowY(1), cw);
+            _cmbBusyMode.SelectedIndexChanged += delegate { if (!_suppressUi) ApplyFollow(); };
+            _sliderSwitch = CreateFollowSlider(AppSettings.MinRgbEffectSwitchPct, AppSettings.MaxRgbEffectSwitchPct, _switchPct, 5,
+                cx, rowY(2), cw - valW, AccentAmber);
+            _lblSwitchVal = CreateValueLabel(w - cpad - valW, rowY(2) + S(4), valW, AccentAmber);
+            _sliderSwitch.ValueChanged += delegate { if (!_suppressUi) _lblSwitchVal.Text = SwitchText(_sliderSwitch.Value); };
+            _tips.SetToolTip(_sliderSwitch, L.T("Where the busy effect starts: a share of the load, or of the temperature range below.\nIt goes back a little lower, so it does not flicker at the edge."));
+
+            // Speed
+            _cmbSpeedSrc = CreateCombo(srcNames, cx, rowY(3), cw);
+            _cmbSpeedSrc.SelectedIndexChanged += delegate { if (!_suppressUi) ApplyFollow(); };
+            _tips.SetToolTip(_cmbSpeedSrc, L.T("Breathing, Cycle and Wave go from the Speed slider (idle) to Fastest (full load or the top of the temperature range).\nM-Helper must be running; the keyboard keeps the slider speed after a restart."));
+            _sliderSpeedMax = CreateFollowSlider(0, 100, _speedMax, 5, cx, rowY(4), cw - valW, AccentBlue);
+            _lblSpeedMaxVal = CreateValueLabel(w - cpad - valW, rowY(4) + S(4), valW, AccentBlue);
+            _sliderSpeedMax.ValueChanged += delegate { if (!_suppressUi) _lblSpeedMaxVal.Text = _sliderSpeedMax.Value + "%"; };
+            _tips.SetToolTip(_sliderSpeedMax, L.T("Speed at full load. Below the Speed slider, the effect slows down as the PC gets busy."));
+
+            // Brightness
+            _cmbBrightSrc = CreateCombo(srcNames, cx, rowY(5), cw);
+            _cmbBrightSrc.SelectedIndexChanged += delegate { if (!_suppressUi) ApplyFollow(); };
+            _tips.SetToolTip(_cmbBrightSrc, L.T("The lighting goes from the Brightness slider (idle) to Brightest (full load or the top of the temperature range).\nM-Helper must be running; the keyboard keeps the slider brightness after a restart."));
+            _sliderBrightMax = CreateFollowSlider(1, 100, _brightMax, 5, cx, rowY(6), cw - valW, AccentRed);
+            _lblBrightMaxVal = CreateValueLabel(w - cpad - valW, rowY(6) + S(4), valW, AccentRed);
+            _sliderBrightMax.ValueChanged += delegate { if (!_suppressUi) _lblBrightMaxVal.Text = _sliderBrightMax.Value + "%"; };
+            _tips.SetToolTip(_sliderBrightMax, L.T("Brightness at full load. Below the Brightness slider, the lighting dims as the PC gets busy."));
+
+            // Colour
+            _cmbColorSrc = CreateCombo(srcNames, cx, rowY(7), cw);
+            _cmbColorSrc.SelectedIndexChanged += delegate { if (!_suppressUi) ApplyFollow(); };
+            _tips.SetToolTip(_cmbColorSrc, L.T("Static, Breathing, Wave and Cycle take a colour along the colours below, left at idle, right at full load or the top of the temperature range.\nWave and Cycle run in that one colour. M-Helper must be running."));
+            for (int i = 0; i < _followBtns.Length; i++)
+            {
+                int idx = i;
+                var b = new Button
+                {
+                    Text = "",
+                    Location = new Point(i * S(30), S(1)),
+                    Size = new Size(S(26), S(26)),
+                    FlatStyle = FlatStyle.Flat,
+                    Cursor = Cursors.Hand,
+                    TabStop = false,
+                    UseMnemonic = false,
+                    Visible = false
+                };
+                b.FlatAppearance.BorderColor = BorderSubtle;
+                b.FlatAppearance.BorderSize = 1;
+                b.MouseUp += (s, e) =>
+                {
+                    if (idx >= _followColors.Count) return;
+                    if (e.Button == MouseButtons.Right)
+                    {
+                        if (_followColors.Count <= AppSettings.MinRgbFollowColors)
+                        {
+                            SetStatus(L.F("Keep at least {0} colours.", AppSettings.MinRgbFollowColors), true);
+                            return;
+                        }
+                        _followColors.RemoveAt(idx);
+                        ApplyFollow();
+                    }
+                    else if (e.Button == MouseButtons.Left)
+                    {
+                        Color c;
+                        if (AskColor(FromRgb(_followColors[idx]), out c)) { _followColors[idx] = c.ToArgb() & 0xFFFFFF; ApplyFollow(); }
+                    }
+                };
+                _tips.SetToolTip(b, L.T("Click to change this colour, right-click to remove it. Left is idle, right is full."));
+                _followBtns[i] = b;
+            }
+            _followSwatches = new Panel { BackColor = BgCard, Location = new Point(cx, rowY(8)), Size = new Size(cw, S(28)) };
+            _followSwatches.Controls.AddRange(_followBtns);
+            controls.Add(_followSwatches);
+            _btnAddFollow = CreateButton("+", 0, S(1), S(26), S(26));
+            _btnAddFollow.Click += delegate
+            {
+                Color c;
+                if (_followColors.Count < AppSettings.MaxRgbFollowColors && AskColor(FromRgb(_followColors[_followColors.Count - 1]), out c))
+                {
+                    _followColors.Add(c.ToArgb() & 0xFFFFFF);
+                    ApplyFollow();
+                }
+            };
+            _tips.SetToolTip(_btnAddFollow, L.F("Add a colour at the hot end (up to {0}).", AppSettings.MaxRgbFollowColors));
+            _followSwatches.Controls.Add(_btnAddFollow);
+
+            _gradient = new GradientBar(BorderSubtle, TextPrimary, BgCard)
+            {
+                Location = new Point(cx, rowY(9) + S(6)),
+                Size = new Size(cw, S(16))
+            };
+            _tips.SetToolTip(_gradient, L.T("The colours the keyboard runs through; the mark shows where it is now."));
+            controls.Add(_gradient);
+
+            int pw = (cw - S(6)) / 2;
+            _btnPresetNoGreen = CreateButton(L.T("Blue, orange, red"), cx, rowY(10), pw, S(26));
+            _btnPresetNoGreen.Click += delegate { SetFollowColors(AppSettings.DefaultRgbFollowColors); };
+            _btnPresetGreen = CreateButton(L.T("Blue, green, red"), cx + pw + S(6), rowY(10), cw - pw - S(6), S(26));
+            _btnPresetGreen.Click += delegate { SetFollowColors(GreenFollowColors); };
+            controls.Add(_btnPresetNoGreen);
+            controls.Add(_btnPresetGreen);
+
+            // Temperature range
+            var lows = new List<string>();
+            for (int t = AppSettings.MinRgbTempC; t <= AppSettings.MaxRgbTempC - AppSettings.MinRgbTempSpanC; t += TempStepC) lows.Add(t + " °C");
+            var highs = new List<string>();
+            for (int t = AppSettings.MinRgbTempC + AppSettings.MinRgbTempSpanC; t <= AppSettings.MaxRgbTempC; t += TempStepC) highs.Add(t + " °C");
+            var lblTo = new Label
+            {
+                Text = L.T("to"),
+                ForeColor = TextMuted,
+                Font = UiFonts.Regular83,
+                AutoSize = true,
+                UseMnemonic = false
+            };
+            int toW = lblTo.PreferredWidth + S(12);
+            int tw = (cw - toW) / 2;
+            _cmbTempLow = CreateCombo(lows.ToArray(), cx, rowY(11), tw);
+            lblTo.Location = new Point(cx + tw + S(6), rowY(11) + S(4));
+            _cmbTempHigh = CreateCombo(highs.ToArray(), cx + tw + toW, rowY(11), cw - tw - toW);
+            _cmbTempLow.SelectedIndexChanged += delegate { if (!_suppressUi) ApplyTempRange(true); };
+            _cmbTempHigh.SelectedIndexChanged += delegate { if (!_suppressUi) ApplyTempRange(false); };
+            _tips.SetToolTip(_cmbTempLow, L.T("At this temperature and below, anything following a temperature is at its idle end."));
+            _tips.SetToolTip(_cmbTempHigh, L.T("At this temperature and above, anything following a temperature is at its full end."));
+            controls.Add(lblTo);
+
+            _followCommit = new Timer { Interval = 400 };
+            _followCommit.Tick += delegate { _followCommit.Stop(); if (!IsDisposed) ApplyFollow(); };
+            FormClosed += delegate { _followCommit.Dispose(); };
+            foreach (ModernSlider sl in new[] { _sliderSwitch, _sliderSpeedMax, _sliderBrightMax })
+                sl.ValueCommitted += delegate { if (_suppressUi) return; _followCommit.Stop(); _followCommit.Start(); };
+
+            controls.AddRange(new Control[]
+            {
+                _cmbEffectSrc, _cmbBusyMode, _sliderSwitch, _lblSwitchVal,
+                _cmbSpeedSrc, _sliderSpeedMax, _lblSpeedMaxVal,
+                _cmbBrightSrc, _sliderBrightMax, _lblBrightMaxVal,
+                _cmbColorSrc, _cmbTempLow, _cmbTempHigh
+            });
+            Func<bool> always = () => true;
+            Func<bool> effectsRow = () => !NoEffects();
+            Func<bool> anyTemp = () => AppSettings.IsTempSensor(_effectSrc) || AppSettings.IsTempSensor(_speedSrc)
+                || AppSettings.IsTempSensor(_brightSrc) || AppSettings.IsTempSensor(_colorSrc);
+            Control[][] rowItems =
+            {
+                new Control[] { _cmbEffectSrc }, new Control[] { _cmbBusyMode }, new Control[] { _sliderSwitch, _lblSwitchVal },
+                new Control[] { _cmbSpeedSrc }, new Control[] { _sliderSpeedMax, _lblSpeedMaxVal },
+                new Control[] { _cmbBrightSrc }, new Control[] { _sliderBrightMax, _lblBrightMaxVal },
+                new Control[] { _cmbColorSrc }, new Control[] { _followSwatches }, new Control[] { _gradient },
+                new Control[] { _btnPresetNoGreen, _btnPresetGreen },
+                new Control[] { _cmbTempLow, lblTo, _cmbTempHigh }
+            };
+            Func<bool>[] shows =
+            {
+                effectsRow, () => !NoEffects() && _effectSrc != KeyboardRgbSensor.None,
+                () => !NoEffects() && _effectSrc != KeyboardRgbSensor.None,
+                effectsRow, () => !NoEffects() && _speedSrc != KeyboardRgbSensor.None,
+                always, () => _brightSrc != KeyboardRgbSensor.None,
+                always, () => _colorSrc != KeyboardRgbSensor.None, () => _colorSrc != KeyboardRgbSensor.None,
+                () => _colorSrc != KeyboardRgbSensor.None,
+                anyTemp
+            };
+            _followRows.Clear();
+            for (int i = 0; i < rowItems.Length; i++)
+            {
+                var items = new List<Control>(rowItems[i]);
+                items.Insert(0, rowLabels[i]);
+                var offsets = new int[items.Count];
+                for (int k = 0; k < items.Count; k++) offsets[k] = items[k].Top - rowY(i);
+                _followRows.Add(new FollowRow { Items = items.ToArray(), Offsets = offsets, Show = shows[i] });
+            }
+
+            _followCard = CreateCard(x, y, w, rowY(12) + S(8), L.T("FOLLOW THE PC"));
+            _followCard.Controls.AddRange(controls.ToArray());
+            Controls.Add(_followCard);
+            LayoutFollowRows();
+            return y + _followCard.Height + S(10);
+        }
+
+        // Shows the rows whose setting is in use, stacks them, and fits the card, the status line and the window to them.
+        // Returns false when nothing changed.
+        private bool LayoutFollowRows()
+        {
+            var key = new System.Text.StringBuilder();
+            foreach (FollowRow r in _followRows) key.Append(r.Show() ? '1' : '0');
+            if (key.ToString() == _followLayoutKey) return false;
+            _followLayoutKey = key.ToString();
+
+            int rowH = S(34);
+            int y = S(34);
+            _followCard.SuspendLayout();
+            foreach (FollowRow r in _followRows)
+            {
+                bool show = r.Show();
+                for (int k = 0; k < r.Items.Length; k++)
+                {
+                    r.Items[k].Visible = show;
+                    if (show) r.Items[k].Top = y + r.Offsets[k];
+                }
+                if (show) y += rowH;
+            }
+            _followCard.Height = y + S(4);
+            _followCard.ResumeLayout(true);
+            _followCard.Invalidate();
+            return true;
+        }
+
+        // After the FOLLOW THE PC card changed height: move the status line under it and fit the window.
+        private void RelayoutBelowFollow()
+        {
+            if (_lblStatus == null) return;
+            _lblStatus.Top = _followCard.Bottom + S(10);
+            UiScroll.SetHeight(this, _lblStatus.Top + S(28), null);
+        }
+
+        private ModernSlider CreateFollowSlider(int min, int max, int value, int step, int x, int y, int w, Color accent)
+        {
+            return new ModernSlider(min, max, value, step, accent)
+            {
+                BackColor = BgCard,
+                Location = new Point(x - S(4), y),
+                Size = new Size(w, S(26))
+            };
+        }
+
+        private Label CreateValueLabel(int x, int y, int w, Color color)
+        {
+            return new Label
+            {
+                ForeColor = color,
+                Font = UiFonts.Semibold90,
+                TextAlign = ContentAlignment.TopRight,
+                Location = new Point(x, y),
+                Size = new Size(w, S(18)),
+                UseMnemonic = false
+            };
+        }
+
+        private static Color FromRgb(int c)
+        {
+            return Color.FromArgb((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF);
+        }
+
+        // "60%", or the temperature the switch point stands for when the effect follows a temperature.
+        private string SwitchText(int pct)
+        {
+            if (!AppSettings.IsTempSensor(_effectSrc)) return pct + "%";
+            int t = (int)Math.Round(_tempLow + (_tempHigh - _tempLow) * pct / 100.0);
+            return t + " °C";
+        }
+
+        private void SetFollowColors(int[] colors)
+        {
+            _followColors.Clear();
+            _followColors.AddRange(colors);
+            ApplyFollow();
+        }
+
+        // One end of the temperature range changed: keep the range at least MinRgbTempSpanC wide by moving the other end.
+        private void ApplyTempRange(bool lowChanged)
+        {
+            int low = AppSettings.MinRgbTempC + Math.Max(0, _cmbTempLow.SelectedIndex) * TempStepC;
+            int high = AppSettings.MinRgbTempC + AppSettings.MinRgbTempSpanC + Math.Max(0, _cmbTempHigh.SelectedIndex) * TempStepC;
+            if (high - low < AppSettings.MinRgbTempSpanC)
+            {
+                if (lowChanged) high = low + AppSettings.MinRgbTempSpanC;
+                else low = high - AppSettings.MinRgbTempSpanC;
+            }
+            AppSettings.ClampTempRange(low, high, out _tempLow, out _tempHigh);
+            ApplyFollow();
+        }
+
+        // Anything on the FOLLOW THE PC card changed: saved and started by the main window (_onChanged).
+        // Nothing is written to the keyboard's flash.
+        private void ApplyFollow()
+        {
+            _effectSrc = Sources[Math.Max(0, _cmbEffectSrc.SelectedIndex)];
+            _busyMode = BusyModes[Math.Max(0, _cmbBusyMode.SelectedIndex)];
+            _switchPct = _sliderSwitch.Value;
+            _speedSrc = Sources[Math.Max(0, _cmbSpeedSrc.SelectedIndex)];
+            _speedMax = _sliderSpeedMax.Value;
+            _brightSrc = Sources[Math.Max(0, _cmbBrightSrc.SelectedIndex)];
+            _brightMax = _sliderBrightMax.Value;
+            _colorSrc = Sources[Math.Max(0, _cmbColorSrc.SelectedIndex)];
             _settings.UpdateRgbSources(_speedSrc, _colorSrc, _brightSrc);
+            _settings.UpdateRgbEffectFollow(_effectSrc, _busyMode, _switchPct);
+            _settings.UpdateRgbFollow(_speedMax, _brightMax, _tempLow, _tempHigh, _followColors.ToArray());
             RefreshUi();
             string saveErr;
             if (!_settings.Save(out saveErr))
@@ -851,15 +1159,19 @@ namespace MHelper
             if (_onChanged != null) _onChanged();
 
             bool off = _mode == KeyboardRgbMode.Off || _brightness <= 0;
-            bool effect = KeyboardRgbLive.IsEffectMode(_mode);
-            if (_speedSrc != KeyboardRgbSensor.None && (off || !effect))
-                SetStatus(L.T("Speed follows the PC in Breathing, Cycle and Wave."), false);
-            else if ((_colorSrc != KeyboardRgbSensor.None || _brightSrc != KeyboardRgbSensor.None) && off)
+            bool any = _effectSrc != KeyboardRgbSensor.None || _speedSrc != KeyboardRgbSensor.None
+                || _colorSrc != KeyboardRgbSensor.None || _brightSrc != KeyboardRgbSensor.None;
+            if (!any)
+                SetStatus(L.T("Lighting is fixed."), false);
+            else if (off)
                 SetStatus(L.T("Lighting follows the PC once it is on."), false);
-            else if (_speedSrc != KeyboardRgbSensor.None || _colorSrc != KeyboardRgbSensor.None || _brightSrc != KeyboardRgbSensor.None)
-                SetStatus(L.T("Lighting follows the PC while M-Helper runs (not saved to the keyboard)."), false);
+            else if (FollowHint() != null)
+                SetStatus(FollowHint(), true);
+            else if (_speedSrc != KeyboardRgbSensor.None && !KeyboardRgbLive.IsEffectMode(_mode)
+                && (_effectSrc == KeyboardRgbSensor.None || !KeyboardRgbLive.IsEffectMode(_busyMode)))
+                SetStatus(L.T("Speed follows the PC in Breathing, Cycle and Wave."), false);
             else
-                SetStatus(L.T("Lighting is fixed again."), false);
+                SetStatus(L.T("Lighting follows the PC while M-Helper runs (not saved to the keyboard)."), false);
         }
 
         private ComboBox CreateCombo(string[] items, int x, int y, int w)
@@ -1046,7 +1358,8 @@ namespace MHelper
                 done = L.F("Applied {0} ({1} colour) at {2}% brightness (saved to flash).", ModeName(_mode), _effectColors.Count, _brightness);
             else
                 done = L.F("Applied {0} ({1} colours) at {2}% brightness (saved to flash).", ModeName(_mode), _effectColors.Count, _brightness);
-            SetStatus(done, false);
+            string hint = FollowHint();
+            SetStatus(hint ?? done, hint != null);
 
             if (_onChanged != null) _onChanged();
             return true;
@@ -1137,11 +1450,8 @@ namespace MHelper
                 _btnOff.Enabled = _btnStatic.Enabled = supported;
                 _btnBreath.Enabled = _btnCycle.Enabled = effects;
                 _btnWave.Enabled = effects && _rgb.SupportsWave;
-                _sliderSpeed.Enabled = _cmbSpeedSrc.Enabled = effects;
-                _cmbColorSrc.Enabled = _cmbBrightSrc.Enabled = supported;
-                _cmbBrightSrc.SelectedIndex = Math.Max(0, Array.IndexOf(SpeedSources, _brightSrc));
-                _cmbSpeedSrc.SelectedIndex = Math.Max(0, Array.IndexOf(SpeedSources, _speedSrc));
-                _cmbColorSrc.SelectedIndex = Math.Max(0, Array.IndexOf(ColorSources, _colorSrc));
+                _sliderSpeed.Enabled = effects;
+                RefreshFollow(supported, effects);
                 _btnCustomColor.Enabled = supported;
                 _btnRainbow.Enabled = _btnAddEffect.Enabled = effects;
                 for (int i = 0; i < _effectBtns.Length; i++)
@@ -1179,8 +1489,8 @@ namespace MHelper
                 StyleButton(_btnWave, !isOff && _mode == KeyboardRgbMode.Wave, AccentGreen);
                 StyleButton(_btnRainbow, effects && _effectColors.Count == 0, AccentBlue);
 
-                if (!_sliderSpeed.IsDragging) _sliderSpeed.SetValueSilently(_speed);
-                _lblSpeedVal.Text = RangeText(_speed, SpeedFollows());
+                if (!_sliderSpeed.IsDragging && !_speedCommit.Enabled) _sliderSpeed.SetValueSilently(_speed);
+                _lblSpeedVal.Text = RangeText(_speed, _speedMax, SpeedFollows());
                 _lblSpeedVal.ForeColor = effects ? AccentBlue : TextMuted;
 
                 for (int i = 0; i < _swatchBtns.Length; i++)
@@ -1199,7 +1509,7 @@ namespace MHelper
                 }
                 _sliderBright.SetAccentColor(sliderAccent);
                 _lblBrightVal.ForeColor = isOff ? TextMuted : sliderAccent;
-                _lblBrightVal.Text = RangeText(isOff ? 0 : _brightness, _brightSrc != KeyboardRgbSensor.None && !isOff);
+                _lblBrightVal.Text = RangeText(isOff ? 0 : _brightness, _brightMax, _brightSrc != KeyboardRgbSensor.None && !isOff);
 
                 _lblState.ForeColor = isOff ? TextMuted : TextPrimary;
                 _lblState.Text = isOff ? L.T("Off") : string.Format("{0} • {1}%", ModeName(_mode), _brightness);
@@ -1269,10 +1579,10 @@ namespace MHelper
             }
         }
 
-        // "50%", or "50-100%" while the value follows the PC (the slider is then the idle end).
-        private static string RangeText(int pct, bool follows)
+        // "50%", or "50–80%" while the value follows the PC (the slider is then the idle end, top the full end).
+        private static string RangeText(int pct, int top, bool follows)
         {
-            return follows && pct < 100 ? pct + "–100%" : pct + "%";
+            return follows && pct != top ? pct + "–" + top + "%" : pct + "%";
         }
 
         private bool SpeedFollows()
@@ -1280,16 +1590,92 @@ namespace MHelper
             return _speedSrc != KeyboardRgbSensor.None && KeyboardRgbLive.IsEffectMode(_mode) && _brightness > 0;
         }
 
-        // While something follows the PC: what the keyboard shows now, in the status line (after a message has been read).
+        // The FOLLOW THE PC card from the current state (inside RefreshUi, with _suppressUi set).
+        private void RefreshFollow(bool supported, bool effects)
+        {
+            _cmbEffectSrc.SelectedIndex = Math.Max(0, Array.IndexOf(Sources, _effectSrc));
+            _cmbBusyMode.SelectedIndex = Math.Max(0, Array.IndexOf(BusyModes, _busyMode));
+            _cmbSpeedSrc.SelectedIndex = Math.Max(0, Array.IndexOf(Sources, _speedSrc));
+            _cmbBrightSrc.SelectedIndex = Math.Max(0, Array.IndexOf(Sources, _brightSrc));
+            _cmbColorSrc.SelectedIndex = Math.Max(0, Array.IndexOf(Sources, _colorSrc));
+            _cmbTempLow.SelectedIndex = Math.Max(0, (_tempLow - AppSettings.MinRgbTempC) / TempStepC);
+            _cmbTempHigh.SelectedIndex = Math.Max(0, (_tempHigh - AppSettings.MinRgbTempC - AppSettings.MinRgbTempSpanC) / TempStepC);
+            // A slider change waiting for its commit (400 ms) stays as moved; the commit reads it.
+            bool pending = _followCommit.Enabled;
+            if (!_sliderSwitch.IsDragging && !pending) _sliderSwitch.SetValueSilently(_switchPct);
+            if (!_sliderSpeedMax.IsDragging && !pending) _sliderSpeedMax.SetValueSilently(_speedMax);
+            if (!_sliderBrightMax.IsDragging && !pending) _sliderBrightMax.SetValueSilently(_brightMax);
+            _lblSwitchVal.Text = SwitchText(_sliderSwitch.Value);
+            _lblSpeedMaxVal.Text = _sliderSpeedMax.Value + "%";
+            _lblBrightMaxVal.Text = _sliderBrightMax.Value + "%";
+
+            // The effect and its speed need Mystic Light effects (SteelSeries keyboards show a fixed colour).
+            _cmbEffectSrc.Enabled = _cmbBusyMode.Enabled = _sliderSwitch.Enabled = effects;
+            _cmbSpeedSrc.Enabled = _sliderSpeedMax.Enabled = effects;
+            _cmbBrightSrc.Enabled = _sliderBrightMax.Enabled = supported;
+            _cmbColorSrc.Enabled = _gradient.Enabled = _cmbTempLow.Enabled = _cmbTempHigh.Enabled = supported;
+            _btnAddFollow.Enabled = _btnPresetNoGreen.Enabled = _btnPresetGreen.Enabled = supported;
+
+            for (int i = 0; i < _followBtns.Length; i++)
+            {
+                Button b = _followBtns[i];
+                bool has = i < _followColors.Count;
+                b.Visible = has;
+                b.Enabled = supported;
+                if (has) { Color c = FromRgb(_followColors[i]); b.BackColor = c; b.FlatAppearance.MouseOverBackColor = c; }
+            }
+            _btnAddFollow.Left = _followColors.Count * S(30);
+            _btnAddFollow.Visible = _followColors.Count < AppSettings.MaxRgbFollowColors;
+            StyleButton(_btnPresetNoGreen, SameColors(AppSettings.DefaultRgbFollowColors), AccentBlue);
+            StyleButton(_btnPresetGreen, SameColors(GreenFollowColors), AccentBlue);
+            _gradient.Colors = _followColors.ToArray();
+            _gradient.Invalidate();
+
+            if (LayoutFollowRows()) RelayoutBelowFollow();
+        }
+
+        // A keyboard that shows only a fixed colour (SteelSeries): the effect and its speed cannot follow anything.
+        private bool NoEffects()
+        {
+            return _rgb != null && _rgb.IsSupported && !_rgb.SupportsEffects;
+        }
+
+        // The status for a follow setting that does nothing in the current state, or null.
+        private string FollowHint()
+        {
+            if (_effectSrc != KeyboardRgbSensor.None && !NoEffects() && _busyMode == _mode && _brightness > 0)
+                return L.T("The busy effect is the effect already on: pick another one to switch to.");
+            return null;
+        }
+
+        private bool SameColors(int[] preset)
+        {
+            if (preset.Length != _followColors.Count) return false;
+            for (int i = 0; i < preset.Length; i++)
+                if ((preset[i] & 0xFFFFFF) != (_followColors[i] & 0xFFFFFF)) return false;
+            return true;
+        }
+
+        // While something follows the PC: what the keyboard shows now, in the status line (after a message has been read),
+        // and the colour mark on the gradient.
         private void ShowLiveReadout()
         {
-            int speed, bright;
-            if (_live == null || !_live.TryGetShown(out speed, out bright)) return;
+            int mode = -1, speed = -1, bright = -1, color = -1;
+            string readings = "";
+            bool on = _live != null && _live.TryGetShown(out mode, out speed, out bright, out color, out readings);
+            double? mark = on && color >= 0 ? _live.ShownColorLevel : null;
+            if (_gradient != null && _gradient.Marker != mark) { _gradient.Marker = mark; _gradient.Invalidate(); }
+            if (!on) return;
             if (unchecked((uint)(Environment.TickCount - _messageTick)) < 5000u) return;
             var parts = new List<string>();
+            if (mode >= 0) parts.Add(ModeName((KeyboardRgbMode)mode));
             if (speed >= 0) parts.Add(L.F("speed {0}%", speed));
             if (bright >= 0) parts.Add(L.F("brightness {0}%", bright));
-            _lblStatus.Text = L.F("Following the PC now: {0}", string.Join(", ", parts.ToArray()));
+            string shown = string.Join(", ", parts.ToArray());
+            if (readings.Length > 0)
+                _lblStatus.Text = shown.Length > 0 ? L.F("Now {0}: {1}", readings, shown) : L.F("Now {0}", readings);
+            else
+                _lblStatus.Text = L.T("Following the PC: waiting for the first reading...");
             _lblStatus.ForeColor = TextMuted;
         }
 
@@ -1609,6 +1995,51 @@ namespace MHelper
                         if (!before.TryGetValue(kv.Key, out old) || old != kv.Value) { changed = true; break; }
                     }
                 if (changed) _owner.CommitKeyColors(before);
+            }
+        }
+
+        /// <summary>The follow colours as a bar, idle on the left, with a mark where the keyboard is now.</summary>
+        private sealed class GradientBar : Control
+        {
+            private readonly Color _border, _mark, _bg;
+            public int[] Colors = new int[0];
+            public double? Marker;
+
+            public GradientBar(Color border, Color mark, Color bg)
+            {
+                SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
+                         ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+                _border = border;
+                _mark = mark;
+                _bg = bg;
+                BackColor = bg;
+            }
+
+            protected override void OnEnabledChanged(EventArgs e)
+            {
+                base.OnEnabledChanged(e);
+                Invalidate();
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                Graphics g = e.Graphics;
+                g.Clear(_bg);
+                int w = Width, h = Height;
+                if (w < 4 || h < 4) return;
+                int barTop = 0, barH = h - 4;   // the mark's tick hangs below the bar
+                for (int px = 1; px < w - 1; px++)
+                {
+                    Color c = KeyboardRgbLive.ColorAt((px - 1) / (double)Math.Max(1, w - 3), Colors);
+                    if (!Enabled) c = Color.FromArgb((c.R + _bg.R * 2) / 3, (c.G + _bg.G * 2) / 3, (c.B + _bg.B * 2) / 3);
+                    using (var pen = new Pen(c)) g.DrawLine(pen, px, barTop + 1, px, barTop + barH - 1);
+                }
+                using (var pen = new Pen(_border)) g.DrawRectangle(pen, 0, barTop, w - 1, barH);
+                if (Marker.HasValue && Enabled)
+                {
+                    int mx = 1 + (int)Math.Round(Math.Max(0.0, Math.Min(1.0, Marker.Value)) * (w - 3));
+                    using (var pen = new Pen(_mark, 2)) g.DrawLine(pen, mx, barTop, mx, h);
+                }
             }
         }
 

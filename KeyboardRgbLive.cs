@@ -8,32 +8,20 @@ using MHelper.Hardware;
 namespace MHelper
 {
     /// <summary>
-    /// Keyboard lighting that follows the PC: the effect speed and the brightness rise with CPU / GPU load or temperature,
-    /// and the colour can go from blue (cool) to red (hot). Runs only while one of them is chosen and the mode uses it.
+    /// Keyboard lighting that follows the PC: the effect speed and the brightness move with CPU / GPU load or temperature
+    /// between the slider value and the chosen full-load value, and the colour runs along the chosen follow colours.
+    /// Runs only while one of them is chosen and the mode uses it.
     /// Sends to the keyboard only when the shown value changes, at most every MinSendGapMs, and never saves to the
     /// keyboard's flash: the flash keeps the lighting set in the window, which comes back after a restart.
     /// </summary>
     internal sealed class KeyboardRgbLive : IDisposable
     {
-        public const int ColdC = 40;          // level 0 on the temperature scale: blue, base speed / brightness
-        public const int HotC = 90;           // level 1: red, 100 %
         private const int PollMs = 2000;
         private const int MinSendGapMs = 4000;
         private const int StepPct = 10;
-        private const int ColorSteps = (HotC - ColdC) / 2;   // a colour step every 2 °C
+        private const int ColorSteps = 25;    // colour steps from idle to full (every 2 °C over the default range)
         private const int StartHoldMs = 3000;
         private const double Smoothing = 0.5; // weight of a new sample (a short spike moves the speed half way)
-
-        private static readonly int[] GradientC = { 40, 52, 62, 72, 81, 90 };
-        private static readonly Color[] GradientColors =
-        {
-            Color.FromArgb(0, 80, 255),
-            Color.FromArgb(0, 220, 255),
-            Color.FromArgb(0, 255, 60),
-            Color.FromArgb(255, 200, 0),
-            Color.FromArgb(255, 80, 0),
-            Color.FromArgb(255, 0, 0)
-        };
 
         private readonly KeyboardRgbController _rgb;
         private readonly MsiAcpi _acpi;
@@ -45,12 +33,17 @@ namespace MHelper
         // Timer thread only (one tick at a time).
         private OvlCpuMeter _cpu;
         private GpuLoadMeter _gpu;
-        private readonly Dictionary<KeyboardRgbSensor, double> _levels = new Dictionary<KeyboardRgbSensor, double>();   // smoothed 0..1
+        private readonly Dictionary<KeyboardRgbSensor, double> _raw = new Dictionary<KeyboardRgbSensor, double>();   // smoothed % or °C
         private string _sentKey;               // everything the last live send showed; null = send on the next sample
         private int _sentColor = -1;           // its colour (kept when a temperature has no reading)
         private int _gen;                      // bumped by Resend: a tick that read older settings sends / records nothing
         private int _lastSpeed = -1, _lastBright = -1, _lastColorStep = -1;   // last computed steps (hysteresis)
         private volatile int _shownSpeed = -1, _shownBright = -1;            // last sent live values, for the window
+        private volatile int _shownColor = -1;
+        private volatile int _shownColorStep = -1;
+        private volatile int _shownMode = -1;                                // the effect shown while the effect follows, else -1
+        private bool _effectBusy;                                            // the effect is switched to BusyMode
+        private volatile string _shownReadings = "";                         // "GPU 63 °C, CPU load 41%"
         private bool _sentAny;
         private int _lastSendTick;
         private int _holdUntilTick;
@@ -73,11 +66,18 @@ namespace MHelper
             return s.SpeedSource != KeyboardRgbSensor.None && rgb != null && rgb.SupportsEffects && IsEffectMode(s.Mode);
         }
 
-        /// <summary>Whether the colour follows a temperature in this state.</summary>
+        /// <summary>Whether the colour follows a sensor in this state.</summary>
         public static bool ColorIsLive(KeyboardRgbSettings s, KeyboardRgbController rgb)
         {
             if (s.ColorSource == KeyboardRgbSensor.None || rgb == null) return false;
             return s.Mode == KeyboardRgbMode.Static || (rgb.SupportsEffects && IsEffectMode(s.Mode));
+        }
+
+        /// <summary>Whether the effect switches to BusyMode with a sensor in this state (Mystic Light only).</summary>
+        public static bool EffectIsLive(KeyboardRgbSettings s, KeyboardRgbController rgb)
+        {
+            return s.EffectSource != KeyboardRgbSensor.None && rgb != null && rgb.SupportsEffects
+                && s.Mode != KeyboardRgbMode.Off && s.BusyMode != s.Mode;
         }
 
         /// <summary>Whether the brightness follows a sensor in this state (any lit mode).</summary>
@@ -91,7 +91,7 @@ namespace MHelper
             s = _settings.GetRgbSettings();
             if (_rgb == null || !_rgb.IsSupported || !_settings.GetCategories().ShowKeyboardRgb) return false;
             if (s.Mode == KeyboardRgbMode.Off || s.BrightnessPct <= 0) return false;
-            return SpeedIsLive(s, _rgb) || ColorIsLive(s, _rgb) || BrightnessIsLive(s, _rgb);
+            return EffectIsLive(s, _rgb) || SpeedIsLive(s, _rgb) || ColorIsLive(s, _rgb) || BrightnessIsLive(s, _rgb);
         }
 
         /// <summary>Start or stop to match the settings, and show a changed base setting on the next sample. Safe to call often.</summary>
@@ -103,8 +103,9 @@ namespace MHelper
             {
                 if (want && _timer == null)
                 {
-                    _levels.Clear(); _sentKey = null; _sentColor = -1; _sentAny = false;
-                    _lastSpeed = -1; _lastBright = -1; _lastColorStep = -1; _shownSpeed = -1; _shownBright = -1;
+                    _raw.Clear(); _sentKey = null; _sentColor = -1; _sentAny = false;
+                    _lastSpeed = -1; _lastBright = -1; _lastColorStep = -1; _effectBusy = false;
+                    _shownSpeed = -1; _shownBright = -1; _shownColor = -1; _shownColorStep = -1; _shownMode = -1; _shownReadings = "";
                     // After the startup re-send of a SteelSeries keyboard (1.5 s), which sends the saved lighting.
                     _holdUntilTick = Environment.TickCount + StartHoldMs;
                     _timer = new System.Threading.Timer(delegate { Tick(); }, null, 500, PollMs);
@@ -122,6 +123,7 @@ namespace MHelper
             _sentKey = null;
             _lastSpeed = -1;
             _lastBright = -1;
+            _lastColorStep = -1;
             _lastSendTick = Environment.TickCount - MinSendGapMs;
             _holdUntilTick = Environment.TickCount + Math.Max(0, delayMs);
         }
@@ -159,31 +161,42 @@ namespace MHelper
                 int gen = Volatile.Read(ref _gen);
                 KeyboardRgbSettings s;
                 if (_timer == null || !Wanted(out s)) return;
+                var read = new Dictionary<KeyboardRgbSensor, double?>();
+                bool effectLive = EffectIsLive(s, _rgb);
+                if (effectLive)
+                {
+                    double? l = Level(s, s.EffectSource, read);
+                    if (l.HasValue) _effectBusy = EffectBusy(l.Value, s.EffectSwitchPct, _effectBusy);
+                    if (_effectBusy) s.Mode = s.BusyMode;   // a copy: the other followers below see the effect shown
+                }
+                else _effectBusy = false;
                 bool speedLive = SpeedIsLive(s, _rgb);
                 bool colorLive = ColorIsLive(s, _rgb);
                 bool brightLive = BrightnessIsLive(s, _rgb);
 
-                var read = new Dictionary<KeyboardRgbSensor, double?>();
                 int speed = s.SpeedPct;
-                if (speedLive) speed = _lastSpeed = LiveValue(s.SpeedPct, Level(s.SpeedSource, read) ?? 0.0, _lastSpeed);
+                if (speedLive)
+                    speed = _lastSpeed = LiveValue(s.SpeedPct, s.SpeedMaxPct, Level(s, s.SpeedSource, read) ?? 0.0, _lastSpeed);
                 int bright = s.BrightnessPct;
-                if (brightLive) bright = _lastBright = Math.Max(1, LiveValue(s.BrightnessPct, Level(s.BrightnessSource, read) ?? 0.0, _lastBright));
+                if (brightLive)
+                    bright = _lastBright = Math.Max(1, LiveValue(s.BrightnessPct, s.BrightnessMaxPct, Level(s, s.BrightnessSource, read) ?? 0.0, _lastBright));
                 int colorRgb = s.ColorRgb & 0xFFFFFF;
-                bool tempColor = false;   // false until a temperature was read: Wave / Cycle keep their own colours
+                bool followColor = false;   // false until the sensor was read: Wave / Cycle keep their own colours
                 if (colorLive)
                 {
-                    double? l = Level(s.ColorSource, read);
+                    double? l = Level(s, s.ColorSource, read);
                     if (l.HasValue)
                     {
                         _lastColorStep = ColorStep(l.Value, _lastColorStep);
-                        colorRgb = StepColor(_lastColorStep).ToArgb() & 0xFFFFFF;
-                        tempColor = true;
+                        colorRgb = StepColor(_lastColorStep, s.FollowColors).ToArgb() & 0xFFFFFF;
+                        followColor = true;
                     }
-                    else if (_sentColor >= 0 && _sentKey != null) { colorRgb = _sentColor; tempColor = true; }   // keep what is shown
+                    else if (_sentColor >= 0 && _sentKey != null) { colorRgb = _sentColor; followColor = true; }   // keep what is shown
                 }
 
+                _shownReadings = Readings(s, effectLive, speedLive, brightLive, colorLive);
                 Color color = FromRgb(colorRgb);
-                Color[] effect = EffectColors(s, tempColor ? (Color?)color : null);
+                Color[] effect = EffectColors(s, followColor ? (Color?)color : null);
                 string key = SentKey(s.Mode, speed, colorRgb, bright, effect);
                 int now = Environment.TickCount;
                 if (key == _sentKey) return;
@@ -199,6 +212,9 @@ namespace MHelper
                     _sentAny = true;
                     _shownSpeed = speedLive ? speed : -1;
                     _shownBright = brightLive ? bright : -1;
+                    _shownColor = colorLive && followColor ? colorRgb : -1;
+                    _shownColorStep = colorLive && followColor ? _lastColorStep : -1;
+                    _shownMode = effectLive ? (int)s.Mode : -1;
                 }
                 else if (gen != Volatile.Read(ref _gen))
                 {
@@ -220,26 +236,60 @@ namespace MHelper
             return sb.ToString();
         }
 
-        /// <summary>Live speed / brightness last sent (-1 = not following, or nothing sent yet).</summary>
-        public bool TryGetShown(out int speedPct, out int brightPct)
+        /// <summary>
+        /// What the keyboard shows now while following: speed / brightness (-1 = not following), colour (0xRRGGBB, -1 = none)
+        /// and the sensor readings followed ("" before the first sample). False when nothing follows the PC.
+        /// </summary>
+        public bool TryGetShown(out int mode, out int speedPct, out int brightPct, out int colorRgb, out string readings)
         {
+            mode = _shownMode;
             speedPct = _shownSpeed;
             brightPct = _shownBright;
-            return _timer != null && (speedPct >= 0 || brightPct >= 0);
+            colorRgb = _shownColor;
+            readings = _shownReadings;
+            return _timer != null && (mode >= 0 || speedPct >= 0 || brightPct >= 0 || colorRgb >= 0 || readings.Length > 0);
+        }
+
+        /// <summary>Where along the follow colours the shown colour is (0..1), or null.</summary>
+        public double? ShownColorLevel
+        {
+            get
+            {
+                int step = _shownColorStep;
+                return step < 0 ? (double?)null : step / (double)ColorSteps;
+            }
         }
 
         /// <summary>
-        /// The slider value at level 0, 100 % at level 1, in StepPct steps. Hysteresis: prev (the last value, -1 = none)
-        /// is kept until the exact value is 3/4 of a step away, so a load hovering at a step edge sends nothing.
+        /// basePct at level 0, topPct at level 1 (topPct below basePct runs downwards), in StepPct steps from basePct;
+        /// topPct itself within half a step of it. Hysteresis: prev (the last value, -1 = none) is kept until the exact
+        /// value is 3/4 of a step away, so a load hovering at a step edge sends nothing; both ends are always reached.
         /// </summary>
-        internal static int LiveValue(int basePct, double level, int prev)
+        internal static int LiveValue(int basePct, int topPct, double level, int prev)
         {
             int b = Math.Max(0, Math.Min(100, basePct));
+            int t = Math.Max(0, Math.Min(100, topPct));
             double l = Math.Max(0.0, Math.Min(1.0, level));
-            double exact = b + (100 - b) * l;
-            if (prev >= b && prev <= 100 && Math.Abs(exact - prev) < StepPct * 0.75) return prev;
-            int extra = (int)Math.Round((100 - b) * l / StepPct) * StepPct;
-            return Math.Min(100, b + extra);
+            double exact = b + (t - b) * l;
+            int lo = Math.Min(b, t), hi = Math.Max(b, t);
+            if (l >= 1.0) return t;
+            if (l <= 0.0) return b;
+            if (prev >= lo && prev <= hi && Math.Abs(exact - prev) < StepPct * 0.75) return prev;
+            if (Math.Abs(t - exact) < StepPct / 2.0) return t;
+            int steps = (int)Math.Round(Math.Abs(t - b) * l / StepPct, MidpointRounding.AwayFromZero);
+            int v = b + Math.Sign(t - b) * steps * StepPct;
+            return Math.Max(lo, Math.Min(hi, v));
+        }
+
+        /// <summary>
+        /// Busy once level reaches switchPct, idle again only below it by a tenth of the range (or half of switchPct when
+        /// smaller), so a load at the switch point does not flip the effect back and forth.
+        /// </summary>
+        internal static bool EffectBusy(double level, int switchPct, bool wasBusy)
+        {
+            double on = Math.Max(0.0, Math.Min(1.0, switchPct / 100.0));
+            double off = on - Math.Min(0.1, on / 2);
+            return wasBusy ? level >= off : level >= on;
         }
 
         /// <summary>Colour step 0..ColorSteps for a level, with the same hysteresis as LiveValue (prev -1 = none).</summary>
@@ -250,51 +300,85 @@ namespace MHelper
             return (int)Math.Round(exact);
         }
 
-        internal static Color StepColor(int step)
+        internal static Color StepColor(int step, int[] colors)
         {
-            return TempColor((int)Math.Round(ColdC + step * (HotC - ColdC) / (double)ColorSteps));
+            return ColorAt(Math.Max(0, Math.Min(ColorSteps, step)) / (double)ColorSteps, colors);
         }
 
-        // Smoothed level of a sensor; each sensor is read once per sample (read caches it). Null = no reading yet.
-        private double? Level(KeyboardRgbSensor src, Dictionary<KeyboardRgbSensor, double?> read)
+        /// <summary>The colour at level 0..1 along colors (0xRRGGBB, evenly spaced, blended between neighbours).</summary>
+        internal static Color ColorAt(double level, int[] colors)
+        {
+            if (colors == null || colors.Length == 0) colors = AppSettings.DefaultRgbFollowColors;
+            if (colors.Length == 1) return FromRgb(colors[0]);
+            double pos = Math.Max(0.0, Math.Min(1.0, level)) * (colors.Length - 1);
+            int i = Math.Min(colors.Length - 2, (int)Math.Floor(pos));
+            double f = pos - i;
+            Color a = FromRgb(colors[i]), b = FromRgb(colors[i + 1]);
+            return Color.FromArgb(
+                (int)Math.Round(a.R + (b.R - a.R) * f),
+                (int)Math.Round(a.G + (b.G - a.G) * f),
+                (int)Math.Round(a.B + (b.B - a.B) * f));
+        }
+
+        // Smoothed reading of a sensor (load % or °C); each sensor is read once per sample (read caches it). Null = none yet.
+        private double? Raw(KeyboardRgbSensor src, Dictionary<KeyboardRgbSensor, double?> read)
         {
             double? raw;
             if (!read.TryGetValue(src, out raw))
             {
-                raw = ReadLevel(src);
+                raw = ReadRaw(src);
                 read[src] = raw;
                 double prev;
                 if (raw.HasValue)
-                    _levels[src] = _levels.TryGetValue(src, out prev) ? prev + (raw.Value - prev) * Smoothing : raw.Value;
+                    _raw[src] = _raw.TryGetValue(src, out prev) ? prev + (raw.Value - prev) * Smoothing : raw.Value;
             }
             double cur;
-            return _levels.TryGetValue(src, out cur) ? cur : (double?)null;
+            return _raw.TryGetValue(src, out cur) ? cur : (double?)null;
         }
 
-        internal static double TempLevel(int tempC)
+        // 0..1: load 0..100 %, or temperature over the chosen range.
+        private double? Level(KeyboardRgbSettings s, KeyboardRgbSensor src, Dictionary<KeyboardRgbSensor, double?> read)
         {
-            return Math.Max(0.0, Math.Min(1.0, (tempC - ColdC) / (double)(HotC - ColdC)));
+            double? r = Raw(src, read);
+            if (!r.HasValue) return null;
+            return AppSettings.IsTempSensor(src) ? TempLevel(r.Value, s.TempLowC, s.TempHighC) : Math.Max(0.0, Math.Min(1.0, r.Value / 100.0));
         }
 
-        /// <summary>Blue at ColdC and below, through cyan, green, yellow and orange, to red at HotC and above.</summary>
-        internal static Color TempColor(int tempC)
+        internal static double TempLevel(double tempC, int lowC, int highC)
         {
-            if (tempC <= GradientC[0]) return GradientColors[0];
-            for (int i = 1; i < GradientC.Length; i++)
+            if (highC <= lowC) return tempC >= highC ? 1.0 : 0.0;
+            return Math.Max(0.0, Math.Min(1.0, (tempC - lowC) / (highC - lowC)));
+        }
+
+        // "GPU 63 °C, CPU load 41%" for the sensors followed now, from this sample's smoothed readings.
+        private string Readings(KeyboardRgbSettings s, bool effectLive, bool speedLive, bool brightLive, bool colorLive)
+        {
+            var srcs = new List<KeyboardRgbSensor>();
+            if (effectLive) srcs.Add(s.EffectSource);
+            if (speedLive && !srcs.Contains(s.SpeedSource)) srcs.Add(s.SpeedSource);
+            if (brightLive && !srcs.Contains(s.BrightnessSource)) srcs.Add(s.BrightnessSource);
+            if (colorLive && !srcs.Contains(s.ColorSource)) srcs.Add(s.ColorSource);
+            var parts = new List<string>();
+            foreach (KeyboardRgbSensor src in srcs)
             {
-                if (tempC > GradientC[i]) continue;
-                double f = (tempC - GradientC[i - 1]) / (double)(GradientC[i] - GradientC[i - 1]);
-                Color a = GradientColors[i - 1], b = GradientColors[i];
-                return Color.FromArgb(
-                    (int)Math.Round(a.R + (b.R - a.R) * f),
-                    (int)Math.Round(a.G + (b.G - a.G) * f),
-                    (int)Math.Round(a.B + (b.B - a.B) * f));
+                double v;
+                if (!_raw.TryGetValue(src, out v)) continue;
+                int r = (int)Math.Round(v);
+                switch (src)
+                {
+                    case KeyboardRgbSensor.CpuLoad: parts.Add(L.F("CPU load {0}%", r)); break;
+                    case KeyboardRgbSensor.GpuLoad: parts.Add(L.F("GPU load {0}%", r)); break;
+                    case KeyboardRgbSensor.MaxLoad: parts.Add(L.F("load {0}%", r)); break;
+                    case KeyboardRgbSensor.CpuTemp: parts.Add(L.F("CPU {0} °C", r)); break;
+                    case KeyboardRgbSensor.GpuTemp: parts.Add(L.F("GPU {0} °C", r)); break;
+                    case KeyboardRgbSensor.MaxTemp: parts.Add(L.F("hottest {0} °C", r)); break;
+                }
             }
-            return GradientColors[GradientColors.Length - 1];
+            return string.Join(", ", parts.ToArray());
         }
 
-        // 0..1, or null when the sensor gave nothing this time.
-        private double? ReadLevel(KeyboardRgbSensor src)
+        // Load 0..100 or °C, or null when the sensor gave nothing this time.
+        private double? ReadRaw(KeyboardRgbSensor src)
         {
             switch (src)
             {
@@ -313,13 +397,12 @@ namespace MHelper
                         if (_gpu == null) _gpu = new GpuLoadMeter();
                         gpu = _gpu.Read();
                     }
-                    double? max = Max(cpu, gpu);
-                    return max.HasValue ? max.Value / 100.0 : (double?)null;
+                    return Max(cpu, gpu);
                 }
                 default:
                 {
                     int? t = ReadTemp(src);
-                    return t.HasValue ? TempLevel(t.Value) : (double?)null;
+                    return t.HasValue ? t.Value : (double?)null;
                 }
             }
         }
@@ -356,7 +439,7 @@ namespace MHelper
             _rgb.SetKeyColors(s.KeyColors);
         }
 
-        // Wave / Cycle with a temperature colour run as a single-colour effect in that colour.
+        // Wave / Cycle with a follow colour run as a single-colour effect in that colour.
         private static Color[] EffectColors(KeyboardRgbSettings s, Color? liveColor)
         {
             if (liveColor.HasValue && (s.Mode == KeyboardRgbMode.Wave || s.Mode == KeyboardRgbMode.Cycle))
