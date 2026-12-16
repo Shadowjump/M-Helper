@@ -35,6 +35,9 @@ namespace MHelper
         private readonly KeyboardRgbController _rgb;
         private readonly AppSettings _settings;
         private readonly Action _onChanged;
+        private readonly KeyboardRgbLive _live;
+        private Timer _liveReadout;
+        private int _messageTick;   // Environment.TickCount of the last status message (the live readout waits a while)
         private readonly float _dpi;
 
         private Button _btnOff;
@@ -43,9 +46,22 @@ namespace MHelper
         private Button _btnCycle;
         private Button _btnWave;
 
-        private Button _btnSpdSlow;
-        private Button _btnSpdMed;
-        private Button _btnSpdFast;
+        private ModernSlider _sliderSpeed;
+        private Label _lblSpeedVal;
+        private ComboBox _cmbSpeedSrc;
+        private Timer _speedCommit;
+        private ComboBox _cmbColorSrc;
+        private ComboBox _cmbBrightSrc;
+
+        private static readonly KeyboardRgbSensor[] SpeedSources =
+        {
+            KeyboardRgbSensor.None, KeyboardRgbSensor.CpuLoad, KeyboardRgbSensor.GpuLoad, KeyboardRgbSensor.MaxLoad,
+            KeyboardRgbSensor.CpuTemp, KeyboardRgbSensor.GpuTemp, KeyboardRgbSensor.MaxTemp
+        };
+        private static readonly KeyboardRgbSensor[] ColorSources =
+        {
+            KeyboardRgbSensor.None, KeyboardRgbSensor.CpuTemp, KeyboardRgbSensor.GpuTemp, KeyboardRgbSensor.MaxTemp
+        };
 
         private readonly Button[] _swatchBtns = new Button[8];
         private Button _btnCustomColor;
@@ -62,7 +78,10 @@ namespace MHelper
         private KeyboardRgbMode _mode;
         private Color _color;
         private int _brightness;
-        private KeyboardRgbSpeed _speed;
+        private int _speed;
+        private KeyboardRgbSensor _speedSrc;
+        private KeyboardRgbSensor _colorSrc;
+        private KeyboardRgbSensor _brightSrc;
         private bool _suppressUi;
 
         // SteelSeries per-key keyboard: Off / Static only, nothing stored in the keyboard, white balance per channel.
@@ -95,18 +114,22 @@ namespace MHelper
 
         private int S(int px) { return (int)Math.Round(px * _dpi); }
 
-        public KeyboardRgbForm(KeyboardRgbController rgb, AppSettings settings, Action onChanged)
+        internal KeyboardRgbForm(KeyboardRgbController rgb, AppSettings settings, Action onChanged, KeyboardRgbLive live)
         {
             UiFit.Hook(this);
             _rgb = rgb;
             _settings = settings;
             _onChanged = onChanged;
+            _live = live;
 
             KeyboardRgbSettings init = _settings.GetRgbSettings();
             _mode = init.Mode;
             _color = Color.FromArgb((init.ColorRgb >> 16) & 0xFF, (init.ColorRgb >> 8) & 0xFF, init.ColorRgb & 0xFF);
             _brightness = init.BrightnessPct;
-            _speed = init.Speed;
+            _speed = init.SpeedPct;
+            _speedSrc = init.SpeedSource;
+            _colorSrc = init.ColorSource;
+            _brightSrc = init.BrightnessSource;
             if (init.EffectColors != null)
                 foreach (int c in init.EffectColors)
                     _effectColors.Add(Color.FromArgb((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF));
@@ -149,12 +172,21 @@ namespace MHelper
             Font = UiFonts.DialogBody;
             DoubleBuffered = true;
             KeyPreview = true;
-            KeyDown += (s, e) => { if (e.KeyCode == Keys.Escape) Close(); };
+            KeyDown += (s, e) =>
+            {
+                if (e.KeyCode != Keys.Escape) return;
+                var cb = ActiveControl as ComboBox;
+                if (cb != null && cb.DroppedDown) return;   // Esc only closes the open list
+                Close();
+            };
             ClientSize = new Size(S(_steelSeries ? 800 : 444), S(350));
 
             BuildUi();
             RefreshUi();
-            FormClosed += delegate { _tips.Dispose(); };
+            _liveReadout = new Timer { Interval = 1000 };
+            _liveReadout.Tick += delegate { ShowLiveReadout(); };
+            _liveReadout.Start();
+            FormClosed += delegate { _tips.Dispose(); _liveReadout.Dispose(); };
         }
 
         protected override void OnHandleCreated(EventArgs e)
@@ -228,7 +260,7 @@ namespace MHelper
             int topY = y;
 
             // --- CARD 1: EFFECT MODE & SPEED ---
-            var cardMode = CreateCard(pad, y, w, S(114), L.T("EFFECT MODE & SPEED"));
+            var cardMode = CreateCard(pad, y, w, S(150), L.T("EFFECT MODE & SPEED"));
             int gap5 = S(5);
             int bw5 = (w - cpad * 2 - gap5 * 4) / 5;
             _btnOff = CreateButton(L.T("Off"), cpad, S(31), bw5, S(28));
@@ -253,28 +285,67 @@ namespace MHelper
                 AutoSize = true,
                 UseMnemonic = false
             };
-            int spdX = Math.Max(cpad + S(60), cpad + lblSpd.PreferredWidth + S(8));
-            int gap3 = S(6);
-            int bw3 = (w - cpad - spdX - gap3 * 2) / 3;
-            _btnSpdSlow = CreateButton(L.T("Slow"), spdX, S(70), bw3, S(26));
-            _btnSpdMed = CreateButton(L.T("Medium"), spdX + bw3 + gap3, S(70), bw3, S(26));
-            int fastX = spdX + (bw3 + gap3) * 2;
-            _btnSpdFast = CreateButton(L.T("Fast"), fastX, S(70), w - cpad - fastX, S(26));
+            var lblSpdSrc = new Label
+            {
+                Text = L.T("Speed follows:"),
+                ForeColor = TextMuted,
+                Font = UiFonts.Regular83,
+                Location = new Point(cpad, S(113)),
+                AutoSize = true,
+                UseMnemonic = false
+            };
+            int spdX = Math.Max(cpad + S(60), cpad + Math.Max(lblSpd.PreferredWidth, lblSpdSrc.PreferredWidth) + S(8));
+            int spdValW = S(64);
+            _lblSpeedVal = new Label
+            {
+                Text = _speed + "%",
+                ForeColor = AccentBlue,
+                Font = UiFonts.Semibold90,
+                TextAlign = ContentAlignment.TopRight,
+                Location = new Point(w - cpad - spdValW, S(74)),
+                Size = new Size(spdValW, S(18)),
+                UseMnemonic = false
+            };
+            _sliderSpeed = new ModernSlider(0, 100, _speed, 5, AccentBlue)
+            {
+                BackColor = BgCard,
+                Location = new Point(spdX - S(4), S(70)),
+                Size = new Size(w - cpad - spdValW - S(4) - (spdX - S(4)), S(26))
+            };
+            _sliderSpeed.ValueChanged += delegate { if (!_suppressUi) _lblSpeedVal.Text = RangeText(_sliderSpeed.Value, SpeedFollows()); };
+            // Arrow keys commit every step, and each apply saves to the keyboard's flash: apply once the keys rest.
+            _speedCommit = new Timer { Interval = 400 };
+            _speedCommit.Tick += delegate { _speedCommit.Stop(); if (!IsDisposed) ApplySpeed(_sliderSpeed.Value); };
+            FormClosed += delegate { _speedCommit.Dispose(); };
+            _sliderSpeed.ValueCommitted += delegate
+            {
+                if (_suppressUi) return;
+                _speedCommit.Stop();
+                _speedCommit.Start();
+            };
+            _tips.SetToolTip(_sliderSpeed, L.T("Breathing, Cycle and Wave speed. 0% is the slowest, 100% the fastest."));
 
-            _btnSpdSlow.Click += delegate { ApplySpeed(KeyboardRgbSpeed.Slow); };
-            _btnSpdMed.Click += delegate { ApplySpeed(KeyboardRgbSpeed.Medium); };
-            _btnSpdFast.Click += delegate { ApplySpeed(KeyboardRgbSpeed.Fast); };
+            _cmbSpeedSrc = CreateCombo(new[]
+            {
+                L.T("Fixed"), L.T("CPU load"), L.T("GPU load"), L.T("CPU or GPU load (higher)"),
+                L.T("CPU temperature"), L.T("GPU temperature"), L.T("CPU or GPU temperature (hotter)")
+            }, spdX, S(109), w - cpad - spdX);
+            _cmbSpeedSrc.SelectedIndex = Math.Max(0, Array.IndexOf(SpeedSources, _speedSrc));
+            _cmbSpeedSrc.SelectedIndexChanged += delegate { if (!_suppressUi) ApplySources(); };
+            _tips.SetToolTip(_cmbSpeedSrc, L.F(
+                "The effect speeds up from the Speed slider (idle, {0}°C) to 100% (full load, {1}°C).\nM-Helper must be running; the keyboard keeps the slider speed after a restart.",
+                KeyboardRgbLive.ColdC, KeyboardRgbLive.HotC));
 
             cardMode.Controls.AddRange(new Control[]
             {
                 _btnOff, _btnStatic, _btnBreath, _btnCycle, _btnWave,
-                lblSpd, _btnSpdSlow, _btnSpdMed, _btnSpdFast
+                lblSpd, _sliderSpeed, _lblSpeedVal, lblSpdSrc, _cmbSpeedSrc
             });
             Controls.Add(cardMode);
             y += cardMode.Height + S(10);
 
             // --- CARD 2: COLOR & BRIGHTNESS ---
-            var cardColor = CreateCard(pad, y, w, S(180), L.T("COLOR & BRIGHTNESS"));
+            var cardColor = CreateCard(pad, y, w, S(248), L.T("COLOR & BRIGHTNESS"));
             _lblState = new Label
             {
                 Text = string.Format("{0} • {1}%", ModeName(KeyboardRgbMode.Static), 100),
@@ -407,7 +478,7 @@ namespace MHelper
             {
                 if (_suppressUi) return;
                 int v = _sliderBright.Value;
-                _lblBrightVal.Text = v + "%";
+                _lblBrightVal.Text = RangeText(v, _brightSrc != KeyboardRgbSensor.None && v > 0);
                 _lblState.Text = v <= 0
                     ? L.T("Off (0%)")
                     : string.Format("{0} • {1}%", ModeName(_mode == KeyboardRgbMode.Off ? KeyboardRgbMode.Static : _mode), v);
@@ -425,6 +496,50 @@ namespace MHelper
             colorControls.Add(lblBright);
             colorControls.Add(_lblBrightVal);
             colorControls.Add(_sliderBright);
+
+            var lblColorSrc = new Label
+            {
+                Text = L.T("Colour follows:"),
+                ForeColor = TextMuted,
+                Font = UiFonts.Regular83,
+                Location = new Point(cpad, S(178)),
+                AutoSize = true,
+                UseMnemonic = false
+            };
+            var lblBrightSrc = new Label
+            {
+                Text = L.T("Brightness follows:"),
+                ForeColor = TextMuted,
+                Font = UiFonts.Regular83,
+                Location = new Point(cpad, S(212)),
+                AutoSize = true,
+                UseMnemonic = false
+            };
+            int csX = Math.Max(cpad + S(60), cpad + Math.Max(lblColorSrc.PreferredWidth, lblBrightSrc.PreferredWidth) + S(8));
+            _cmbColorSrc = CreateCombo(new[]
+            {
+                L.T("Off"), L.T("CPU temperature"), L.T("GPU temperature"), L.T("CPU or GPU temperature (hotter)")
+            }, csX, S(174), w - cpad - csX);
+            _cmbColorSrc.SelectedIndex = Math.Max(0, Array.IndexOf(ColorSources, _colorSrc));
+            _cmbColorSrc.SelectedIndexChanged += delegate { if (!_suppressUi) ApplySources(); };
+            _tips.SetToolTip(_cmbColorSrc, L.F(
+                "Static, Breathing, Wave and Cycle take a colour from blue ({0}°C) to red ({1}°C).\nWave and Cycle run in that one colour. M-Helper must be running.",
+                KeyboardRgbLive.ColdC, KeyboardRgbLive.HotC));
+            colorControls.Add(lblColorSrc);
+            colorControls.Add(_cmbColorSrc);
+
+            _cmbBrightSrc = CreateCombo(new[]
+            {
+                L.T("Fixed"), L.T("CPU load"), L.T("GPU load"), L.T("CPU or GPU load (higher)"),
+                L.T("CPU temperature"), L.T("GPU temperature"), L.T("CPU or GPU temperature (hotter)")
+            }, csX, S(208), w - cpad - csX);
+            _cmbBrightSrc.SelectedIndex = Math.Max(0, Array.IndexOf(SpeedSources, _brightSrc));
+            _cmbBrightSrc.SelectedIndexChanged += delegate { if (!_suppressUi) ApplySources(); };
+            _tips.SetToolTip(_cmbBrightSrc, L.F(
+                "The lighting brightens from the Brightness slider (idle, {0}°C) to 100% (full load, {1}°C).\nM-Helper must be running; the keyboard keeps the slider brightness after a restart.",
+                KeyboardRgbLive.ColdC, KeyboardRgbLive.HotC));
+            colorControls.Add(lblBrightSrc);
+            colorControls.Add(_cmbBrightSrc);
             cardColor.Controls.AddRange(colorControls.ToArray());
             Controls.Add(cardColor);
             y += cardColor.Height + S(10);
@@ -707,12 +822,71 @@ namespace MHelper
             UiScroll.SetHeight(this, y, null);
         }
 
-        private void ApplySpeed(KeyboardRgbSpeed nextSpeed)
+        private void ApplySpeed(int nextSpeed)
         {
+            if (nextSpeed == _speed && KeyboardRgbLive.IsEffectMode(_mode) && _brightness > 0) return;   // nothing to change
             KeyboardRgbMode nextMode = (_mode == KeyboardRgbMode.Off || _mode == KeyboardRgbMode.Static)
                 ? KeyboardRgbMode.Breathing
                 : _mode;
             ApplyState(nextMode, _color, _brightness > 0 ? _brightness : 100, nextSpeed);
+        }
+
+        // A "follows" choice changed: saved and started by the main window (_onChanged). Nothing is written to the keyboard's flash.
+        private void ApplySources()
+        {
+            KeyboardRgbSensor speedSrc = SpeedSources[Math.Max(0, _cmbSpeedSrc.SelectedIndex)];
+            KeyboardRgbSensor colorSrc = ColorSources[Math.Max(0, _cmbColorSrc.SelectedIndex)];
+            KeyboardRgbSensor brightSrc = SpeedSources[Math.Max(0, _cmbBrightSrc.SelectedIndex)];
+            _speedSrc = speedSrc;
+            _colorSrc = colorSrc;
+            _brightSrc = brightSrc;
+            _settings.UpdateRgbSources(_speedSrc, _colorSrc, _brightSrc);
+            RefreshUi();
+            string saveErr;
+            if (!_settings.Save(out saveErr))
+            {
+                SetStatus(L.F("Settings save failed: {0}", saveErr), true);
+                return;
+            }
+            if (_onChanged != null) _onChanged();
+
+            bool off = _mode == KeyboardRgbMode.Off || _brightness <= 0;
+            bool effect = KeyboardRgbLive.IsEffectMode(_mode);
+            if (_speedSrc != KeyboardRgbSensor.None && (off || !effect))
+                SetStatus(L.T("Speed follows the PC in Breathing, Cycle and Wave."), false);
+            else if ((_colorSrc != KeyboardRgbSensor.None || _brightSrc != KeyboardRgbSensor.None) && off)
+                SetStatus(L.T("Lighting follows the PC once it is on."), false);
+            else if (_speedSrc != KeyboardRgbSensor.None || _colorSrc != KeyboardRgbSensor.None || _brightSrc != KeyboardRgbSensor.None)
+                SetStatus(L.T("Lighting follows the PC while M-Helper runs (not saved to the keyboard)."), false);
+            else
+                SetStatus(L.T("Lighting is fixed again."), false);
+        }
+
+        private ComboBox CreateCombo(string[] items, int x, int y, int w)
+        {
+            var c = new ComboBox
+            {
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                FlatStyle = FlatStyle.Flat,
+                BackColor = BgButton,
+                ForeColor = TextPrimary,
+                Location = new Point(x, y),
+                Width = w
+            };
+            c.Items.AddRange(items);
+            c.SelectedIndex = 0;
+            UiScroll.KeepWheelOff(c);
+            // Owner-drawn so the closed box and the list stay dark.
+            c.DrawMode = DrawMode.OwnerDrawFixed;
+            c.DrawItem += (s, e) =>
+            {
+                if (e.Index < 0) return;
+                bool sel = (e.State & DrawItemState.Selected) != 0 && (e.State & DrawItemState.ComboBoxEdit) == 0;
+                using (var b = new SolidBrush(sel ? AccentBlue : BgButton)) e.Graphics.FillRectangle(b, e.Bounds);
+                TextRenderer.DrawText(e.Graphics, c.Items[e.Index].ToString(), c.Font, e.Bounds, TextPrimary,
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+            };
+            return c;
         }
 
         // SteelSeries only: one white-balance channel changed. Saved, and shown at once when a colour is on.
@@ -813,7 +987,7 @@ namespace MHelper
         }
 
         // True when the keyboard accepted the new state (even if saving the settings then failed).
-        private bool ApplyState(KeyboardRgbMode mode, Color color, int brightness, KeyboardRgbSpeed speed)
+        private bool ApplyState(KeyboardRgbMode mode, Color color, int brightness, int speed)
         {
             int newBrightness = Math.Max(0, Math.Min(100, brightness));
             KeyboardRgbMode newMode = newBrightness <= 0 ? KeyboardRgbMode.Off : mode;
@@ -963,7 +1137,11 @@ namespace MHelper
                 _btnOff.Enabled = _btnStatic.Enabled = supported;
                 _btnBreath.Enabled = _btnCycle.Enabled = effects;
                 _btnWave.Enabled = effects && _rgb.SupportsWave;
-                _btnSpdSlow.Enabled = _btnSpdMed.Enabled = _btnSpdFast.Enabled = effects;
+                _sliderSpeed.Enabled = _cmbSpeedSrc.Enabled = effects;
+                _cmbColorSrc.Enabled = _cmbBrightSrc.Enabled = supported;
+                _cmbBrightSrc.SelectedIndex = Math.Max(0, Array.IndexOf(SpeedSources, _brightSrc));
+                _cmbSpeedSrc.SelectedIndex = Math.Max(0, Array.IndexOf(SpeedSources, _speedSrc));
+                _cmbColorSrc.SelectedIndex = Math.Max(0, Array.IndexOf(ColorSources, _colorSrc));
                 _btnCustomColor.Enabled = supported;
                 _btnRainbow.Enabled = _btnAddEffect.Enabled = effects;
                 for (int i = 0; i < _effectBtns.Length; i++)
@@ -1001,9 +1179,9 @@ namespace MHelper
                 StyleButton(_btnWave, !isOff && _mode == KeyboardRgbMode.Wave, AccentGreen);
                 StyleButton(_btnRainbow, effects && _effectColors.Count == 0, AccentBlue);
 
-                StyleButton(_btnSpdSlow, effects && _speed == KeyboardRgbSpeed.Slow, AccentBlue);
-                StyleButton(_btnSpdMed, effects && _speed == KeyboardRgbSpeed.Medium, AccentBlue);
-                StyleButton(_btnSpdFast, effects && _speed == KeyboardRgbSpeed.Fast, AccentBlue);
+                if (!_sliderSpeed.IsDragging) _sliderSpeed.SetValueSilently(_speed);
+                _lblSpeedVal.Text = RangeText(_speed, SpeedFollows());
+                _lblSpeedVal.ForeColor = effects ? AccentBlue : TextMuted;
 
                 for (int i = 0; i < _swatchBtns.Length; i++)
                 {
@@ -1021,7 +1199,7 @@ namespace MHelper
                 }
                 _sliderBright.SetAccentColor(sliderAccent);
                 _lblBrightVal.ForeColor = isOff ? TextMuted : sliderAccent;
-                _lblBrightVal.Text = (isOff ? 0 : _brightness) + "%";
+                _lblBrightVal.Text = RangeText(isOff ? 0 : _brightness, _brightSrc != KeyboardRgbSensor.None && !isOff);
 
                 _lblState.ForeColor = isOff ? TextMuted : TextPrimary;
                 _lblState.Text = isOff ? L.T("Off") : string.Format("{0} • {1}%", ModeName(_mode), _brightness);
@@ -1091,8 +1269,33 @@ namespace MHelper
             }
         }
 
+        // "50%", or "50-100%" while the value follows the PC (the slider is then the idle end).
+        private static string RangeText(int pct, bool follows)
+        {
+            return follows && pct < 100 ? pct + "–100%" : pct + "%";
+        }
+
+        private bool SpeedFollows()
+        {
+            return _speedSrc != KeyboardRgbSensor.None && KeyboardRgbLive.IsEffectMode(_mode) && _brightness > 0;
+        }
+
+        // While something follows the PC: what the keyboard shows now, in the status line (after a message has been read).
+        private void ShowLiveReadout()
+        {
+            int speed, bright;
+            if (_live == null || !_live.TryGetShown(out speed, out bright)) return;
+            if (unchecked((uint)(Environment.TickCount - _messageTick)) < 5000u) return;
+            var parts = new List<string>();
+            if (speed >= 0) parts.Add(L.F("speed {0}%", speed));
+            if (bright >= 0) parts.Add(L.F("brightness {0}%", bright));
+            _lblStatus.Text = L.F("Following the PC now: {0}", string.Join(", ", parts.ToArray()));
+            _lblStatus.ForeColor = TextMuted;
+        }
+
         private void SetStatus(string msg, bool warn)
         {
+            _messageTick = Environment.TickCount;
             _lblStatus.Text = msg;
             _lblStatus.ForeColor = warn ? AccentAmber : AccentGreen;
         }

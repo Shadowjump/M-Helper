@@ -6,6 +6,32 @@ English in every language (missing keys fall back to English). The key is the En
 To finish one: add `"<English>": "<translation>"` to each of the 13 files in `lang/`, then run
 `tools/validate.py` (in `D:\AI Cloud Drive\Claude\Random\m-helper-i18n\tools`) and delete the row here.
 
+## Open (not released yet: keyboard RGB speed slider, lighting that follows load / temperature)
+
+| Key (English) | Where | Context |
+|---|---|---|
+| `Speed follows:` | `KeyboardRgbForm.cs`, label | Left of the drop-down that picks what the effect speed follows. |
+| `Colour follows:` | `KeyboardRgbForm.cs`, label | Left of the drop-down that picks the temperature the colour follows. |
+| `Brightness follows:` | `KeyboardRgbForm.cs`, label | Left of the drop-down that picks what the brightness follows. |
+| `Fixed` | `KeyboardRgbForm.cs`, drop-down item | Speed / brightness do not change on their own. |
+| `CPU load` | `KeyboardRgbForm.cs`, drop-down item |  |
+| `GPU load` | `KeyboardRgbForm.cs`, drop-down item |  |
+| `CPU or GPU load (higher)` | `KeyboardRgbForm.cs`, drop-down item | Whichever of the two is busier. |
+| `CPU temperature` | `KeyboardRgbForm.cs`, drop-down item |  |
+| `GPU temperature` | `KeyboardRgbForm.cs`, drop-down item |  |
+| `CPU or GPU temperature (hotter)` | `KeyboardRgbForm.cs`, drop-down item | Whichever of the two is hotter. |
+| `Breathing, Cycle and Wave speed. 0% is the slowest, 100% the fastest.` | `KeyboardRgbForm.cs`, tooltip | Speed slider. |
+| `The effect speeds up from the Speed slider (idle, {0}°C) to 100% (full load, {1}°C).\nM-Helper must be running; the keyboard keeps the slider speed after a restart.` | `KeyboardRgbForm.cs`, tooltip | {0} / {1} = temperatures; \n = line break |
+| `Static, Breathing, Wave and Cycle take a colour from blue ({0}°C) to red ({1}°C).\nWave and Cycle run in that one colour. M-Helper must be running.` | `KeyboardRgbForm.cs`, tooltip | same |
+| `The lighting brightens from the Brightness slider (idle, {0}°C) to 100% (full load, {1}°C).\nM-Helper must be running; the keyboard keeps the slider brightness after a restart.` | `KeyboardRgbForm.cs`, tooltip | same |
+| `Speed follows the PC in Breathing, Cycle and Wave.` | `KeyboardRgbForm.cs`, status | A speed source was picked while the mode is Static or Off. |
+| `Lighting follows the PC once it is on.` | `KeyboardRgbForm.cs`, status | A source was picked while the lighting is off. |
+| `Lighting follows the PC while M-Helper runs (not saved to the keyboard).` | `KeyboardRgbForm.cs`, status |  |
+| `Lighting is fixed again.` | `KeyboardRgbForm.cs`, status | Every drop-down set back to Fixed / Off. |
+| `Following the PC now: {0}` | `KeyboardRgbForm.cs`, status | Live readout, refreshed every second. {0} = the two items below, joined with ", " |
+| `speed {0}%` | `KeyboardRgbForm.cs`, status | Lower case, inside the line above. {0} = number |
+| `brightness {0}%` | `KeyboardRgbForm.cs`, status | Same |
+
 ## Open (not released yet: desktop overlay, RAM row)
 
 | Key (English) | Where | Context |

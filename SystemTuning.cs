@@ -58,12 +58,27 @@ namespace MHelper.Hardware
         public bool CrashGuardTriggered;
     }
 
+    /// <summary>What a live keyboard lighting setting follows. None = fixed.</summary>
+    public enum KeyboardRgbSensor
+    {
+        None = 0,
+        CpuLoad = 1,
+        GpuLoad = 2,
+        MaxLoad = 3,   // the higher of CPU and GPU load
+        CpuTemp = 4,
+        GpuTemp = 5,
+        MaxTemp = 6    // the hotter of CPU and GPU
+    }
+
     public sealed class KeyboardRgbSettings
     {
         public KeyboardRgbMode Mode;
         public int ColorRgb;
         public int BrightnessPct;
-        public KeyboardRgbSpeed Speed;
+        public int SpeedPct;                    // Breathing / Cycle / Wave speed, 0 (slowest) .. 100 (fastest)
+        public KeyboardRgbSensor SpeedSource;   // speeds the effect up from SpeedPct towards 100 % (load or temperature)
+        public KeyboardRgbSensor ColorSource;   // None or a temperature: the colour goes from blue (cool) to red (hot)
+        public KeyboardRgbSensor BrightnessSource;   // brightens from BrightnessPct towards 100 % (load or temperature)
         public int[] EffectColors;   // Wave / Cycle colours (0xRRGGBB); empty = rainbow
         // SteelSeries per-key keyboards only (nothing is stored in the keyboard):
         public int WhiteR = 100, WhiteG = 100, WhiteB = 100;   // white balance, percent per channel (10..100)
@@ -173,7 +188,11 @@ namespace MHelper.Hardware
         private KeyboardRgbMode _rgbMode = KeyboardRgbMode.Static;
         private int _rgbColor = 0xE11D48;
         private int _rgbBrightness = 100;
-        private KeyboardRgbSpeed _rgbSpeed = KeyboardRgbSpeed.Medium;
+        private int _rgbSpeedPct = KeyboardRgbController.DefaultSpeedPct;
+        private KeyboardRgbSensor _rgbSpeedSource = KeyboardRgbSensor.None;
+        private KeyboardRgbSensor _rgbColorSource = KeyboardRgbSensor.None;
+        private KeyboardRgbSensor _rgbBrightnessSource = KeyboardRgbSensor.None;
+        private bool _rgbSpeedPctRead;   // load only: RgbSpeedPct was in the file, so an older RgbSpeed is ignored
         private int[] _rgbEffectColors = new int[0];
         private int _rgbWhiteR = 100, _rgbWhiteG = 100, _rgbWhiteB = 100;
         private bool _rgbSteelSeriesReapply;
@@ -724,7 +743,10 @@ namespace MHelper.Hardware
                     Mode = _rgbMode,
                     ColorRgb = _rgbColor,
                     BrightnessPct = _rgbBrightness,
-                    Speed = _rgbSpeed,
+                    SpeedPct = _rgbSpeedPct,
+                    SpeedSource = _rgbSpeedSource,
+                    ColorSource = _rgbColorSource,
+                    BrightnessSource = _rgbBrightnessSource,
                     EffectColors = (int[])_rgbEffectColors.Clone(),
                     WhiteR = _rgbWhiteR,
                     WhiteG = _rgbWhiteG,
@@ -740,15 +762,35 @@ namespace MHelper.Hardware
             }
         }
 
-        public void UpdateRgbPreferences(KeyboardRgbMode mode, int colorRgb, int brightnessPct, KeyboardRgbSpeed speed)
+        public void UpdateRgbPreferences(KeyboardRgbMode mode, int colorRgb, int brightnessPct, int speedPct)
         {
             lock (_gate)
             {
                 _rgbMode = (KeyboardRgbMode)Math.Max(0, Math.Min(4, (int)mode));
                 _rgbColor = colorRgb & 0xFFFFFF;
                 _rgbBrightness = Math.Max(0, Math.Min(100, brightnessPct));
-                _rgbSpeed = (KeyboardRgbSpeed)Math.Max(0, Math.Min(2, (int)speed));
+                _rgbSpeedPct = Math.Max(0, Math.Min(100, speedPct));
             }
+        }
+
+        public void UpdateRgbSources(KeyboardRgbSensor speedSource, KeyboardRgbSensor colorSource, KeyboardRgbSensor brightnessSource)
+        {
+            lock (_gate)
+            {
+                _rgbSpeedSource = ClampSensor(speedSource);
+                _rgbBrightnessSource = ClampSensor(brightnessSource);
+                _rgbColorSource = IsTempSensor(colorSource) ? colorSource : KeyboardRgbSensor.None;
+            }
+        }
+
+        private static KeyboardRgbSensor ClampSensor(KeyboardRgbSensor v)
+        {
+            return (KeyboardRgbSensor)Math.Max(0, Math.Min((int)KeyboardRgbSensor.MaxTemp, (int)v));
+        }
+
+        public static bool IsTempSensor(KeyboardRgbSensor v)
+        {
+            return v == KeyboardRgbSensor.CpuTemp || v == KeyboardRgbSensor.GpuTemp || v == KeyboardRgbSensor.MaxTemp;
         }
 
         public void UpdateRgbWhiteBalance(int redPct, int greenPct, int bluePct)
@@ -1362,8 +1404,28 @@ namespace MHelper.Hardware
                         s._rgbBrightness = Math.Max(0, Math.Min(100, iv));
                     break;
                 case "RgbSpeed":
+                    // Older files: 0 Slow, 1 Medium, 2 Fast. RgbSpeedPct wins when both are present.
+                    if (!s._rgbSpeedPctRead && TryParseIniInt(v, out iv))
+                        s._rgbSpeedPct = Math.Max(0, Math.Min(2, iv)) * 50;
+                    break;
+                case "RgbSpeedPct":
                     if (TryParseIniInt(v, out iv))
-                        s._rgbSpeed = (KeyboardRgbSpeed)Math.Max(0, Math.Min(2, iv));
+                    {
+                        s._rgbSpeedPct = Math.Max(0, Math.Min(100, iv));
+                        s._rgbSpeedPctRead = true;
+                    }
+                    break;
+                case "RgbSpeedSource":
+                    if (TryParseIniInt(v, out iv))
+                        s._rgbSpeedSource = ClampSensor((KeyboardRgbSensor)iv);
+                    break;
+                case "RgbBrightnessSource":
+                    if (TryParseIniInt(v, out iv))
+                        s._rgbBrightnessSource = ClampSensor((KeyboardRgbSensor)iv);
+                    break;
+                case "RgbColorSource":
+                    if (TryParseIniInt(v, out iv) && IsTempSensor((KeyboardRgbSensor)iv))
+                        s._rgbColorSource = (KeyboardRgbSensor)iv;
                     break;
                 case "RgbWhiteR": if (TryParseIniInt(v, out iv)) s._rgbWhiteR = KeyboardRgbController.ClampWhiteBalance(iv); break;
                 case "RgbWhiteG": if (TryParseIniInt(v, out iv)) s._rgbWhiteG = KeyboardRgbController.ClampWhiteBalance(iv); break;
@@ -1480,7 +1542,10 @@ namespace MHelper.Hardware
             sb.AppendLine("RgbMode=" + IniInt((int)_rgbMode));
             sb.AppendLine("RgbColor=" + _rgbColor.ToString("X6", CultureInfo.InvariantCulture));
             sb.AppendLine("RgbBrightness=" + IniInt(_rgbBrightness));
-            sb.AppendLine("RgbSpeed=" + IniInt((int)_rgbSpeed));
+            sb.AppendLine("RgbSpeedPct=" + IniInt(_rgbSpeedPct));
+            sb.AppendLine("RgbSpeedSource=" + IniInt((int)_rgbSpeedSource));
+            sb.AppendLine("RgbColorSource=" + IniInt((int)_rgbColorSource));
+            sb.AppendLine("RgbBrightnessSource=" + IniInt((int)_rgbBrightnessSource));
             {
                 var parts = new List<string>();
                 foreach (int c in _rgbEffectColors) parts.Add(c.ToString("X6", CultureInfo.InvariantCulture));
