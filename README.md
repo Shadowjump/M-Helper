@@ -127,8 +127,8 @@ M-Helper follows your Windows display language. To pick another one, open `⚙ S
 | Model | Board / EC FW | CPU & GPU | WMI | EC / Fans / MUX | CPU Tuning | Keyboard RGB | Status |
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :--- |
 | **MSI Vector A18 HX A9WHG** | `MS-182L` / `182LIMS1.111` | Ryzen 9 9955HX + RTX 5070 Ti | `v2.8` | ✅ | ✅ Fire Range | ✅ `0DB0:1605` | Primary test machine |
-| **MSI Crosshair A16 HX D8WGKG** | `MS-15PL` / `15PLIMS1.106` | Ryzen 9 8940HX + RTX 5070 | `v2.8` | ✅ (EC dump verified) | ✅ `MobileHxAm5` (TDP held by the limit watch, v1.0.30) | ✅ `1462:1603` | Community verified ([#2](https://github.com/Shadowjump/M-Helper/issues/2)) |
-| **MSI Vector 16 HX AI A2XWHG** | `15M3EMS1.113` | Intel Core Ultra 9 275HX or Ultra 7 255HX + RTX 5070 Ti | `v2.8` | ✅ | ✅ Intel PL1/PL2 & Temp | ✅ `1462:1603` | Community verified ([#1](https://github.com/Shadowjump/M-Helper/issues/1)) |
+| **MSI Crosshair A16 HX D8WGKG** | `MS-15PL` / `15PLIMS1.106` | Ryzen 9 8940HX + RTX 5070 | `v2.8` | ✅ (EC dump verified) | ✅ `MobileHxAm5` (TDP held by the limit watch, v1.0.30) | ✅ `1462:1603` | Community testing ([#2](https://github.com/Shadowjump/M-Helper/issues/2)) |
+| **MSI Vector 16 HX AI A2XWHG** | `MS-15M3` / `15M3EMS1.113` | Intel Core Ultra 9 275HX or Ultra 7 255HX + RTX 5070 Ti | `v2.8` | ✅ | ✅ Intel PL1/PL2, Temp & undervolt (may need VBS off) | ✅ `1462:1603` | Community verified ([#1](https://github.com/Shadowjump/M-Helper/issues/1)) |
 | **MSI Crosshair 17 HX AI D2XWGKG** | `MS-17T4` / `17T4EMS1.107` | Intel Core Ultra 9 275HX + RTX 5070 | `v2.8` | ✅ | ✅ Intel PL1/PL2 | ✅ `1462:1603` | Community verified ([#3](https://github.com/Shadowjump/M-Helper/issues/3)) |
 | **MSI Stealth A16 AI+ A3XWIG** | `MS-15FL` / `15FLIMS1.107` | Ryzen AI 9 HX 370 + RTX 5080 | `v2` | ✅ | – | ✅ `1038:1122` (SteelSeries) | Community verified ([#4](https://github.com/Shadowjump/M-Helper/issues/4)) |
 | **MSI Raider 18 HX A14VIG** | `MS-1822` / `1822EMS1.312` | Intel Core i9-14900HX + RTX 4090 | `v2` | ✅ | 🧪 Intel PL1/PL2 | ✅ `1038:1122` (SteelSeries) | Community verified ([#6](https://github.com/Shadowjump/M-Helper/issues/6)) |
