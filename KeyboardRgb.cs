@@ -110,6 +110,20 @@ namespace MHelper.Hardware
 
         public static bool IsKlcKey(byte code) { return Array.IndexOf(KlcKeys, code) >= 0; }
 
+        /// <summary>
+        /// MS-1562 / 1563 / 1564 (Alpha 15, Delta 15): one-packet protocol, no zones, no flash.
+        /// Layout from Koromix meestic (Delta 15, Wireshark of MSI's tool), written here from the byte map only:
+        /// report 2, [2] mode (0 off, 1 static, 2 breathe, 5 cycle), [3] speed 0-2, [4] intensity 0-10,
+        /// [5] colour count 1-7, [6..26] RGB triplets. Has no Wave.
+        /// </summary>
+        public bool IsSingleZoneProtocol { get { return IsSupported && Kind == KeyboardRgbKind.MysticLight && IsSingleZonePid(ProductId); } }
+        public bool SupportsWave { get { return SupportsEffects && !IsSingleZonePid(ProductId); } }
+
+        private static bool IsSingleZonePid(ushort pid) { return pid == 0x1562 || pid == 0x1563 || pid == 0x1564; }
+
+        /// <summary>Last packet sent on the single-zone protocol (hex), for the hardware report and tests.</summary>
+        public static string LastSingleZonePacket { get; private set; }
+
         [StructLayout(LayoutKind.Sequential)]
         private struct SP_DEVICE_INTERFACE_DATA
         {
@@ -624,6 +638,12 @@ namespace MHelper.Hardware
 
             if (Kind == KeyboardRgbKind.SteelSeriesKlc)
                 return ApplyKlc(mode, color, bright, out error);
+            if (IsSingleZoneProtocol)
+            {
+                byte[] pkt = BuildSingleZonePacket(mode, color, bright, speed, effectColors);
+                LastSingleZonePacket = BitConverter.ToString(pkt, 0, 27).Replace('-', ' ');
+                return RunHidSession(h => HidD_SetFeature(h, pkt, pkt.Length), out error);
+            }
 
             ushort ticks;
             switch (mode)
@@ -727,6 +747,45 @@ namespace MHelper.Hardware
             }, out error);
         }
 
+        internal static byte[] BuildSingleZonePacket(KeyboardRgbMode mode, Color color, int brightPct, KeyboardRgbSpeed speed, Color[] effectColors)
+        {
+            byte[] p = new byte[ReportSize];
+            p[0] = ReportIdWrite;
+            if (mode == KeyboardRgbMode.Off || brightPct <= 0)
+            {
+                p[4] = 10;   // same bytes as the Alpha 15 Linux script's "off": 02 00 00 00 0A 00...
+                return p;
+            }
+            switch (mode)
+            {
+                case KeyboardRgbMode.Breathing: p[2] = 2; break;
+                case KeyboardRgbMode.Cycle:
+                case KeyboardRgbMode.Wave: p[2] = 5; break;
+                default: p[2] = 1; break;
+            }
+            p[3] = (byte)Math.Max(0, Math.Min(2, (int)speed));
+            p[4] = (byte)Math.Max(1, Math.Min(10, (int)Math.Round(brightPct / 10.0)));
+
+            Color[] cols;
+            if (p[2] == 5)
+            {
+                cols = effectColors != null && effectColors.Length > 0
+                    ? effectColors
+                    : new[] { Color.FromArgb(255, 0, 0), Color.FromArgb(255, 255, 0), Color.FromArgb(0, 255, 0),
+                              Color.FromArgb(0, 255, 255), Color.FromArgb(0, 0, 255), Color.FromArgb(255, 0, 255) };
+            }
+            else cols = new[] { color };
+            int n = Math.Min(7, cols.Length);
+            p[5] = (byte)n;
+            for (int i = 0; i < n; i++)
+            {
+                p[6 + i * 3] = cols[i].R;
+                p[7 + i * 3] = cols[i].G;
+                p[8 + i * 3] = cols[i].B;
+            }
+            return p;
+        }
+
         public bool RestoreFlashProfile(out string error)
         {
             if (!SavesToFlash && IsSupported)
@@ -734,6 +793,7 @@ namespace MHelper.Hardware
                 error = L.T("This keyboard does not store lighting.");
                 return false;
             }
+            if (IsSingleZoneProtocol) { error = L.T("This keyboard does not store lighting."); return false; }
             return RunHidSession(h => SendPacketLocked(h, PacketLoadFlash, null), out error);
         }
 

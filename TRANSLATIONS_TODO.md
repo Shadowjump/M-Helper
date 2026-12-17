@@ -70,6 +70,13 @@ To finish one: add `"<English>": "<translation>"` to each of the 13 files in `la
 | `the core offset stuck, the cache offset did not (core put back)` | `IntelMsr.cs` | Same place. |
 | `the CPU did not answer the voltage query` | `IntelMsr.cs` | Same place. |
 
+## Open (added in v1.0.36, Alpha 15 keyboard + hotkey)
+
+| Key (English) | Where | Context |
+|---|---|---|
+| `Next keyboard lighting effect` | `Hotkeys.cs`, action list | Hotkey action: steps the keyboard lighting to its next effect (e.g. the Alpha 15's F8 key). |
+| `Keyboard RGB error` | `MainForm.cs`, status | Prefix when that hotkey could not change the lighting. |
+
 ## Open (added in v1.0.25, Alpha 15 support)
 
 | Key (English) | Where | Context |

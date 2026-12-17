@@ -31,17 +31,32 @@ namespace MHelper.Hardware
         public static readonly WmiV1Block Vga = new WmiV1Block("AG", "1EC3EC7A-1E9B-E74A-9026-CF122B0BBD21", "MHelper_MsiV1Vga", "MSI_VGA", "VGA", 18);
         public static readonly WmiV1Block System = new WmiV1Block("AH", "A1753D7B-B621-DE4A-B41A-55716A0ECE7A", "MHelper_MsiV1System", "MSI_System", "System", 10);
         public static readonly WmiV1Block Ap = new WmiV1Block("AI", "A1753D7C-B621-DE4A-B41A-55716A0ECE7A", "MHelper_MsiV1Ap", "MSI_AP", "AP", 8);
+        public static readonly WmiV1Block Device = new WmiV1Block("AB", "4AFBD56B-9F91-8F49-81F5-995BA73822AF", "MHelper_MsiV1Device", "MSI_Device", "Device", 4);
 
-        public static readonly WmiV1Block[] All = { Software, Cpu, Vga, System, Ap };
+        public static readonly WmiV1Block[] All = { Software, Cpu, Vga, System, Ap, Device };
     }
 
-    /// <summary>One EC byte reachable through a data block. Writable only where M-Helper writes and the DSDT write path is plain.</summary>
+    /// <summary>
+    /// One EC byte: through a data block (Block + Index), or, where no ACPI method reaches it, directly through PawnIO
+    /// (Block null, DirectAddress). Writable only where M-Helper writes. WriteMask != 0: only those bits may change
+    /// (the rest of the byte is read first and must stay as it is).
+    /// </summary>
     internal struct WmiV1Slot
     {
         public readonly WmiV1Block Block;
         public readonly int Index;
         public readonly bool Writable;
-        public WmiV1Slot(WmiV1Block block, int index, bool writable) { Block = block; Index = index; Writable = writable; }
+        public readonly int DirectAddress;
+        public readonly byte WriteMask;
+        public bool IsDirect { get { return Block == null; } }
+        public WmiV1Slot(WmiV1Block block, int index, bool writable, byte writeMask)
+        {
+            Block = block; Index = index; Writable = writable; DirectAddress = -1; WriteMask = writeMask;
+        }
+        public WmiV1Slot(int directAddress, byte writeMask)
+        {
+            Block = null; Index = -1; Writable = true; DirectAddress = directAddress; WriteMask = writeMask;
+        }
     }
 
     /// <summary>
@@ -65,10 +80,19 @@ namespace MHelper.Hardware
             StockCpuSpeeds = stockCpu; StockGpuSpeeds = stockGpu; Notes = notes;
         }
 
-        public void Map(byte mhelperReg, WmiV1Block block, int index, bool writable)
+        public void Map(byte mhelperReg, WmiV1Block block, int index, bool writable, byte writeMask = 0)
         {
-            _map[mhelperReg] = new WmiV1Slot(block, index, writable);
+            _map[mhelperReg] = new WmiV1Slot(block, index, writable, writeMask);
         }
+
+        /// <summary>A byte no ACPI / WMI method reaches: written straight to EC RAM through PawnIO (needs PawnIO).</summary>
+        public void MapDirect(byte mhelperReg, int ecAddress, byte writeMask)
+        {
+            _map[mhelperReg] = new WmiV1Slot(ecAddress, writeMask);
+        }
+
+        /// <summary>Mic-key LED bit on this EC (M-Helper's own map uses 0x02).</summary>
+        public byte MicLedMask = 0x02;
 
         public bool TryGet(byte mhelperReg, out WmiV1Slot slot) { return _map.TryGetValue(mhelperReg, out slot); }
         public bool Has(byte mhelperReg) { return _map.ContainsKey(mhelperReg); }
@@ -114,6 +138,20 @@ namespace MHelper.Hardware
             p.Map(MsiAcpi.RegFan1RpmLo, ap, 2, false);           // EC 0xCD
             p.Map(MsiAcpi.RegFan2RpmHi, ap, 5, false);           // EC 0xCA
             p.Map(MsiAcpi.RegFan2RpmLo, ap, 4, false);           // EC 0xCB
+
+            // msi-ec G1_2 (agrees with the dump): webcam 0x2E bit 1, mic-key LED 0x2B bit 2. Both in MSI_Device
+            // (WSAB 0 / 2 are plain stores); only that bit is ever changed.
+            WmiV1Block dev = WmiV1Block.Device;
+            p.Map(MsiAcpi.RegWebcam, dev, 0, true, 0x02);        // EC 0x2E
+            p.Map(MsiAcpi.RegMicMuteLed, dev, 2, true, 0x04);    // EC 0x2B (M-Helper's 0x2C bit 1 on the A18)
+            p.MicLedMask = 0x04;
+
+            // Not in any ACPI method of this DSDT (0x98 / 0xEF have no field at all; 0xBF only names bits 0-1):
+            // direct EC through PawnIO. Charge limit = 0x80 + % (0x80 = never set), Cooler Boost bit 7,
+            // Fn/Win bit 4 (msi-ec invert = true, same as the A18: bit set = swapped).
+            p.MapDirect(MsiAcpi.RegChargeLimit, 0xEF, 0xFF);
+            p.MapDirect(MsiAcpi.RegCoolerBoost, 0x98, 0x80);
+            p.MapDirect(MsiAcpi.RegFnWinSwap, 0xBF, 0x10);
             return p;
         }
 
@@ -129,7 +167,7 @@ namespace MHelper.Hardware
     internal static class WmiV1Schema
     {
         public const string Prop = "Value";
-        private const string Version = "MHelper MSI WMI v1 blocks 1";
+        private const string Version = "MHelper MSI WMI v1 blocks 2";
 
         private static string BuildMof()
         {

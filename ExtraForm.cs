@@ -457,8 +457,8 @@ namespace MHelper
                                             _chkWebcam.Checked = sw.WebcamEnabled;
                                             _chkFnWinSwap.Checked = sw.FnWinSwapped;
                                         }
-                                        _chkWebcam.Enabled = canEdit;
-                                        _chkFnWinSwap.Enabled = canEdit;
+                                        _chkWebcam.Enabled = canEdit && _acpi.HasWebcamSwitch;
+                                        _chkFnWinSwap.Enabled = canEdit && _acpi.HasFnWinSwap;
                                     }
 
                                     if (_cats.ShowMsiServices && _lblMsiSvc != null)

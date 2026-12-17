@@ -30,6 +30,7 @@ $langRes = @(Get-ChildItem -Path (Join-Path $dir 'lang') -Filter '*.json' -Error
     /r:System.ServiceProcess.dll `
     /r:System.IO.Compression.dll `
     /r:System.Web.Extensions.dll `
+    /resource:tools\ec-dumper\LpcACPIEC.bin,MHelper.LpcACPIEC.bin `
     /resource:fonts\Orbitron.ttf,MHelper.Fonts.Orbitron.ttf `
     /resource:fonts\Tomorrow-Bold.ttf,MHelper.Fonts.Tomorrow-Bold.ttf `
     $langRes `
@@ -38,6 +39,7 @@ $langRes = @(Get-ChildItem -Path (Join-Path $dir 'lang') -Filter '*.json' -Error
     "$(Join-Path $dir 'MsiAcpi.cs')" `
     "$(Join-Path $dir 'EcLayout.cs')" `
     "$(Join-Path $dir 'MsiWmiV1.cs')" `
+    "$(Join-Path $dir 'EcDirect.cs')" `
     "$(Join-Path $dir 'EcLayouts.Data.cs')" `
     "$(Join-Path $dir 'FirmwareGpuSwitch.cs')" `
     "$(Join-Path $dir 'KeyboardRgb.cs')" `

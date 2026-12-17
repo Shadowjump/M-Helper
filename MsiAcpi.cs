@@ -352,6 +352,102 @@ namespace MHelper.Hardware
         // Older MSI BIOS without MSI_ACPI: EC bytes through MSI's WMI data blocks (MsiWmiV1.cs). Null on every other laptop.
         private WmiV1Channel _v1;
         private WmiV1Profile _v1Profile;
+        // Direct EC (PawnIO) for the few bytes the data blocks don't reach; null when PawnIO is missing or the check failed.
+        private EcDirect _ecDirect;
+        private string _ecDirectProblem;
+        // Direct-EC bytes are polled from this cache (refreshed at most every DirectCacheMs): port access competes with
+        // Windows' own EC driver, and the refresh tick must not hit it every second. Writes and the checks before them read fresh.
+        private const long DirectCacheMs = 30000;
+        private const long DirectCacheCoolerBoostMs = 5000;
+        private readonly System.Collections.Generic.Dictionary<int, byte> _directCache = new System.Collections.Generic.Dictionary<int, byte>();
+        private readonly System.Collections.Generic.Dictionary<int, long> _directCacheAt = new System.Collections.Generic.Dictionary<int, long>();
+        // Bit-feature bytes as read when direct EC opened: a bit write needs the other bits to still match this
+        // (minus status bits that change on their own), so a stray read can never be written back.
+        private readonly System.Collections.Generic.Dictionary<int, byte> _directBaseline = new System.Collections.Generic.Dictionary<int, byte>();
+
+        private static int DirectVolatileBits(int address) { return address == 0xBF ? 0x03 : 0; }   // 0xBF bits 0-1: RECY / RSUS
+
+        /// <summary>
+        /// A direct bit-feature byte trusted enough to change one bit of: a stable read whose other bits still match
+        /// the open-time baseline (minus status bits). Null = don't touch it.
+        /// </summary>
+        private byte? ReadDirectBitsLocked(WmiV1Slot slot)
+        {
+            byte? cur = ReadDirectStableLocked(slot.DirectAddress);
+            if (!cur.HasValue) return null;
+            byte baseline;
+            if (!_directBaseline.TryGetValue(slot.DirectAddress, out baseline)) _directBaseline[slot.DirectAddress] = baseline = cur.Value;   // priming read failed: this stable read becomes the baseline
+            int keep = ~(slot.WriteMask | DirectVolatileBits(slot.DirectAddress)) & 0xFF;
+            return ((cur.Value ^ baseline) & keep) == 0 ? cur : null;
+        }
+
+        /// <summary>Three agreeing direct reads ~15 ms apart (each one already a double read), or null.</summary>
+        private byte? ReadDirectStableLocked(int address)
+        {
+            if (_ecDirect == null) return null;
+            // A stray byte breaks the agreement: one more round, ~100 ms later, before giving up.
+            byte? v = ReadDirectStableOnceLocked(address);
+            if (v.HasValue) return v;
+            Thread.Sleep(100);
+            return ReadDirectStableOnceLocked(address);
+        }
+
+        private byte? ReadDirectStableOnceLocked(int address)
+        {
+            byte? first = null;
+            int good = 0;
+            for (int i = 0; i < 8 && good < 3; i++)
+            {
+                if (i > 0) Thread.Sleep(15);
+                byte? v = _ecDirect.Read((byte)address);
+                if (!v.HasValue) continue;   // a failed handshake is not a wrong value: try again
+                if (first.HasValue && first.Value != v.Value) return null;
+                first = v;
+                good++;
+            }
+            if (good < 3) return null;
+            _directCache[address] = first.Value;
+            _directCacheAt[address] = DirectClock.ElapsedMilliseconds;
+            return first;
+        }
+        private static readonly System.Diagnostics.Stopwatch DirectClock = System.Diagnostics.Stopwatch.StartNew();
+
+        /// <summary>
+        /// One direct-EC byte. fresh = read the EC now (else the cache while younger than DirectCacheMs); a failed read
+        /// falls back to the last good value unless strict.
+        /// </summary>
+        private byte? ReadDirectLocked(int address, bool fresh, bool strict)
+        {
+            if (_ecDirect == null) return null;
+            byte cached;
+            bool have = _directCache.TryGetValue(address, out cached);
+            // Cooler Boost also changes from its own key (handled by the EC), so it is re-read sooner.
+            long maxAge = address == 0x98 ? DirectCacheCoolerBoostMs : DirectCacheMs;
+            if (!fresh && have && DirectClock.ElapsedMilliseconds - _directCacheAt[address] < maxAge) return cached;
+            // Three agreeing reads (caches the value itself): a single read can catch a byte meant for Windows (Alpha 15).
+            byte? v = ReadDirectStableOnceLocked(address);
+            if (v.HasValue) return v;
+            return have && !strict ? (byte?)cached : null;
+        }
+
+        /// <summary>Like ReadEcLocked, but a direct-EC byte is read from the EC now (cache only if that read fails).</summary>
+        private byte? ReadEcFreshLocked(byte address)
+        {
+            WmiV1Slot slot;
+            if (_v1 != null && _v1Profile.TryGet(address, out slot) && slot.IsDirect)
+                return ReadDirectLocked(slot.DirectAddress, true, false);
+            return ReadEcLocked(address);
+        }
+
+        /// <summary>On the data-block channel: the slot exists and, if it is a direct-EC one, PawnIO is open.</summary>
+        private bool V1Reachable(byte reg)
+        {
+            WmiV1Slot slot;
+            return _v1Profile.TryGet(reg, out slot) && (!slot.IsDirect || _ecDirect != null);
+        }
+
+        /// <summary>Bit of the mic-key LED in its register.</summary>
+        private byte MicLedMask { get { return _v1 != null ? _v1Profile.MicLedMask : (byte)0x02; } }
 
         /// <summary>True when the EC is reached through MSI's older WMI data blocks (e.g. Alpha 15 B5EE), not MSI_ACPI.</summary>
         public bool IsWmiV1 { get { return _v1 != null; } }
@@ -362,25 +458,27 @@ namespace MHelper.Hardware
             get
             {
                 return _v1 == null ? "MSI_ACPI (" + _acpiClassName + ")"
-                    : "WMI data blocks, " + _v1.Describe() + ", map " + _v1Profile.Name + "; " + _v1Profile.Notes;
+                    : "WMI data blocks, " + _v1.Describe() + ", map " + _v1Profile.Name + "; " + _v1Profile.Notes
+                      + "; direct EC (charge limit, Cooler Boost, Fn/Win): "
+                      + (_ecDirect != null ? "PawnIO OK (" + _ecDirect.Stats + ")" : "off (" + (_ecDirectProblem ?? "not tried") + ")");
             }
         }
 
         /// <summary>False where this laptop's EC can't be reached for the feature (only on the WMI data-block channel).</summary>
-        public bool HasChargeLimit { get { return _v1 == null || _v1Profile.Has(RegChargeLimit); } }
-        public bool HasCoolerBoost { get { return _v1 == null || _v1Profile.Has(RegCoolerBoost); } }
-        public bool HasFnWinSwap { get { return _v1 == null || _v1Profile.Has(RegFnWinSwap); } }
-        public bool HasWebcamSwitch { get { return _v1 == null || _v1Profile.Has(RegWebcam); } }
+        public bool HasChargeLimit { get { return _v1 == null || V1Reachable(RegChargeLimit); } }
+        public bool HasCoolerBoost { get { return _v1 == null || V1Reachable(RegCoolerBoost); } }
+        public bool HasFnWinSwap { get { return _v1 == null || V1Reachable(RegFnWinSwap); } }
+        public bool HasWebcamSwitch { get { return _v1 == null || V1Reachable(RegWebcam); } }
         // Gen-2: only where msi-ec documents the LED at 0x2C bit 1 (or the firmware is not in its list at all).
         public bool HasMicMuteLed
         {
             get
             {
-                if (_v1 != null) return _v1Profile.Has(RegMicMuteLed);
+                if (_v1 != null) return V1Reachable(RegMicMuteLed);
                 return Layout == null || (Layout.MicMuteLed == RegMicMuteLed && Layout.LedBit == 1);
             }
         }
-        public bool HasGpuSwitch { get { return _v1 == null || (_v1Profile.Has(RegGpuSwitchRequest) && _v1Profile.Has(RegCapabilities)); } }
+        public bool HasGpuSwitch { get { return _v1 == null || (V1Reachable(RegGpuSwitchRequest) && V1Reachable(RegCapabilities)); } }
 
         /// <summary>Whether this EC takes the mode (Sport is missing on older layouts, see EcLayout.ShiftModes).</summary>
         public bool SupportsShiftMode(ShiftMode mode)
@@ -517,6 +615,7 @@ namespace MHelper.Hardware
                 string models;
                 acpi.Layout = EcLayouts.Find(fw, out models);
                 acpi.LayoutModels = models;
+                acpi.OpenDirectEc();
                 acpi.ValidateWriteSafety();
                 if (acpi.CanWrite)
                     acpi.RunBatchLocked(delegate { acpi.CaptureStockAutoCurvesIfValidLocked(); return true; }, false);
@@ -525,6 +624,59 @@ namespace MHelper.Hardware
                 acpi._cachedBatteryHealthPct = 0;
                 return acpi;
             }
+        }
+
+        /// <summary>
+        /// Opens direct EC (PawnIO) for the profile's direct bytes. Kept only if the EC firmware string read straight from
+        /// EC RAM (0xA0..0xAB) matches the one the data blocks gave: proves the ports reach this EC and the reads work.
+        /// </summary>
+        private void OpenDirectEc()
+        {
+            string problem;
+            EcDirect ec = EcDirect.TryOpen(out problem);
+            if (ec == null) { _ecDirectProblem = problem; return; }
+            string want = EcFirmware != null && EcFirmware.Length >= 12 ? EcFirmware.Substring(0, 12) : null;
+            var got = new StringBuilder();
+            bool ok = false;
+            // The EC can be busy at start-up (Windows' own EC traffic): up to ~2 s of tries before giving up.
+            for (int attempt = 0; attempt < 6 && !ok && want != null; attempt++)
+            {
+                if (attempt > 0) Thread.Sleep(attempt * 100);
+                got.Length = 0;
+                ok = RunBatchLocked(delegate
+                {
+                    for (int i = 0; i < 12; i++)
+                    {
+                        byte? b = ec.Read((byte)(0xA0 + i));
+                        if (!b.HasValue) return false;
+                        got.Append((char)b.Value);
+                    }
+                    return true;
+                }, false) && got.ToString() == want;
+            }
+            if (!ok)
+            {
+                _ecDirectProblem = (got.Length == 12 ? "EC RAM firmware '" + got + "' does not match" : "EC RAM not readable") + "; " + ec.Stats;
+                ec.Dispose();
+                return;
+            }
+            _ecDirect = ec;
+            _ecDirectProblem = null;
+            RunBatchLocked(delegate
+            {
+                foreach (byte reg in new[] { RegChargeLimit, RegCoolerBoost, RegFnWinSwap })
+                {
+                    WmiV1Slot slot;
+                    if (!_v1Profile.TryGet(reg, out slot) || !slot.IsDirect) continue;
+                    if (slot.WriteMask != 0 && slot.WriteMask != 0xFF)
+                    {
+                        byte? b = ReadDirectStableLocked(slot.DirectAddress);
+                        if (b.HasValue) _directBaseline[slot.DirectAddress] = b.Value;
+                    }
+                    else ReadDirectLocked(slot.DirectAddress, true, false);
+                }
+                return true;
+            }, false);
         }
 
         private void CaptureStockAutoCurvesIfValidLocked()
@@ -748,7 +900,8 @@ namespace MHelper.Hardware
 
         public byte? ReadEc(byte address)
         {
-            if (_v1 != null) return RunBatchLocked(() => ReadEcLocked(address), null);
+            // Called on user actions / events, not by the refresh tick: a direct-EC byte is read now, not from the cache.
+            if (_v1 != null) return RunBatchLocked(() => ReadEcFreshLocked(address), null);
             byte[] input = new byte[PackageSize];
             input[0] = address;
             byte[] output = Call("Get_Data", input);
@@ -763,6 +916,20 @@ namespace MHelper.Hardware
         public byte?[] DumpEcReadOnly()
         {
             var result = new byte?[256];
+            bool direct = _v1 != null && _ecDirect != null;
+            if (direct)
+            {
+                // Direct EC shares the ports with Windows' own EC driver: 256 quick reads took its event bytes (Alpha 15,
+                // test 1.0.25.5: 0x90 / 0x03 strays). Only the bytes M-Helper uses, one read each, 25 ms apart (display only:
+                // temperatures and fan speeds move, so three agreeing reads would mostly print '--'); '--' for the rest.
+                foreach (int a in DirectDumpAddresses)
+                {
+                    int addr = a;
+                    Thread.Sleep(25);
+                    result[addr] = RunBatchLocked(delegate { return _ecDirect != null ? _ecDirect.Read((byte)addr) : null; }, (byte?)null);
+                }
+                return result;
+            }
             for (int row = 0; row < 16; row++)
             {
                 int baseAddr = row * 16;
@@ -774,6 +941,26 @@ namespace MHelper.Hardware
                 }, false);
             }
             return result;
+        }
+
+        // Direct-EC report dump (G1_2, Alpha 15): mic / mute LED, webcam, temps, fan duties, Cooler Boost, Fn/Win,
+        // EC firmware text, fan RPM, charge limit, mode, fan mode.
+        private static readonly int[] DirectDumpAddresses =
+        {
+            0x2B, 0x2C, 0x2E, 0x68, 0x71, 0x80, 0x89, 0x98, 0xBF,
+            0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0xA6, 0xA7, 0xA8, 0xA9, 0xAA, 0xAB,
+            0xC8, 0xC9, 0xCA, 0xCB, 0xCC, 0xCD, 0xEF, 0xF2, 0xF4,
+        };
+
+        /// <summary>What DumpEcReadOnly's addresses mean (only differs on the WMI data-block channel).</summary>
+        public string EcDumpSource
+        {
+            get
+            {
+                if (_v1 == null) return null;
+                return _ecDirect != null ? "real EC addresses, read directly through PawnIO; only the bytes M-Helper uses, '--' = not read"
+                    : "M-Helper's register numbers (A18 layout) over MSI's WMI blocks, not real EC addresses; '--' = not mapped";
+            }
         }
 
         public bool WriteEc(byte address, byte value)
@@ -793,8 +980,7 @@ namespace MHelper.Hardware
             {
                 WmiV1Slot slot;
                 if (!_v1Profile.TryGet(address, out slot)) return null;
-                if (_v1.Broken && !TryReconnectLocked()) return null;
-                return _v1.Read(slot.Block, slot.Index);
+                return ReadV1SlotLocked(slot);
             }
             byte[] input = new byte[PackageSize];
             input[0] = address;
@@ -811,6 +997,19 @@ namespace MHelper.Hardware
                 WmiV1Slot slot;
                 if (!_v1Profile.TryGet(address, out slot) || !slot.Writable) return false;
                 if (!V1ValueAllowed(address, value)) return false;
+                if (slot.WriteMask != 0 && slot.WriteMask != 0xFF)
+                {
+                    // Only the feature's own bit may change: the rest of the byte must stay what the EC has now.
+                    byte? cur = slot.IsDirect ? ReadDirectBitsLocked(slot) : ReadV1SlotLocked(slot);
+                    if (!cur.HasValue || ((cur.Value ^ value) & ~slot.WriteMask & 0xFF) != 0) return false;
+                }
+                if (slot.IsDirect)
+                {
+                    if (_ecDirect == null || !_ecDirect.Write((byte)slot.DirectAddress, value)) return false;
+                    _directCache[slot.DirectAddress] = value;
+                    _directCacheAt[slot.DirectAddress] = DirectClock.ElapsedMilliseconds;
+                    return true;
+                }
                 if (_v1.Broken && !TryReconnectLocked()) return false;
                 return _v1.Write(slot.Block, slot.Index, value);
             }
@@ -821,9 +1020,19 @@ namespace MHelper.Hardware
             return output != null && output.Length >= 1 && output[0] == 1;
         }
 
+        private byte? ReadV1SlotLocked(WmiV1Slot slot)
+        {
+            if (slot.IsDirect) return ReadDirectLocked(slot.DirectAddress, false, false);
+            if (_v1.Broken && !TryReconnectLocked()) return null;
+            return _v1.Read(slot.Block, slot.Index);
+        }
+
         /// <summary>Data-block channel: only values the layout uses for mode / fan mode, fan speeds up to the profile's cap.</summary>
         private bool V1ValueAllowed(byte address, byte value)
         {
+            // 0x80 + % (50..100 from SetChargeLimit; 0x80 alone = never set, left as is). Bit-mask slots are checked by the caller.
+            if (address == RegChargeLimit) return value >= 0x80 + 50 && value <= 0x80 + 100;
+            if (address == RegCoolerBoost || address == RegFnWinSwap || address == RegWebcam || address == RegMicMuteLed) return true;
             if (address == RegShiftMode) return Layout != null && Array.IndexOf(Layout.ShiftModes, value) >= 0;
             if (address == RegFanMode) return value == (byte)FanMode.Auto || value == (byte)FanMode.Silent || value == (byte)FanMode.Advanced;
             bool cpuSpeed = address >= RegCpuFanSpeedsBase && address < RegCpuFanSpeedsBase + 7;
@@ -837,7 +1046,10 @@ namespace MHelper.Hardware
             if (!CanWrite) return false;
             return RunBatchLocked(delegate
             {
-                byte? current = ReadEcLocked(address);
+                WmiV1Slot bitSlot = default(WmiV1Slot);
+                bool directBits = _v1 != null && _v1Profile.TryGet(address, out bitSlot) && bitSlot.IsDirect
+                    && bitSlot.WriteMask != 0 && bitSlot.WriteMask != 0xFF;
+                byte? current = directBits ? ReadDirectBitsLocked(bitSlot) : ReadEcFreshLocked(address);
                 if (!current.HasValue) return false;
 
                 byte next = (byte)((current.Value & ~mask) | (value & mask));
@@ -939,9 +1151,11 @@ namespace MHelper.Hardware
         {
             return RunBatchLocked(delegate
             {
-                byte? cam = ReadEcLocked(RegWebcam);
-                byte? swap = ReadEcLocked(RegFnWinSwap);
-                if (!cam.HasValue || !swap.HasValue)
+                // A switch this laptop can't reach (older WMI channel, e.g. Fn/Win without PawnIO) reads as off.
+                bool hasCam = HasWebcamSwitch, hasSwap = HasFnWinSwap;
+                byte? cam = hasCam ? ReadEcLocked(RegWebcam) : (byte?)0;
+                byte? swap = hasSwap ? ReadEcLocked(RegFnWinSwap) : (byte?)0;
+                if (!cam.HasValue || !swap.HasValue || (!hasCam && !hasSwap))
                     return new ExtraSwitchState { Ok = false };
                 return new ExtraSwitchState
                 {
@@ -1112,7 +1326,7 @@ namespace MHelper.Hardware
                 }
 
                 byte? origMode = ReadEcLocked(RegFanMode);
-                byte? origCb = ReadEcLocked(RegCoolerBoost);
+                byte? origCb = ReadEcFreshLocked(RegCoolerBoost);
                 // No Cooler Boost register on this channel (WMI data blocks): nothing to clear or restore.
                 bool cbMissing = !origCb.HasValue && !HasCoolerBoost;
                 if (!origMode.HasValue || (!origCb.HasValue && !cbMissing))
@@ -1322,7 +1536,7 @@ namespace MHelper.Hardware
 
             return RunBatchLocked(delegate
             {
-                byte? cb = ReadEcLocked(RegCoolerBoost);
+                byte? cb = ReadEcFreshLocked(RegCoolerBoost);
                 if (cb.HasValue && (cb.Value & 0x80) != 0)
                 {
                     if (!WriteEcLocked(RegCoolerBoost, (byte)(cb.Value & ~0x80))) return false;
@@ -1374,7 +1588,8 @@ namespace MHelper.Hardware
 
         public bool SetMicMuteLed(bool on)
         {
-            return WriteEcBits(RegMicMuteLed, 0x02, on ? (byte)0x02 : (byte)0x00, false);
+            byte m = MicLedMask;
+            return WriteEcBits(RegMicMuteLed, m, on ? m : (byte)0x00, false);
         }
 
         public bool SetWebcamEnabled(bool enabled)
@@ -1544,6 +1759,7 @@ namespace MHelper.Hardware
                 if (_instance != null) _instance.Dispose();
                 if (_packageClass != null) _packageClass.Dispose();
                 if (_v1 != null) _v1.Dispose();
+                if (_ecDirect != null) _ecDirect.Dispose();
                 _machineGate.Dispose();
             }
         }

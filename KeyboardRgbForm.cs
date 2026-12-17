@@ -652,7 +652,7 @@ namespace MHelper
             for (int i = 0; i < arr.Length; i++) arr[i] = _effectColors[i].ToArgb() & 0xFFFFFF;
             int[] oldArr = _settings.GetRgbSettings().EffectColors;
             _settings.UpdateRgbEffectColors(arr);
-            KeyboardRgbMode next = _mode == KeyboardRgbMode.Cycle ? KeyboardRgbMode.Cycle : KeyboardRgbMode.Wave;
+            KeyboardRgbMode next = _mode == KeyboardRgbMode.Cycle || !_rgb.SupportsWave ? KeyboardRgbMode.Cycle : KeyboardRgbMode.Wave;
             if (!ApplyState(next, _color, _brightness > 0 ? _brightness : 100, _speed))
             {
                 // The keyboard did not take them: put the previous effect colours back.
@@ -736,7 +736,8 @@ namespace MHelper
             {
                 bool effects = supported && _rgb.SupportsEffects;
                 _btnOff.Enabled = _btnStatic.Enabled = supported;
-                _btnBreath.Enabled = _btnCycle.Enabled = _btnWave.Enabled = effects;
+                _btnBreath.Enabled = _btnCycle.Enabled = effects;
+                _btnWave.Enabled = effects && _rgb.SupportsWave;
                 _btnSpdSlow.Enabled = _btnSpdMed.Enabled = _btnSpdFast.Enabled = effects;
                 _btnCustomColor.Enabled = supported;
                 _btnRainbow.Enabled = _btnAddEffect.Enabled = effects;

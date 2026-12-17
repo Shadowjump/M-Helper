@@ -15,7 +15,9 @@
   - **Verified SHA-256:** `30A5A302283DE1E080DFEE99E686ECA91D7E53E911095CB91A320FB961F1CE12`
 - **Bundled File (Intel, read-only):** `IntelMCHBAR.bin` (`13,332` bytes, PawnIO.Modules `v0.2.12`, author Gen Li)
   - **Verified SHA-256:** `3F82B832D99B4AAC37D2A20FDB7C9BAA2A3BC0488612C9019C9484EB0E8A6EAE`
-- **Corresponding Source:** The upstream PawnIO module sources (`RyzenSMU.p`, `IntelMSR.p`, `IntelMCHBAR.p`) are published at <https://github.com/namazso/PawnIO.Modules>. All `.bin` files are distributed unmodified so their official PawnIO cryptographic module signatures remain intact for HVCI / VBS kernel verification.
+- **Embedded File (EC access):** `LpcACPIEC.bin` (`2,612` bytes, PawnIO.Modules `v0.2.12`), embedded in `M-Helper.exe` and used only on older MSI laptops without MSI ACPI-WMI v2 (e.g. Alpha 15 B5EE) for the EC bytes no ACPI method reaches
+  - **Verified SHA-256:** `C38FD116E7AFF4D1FDB0A494E296BE0A6708E5A22FC72F14587442FB7F8F7906`
+- **Corresponding Source:** The upstream PawnIO module sources (`RyzenSMU.p`, `IntelMSR.p`, `IntelMCHBAR.p`, `LpcACPIEC.p`) are published at <https://github.com/namazso/PawnIO.Modules>. All `.bin` files are distributed unmodified so their official PawnIO cryptographic module signatures remain intact for HVCI / VBS kernel verification.
 
 ### PawnIO Driver Setup (Downloaded On-Demand Only)
 M-Helper does **not** bundle the PawnIO kernel driver installer in the repository. When the user clicks **Install PawnIO**, M-Helper downloads the pinned official release (`v2.2.0`) directly from:
