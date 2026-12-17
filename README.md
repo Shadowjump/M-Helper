@@ -135,6 +135,7 @@ M-Helper follows your Windows display language. To pick another one, open `⚙ S
 | **MSI Vector 16 HX AI A2XWIG** | `MS-15M3` / `15M3EMS1.113` | Intel Core Ultra 9 275HX + RTX 5080 | `v2.8` | ✅ | 🧪 Intel controls unlocked (undervolt not landing yet) | ✅ `1462:1603` | Community tested (Reddit) |
 | **MSI Thin 15 B13VF** | `MS-16R8` / `16R8IMS2.117` | Intel Core i5-13420H + RTX 4060 | `v2.8` | ✅ fans, Fn keys, mic key | ✅ Intel PL1/PL2 | – | Community verified (Reddit) |
 | **MSI Prestige 16 AI+ C3MTG** (OLED) | `MS-2622` / `2622EMS1.112` | Intel Core Ultra X7 358H, Intel Arc (no NVIDIA GPU) | `v2` | 🧪 detection, Fn/Win swap, OLED pixel shift | – | – | Community tested (Reddit) |
+| **MSI Raider GE68HX 13VF** | `MS-15M2` / `15M2IMS1.114` | Intel Core i9-13950HX + RTX 4060 | `v2.8` | ✅ (EC dump & mic LED verified) | ✅ Intel PL1/PL2 | ❌ (`1038:113A` SteelSeries — WIP) | Community verified ([#9](https://github.com/Shadowjump/M-Helper/issues/9)) |
 | **MSI Alpha 17 C7VG** | `MS-17KK` / `17KKIMS1.115` | Ryzen 9 7945HX or Ryzen 7 7840HX + RTX 4070 | `v2` | 🧪 EC and fans read; GPU mode shown, MUX switching not unlocked yet | – | – (SteelSeries `1038:113A` not yet) | Community testing ([#8](https://github.com/Shadowjump/M-Helper/issues/8)) |
 | **MSI Alpha 15 B5EEK** | `MS-158L` / `158LEMS1.103` | Ryzen 7 5800H + RX 6600M | `v1` data blocks | ✅ modes, fans, curves, Cooler Boost, charge limit, Fn/Win swap, mic LED | ❌ | ✅ `1462:1562` (one zone) | Community verified (Reddit), since v1.0.25 (all EC features since v1.0.36) |
 

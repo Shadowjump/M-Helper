@@ -2809,7 +2809,8 @@ namespace MHelper
         private bool MicLedVerifiedModel()
         {
             string fw = _acpi != null ? (_acpi.EcFirmware ?? "") : "";
-            return fw.StartsWith("182L", StringComparison.Ordinal);
+            return fw.StartsWith("182L", StringComparison.Ordinal)
+                || fw.StartsWith("15M2", StringComparison.Ordinal);
         }
 
         private void SyncMicLedFromSystemAsync()
