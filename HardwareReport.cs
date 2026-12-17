@@ -65,6 +65,7 @@ namespace MHelper
             w.WriteLine("  Keyboard RGB  : {0}", rgb != null ? rgb.DeviceName : "not available");
             w.WriteLine("  Kbd backlight : {0}", DescribeEcBacklight(acpi, rgb));
             w.WriteLine("  Settings file : {0}", AppSettings.DescribeSettingsLocation());
+            w.WriteLine("  Last crash    : {0}", DescribeCrash());
             if (gpu != null)
             {
                 w.WriteLine("  GPU MUX Mode  : Active={0}, Requested={1} (MsiDCVarData[5]=0x{2:X2}, Supported={3}, FastStartup={4})",
@@ -143,6 +144,7 @@ namespace MHelper
                         w.WriteLine("  Intel MSR     : {0}", intel.IsCpuSupported ? ("Supported (" + intel.CpuName + ")") : ("LOCKED (" + intel.CpuGuardReason + ")"));
                     w.WriteLine("  Keyboard RGB  : {0}", rgb != null ? rgb.DeviceName : "not available");
                     w.WriteLine("  Settings file : {0}", AppSettings.DescribeSettingsLocation());
+                    w.WriteLine("  Last crash    : {0}", DescribeCrash());
                 });
             }
             else
@@ -200,6 +202,21 @@ namespace MHelper
                     w.WriteLine("  Last packet   : {0}", KeyboardRgbController.LastSingleZonePacket ?? "none sent in this M-Helper process");
             }
             w.WriteLine();
+
+            string crashEntry;
+            CrashLog.DescribeLast(out crashEntry);
+            if (crashEntry != null)
+            {
+                w.WriteLine("[Last crash log entry] (" + CrashLog.FileName + ", next to the settings file)");
+                Section(w, () =>
+                {
+                    string[] lines = crashEntry.Replace("\r", "").Split('\n');
+                    int max = Math.Min(lines.Length, 40);
+                    for (int i = 0; i < max; i++) w.WriteLine("  " + lines[i]);
+                    if (lines.Length > max) w.WriteLine("  ... ({0} more lines in the file)", lines.Length - max);
+                });
+                w.WriteLine();
+            }
 
             w.WriteLine("[OLED care: pixel shift]");
             Section(w, () => OledCare.Shared.WriteReport(w, null));
@@ -383,6 +400,13 @@ namespace MHelper
                 catch { } // not installed
             }
             return found.Count == 0 ? "none found" : string.Join(", ", found.ToArray());
+        }
+
+        private static string DescribeCrash()
+        {
+            string ignored;
+            try { return CrashLog.DescribeLast(out ignored); }
+            catch (Exception ex) { return "unreadable (" + ex.Message + ")"; }
         }
 
         private static void Section(TextWriter w, Action body)

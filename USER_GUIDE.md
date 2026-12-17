@@ -256,6 +256,9 @@ M-Helper runs hardware signature checks at startup and automatically locks write
 
 The report only reads your hardware (it changes nothing) and leaves out serial numbers, your computer name and your user name.
 
+**Q: M-Helper disappeared from the tray. What happened?**  
+Since v1.0.38 M-Helper writes the reason to **`M-Helper-crash.log`**, in the same folder as your settings (`C:\Program Files\M-Helper`, or next to `M-Helper.exe` in portable mode). If it was closed from outside (Task Manager, power loss, a Windows crash), the log says so at the next start. Save a hardware report (tray icon → **Save Hardware Report...**): it shows the last entry, so you can send that instead of the log. The log leaves out your user name and computer name.
+
 **Q: Can M-Helper unlock the full GPU power (TGP) in Balanced or Eco?**  
 No. On laptops NVIDIA only lets the laptop's firmware set the GPU power limit; apps (including `nvidia-smi`) are refused. MSI's firmware ties it to the performance mode; on a Vector A18 HX with an RTX 5070 Ti it measured **Extreme 140 W, Balanced 115 W, Eco 70 W**. Use **Extreme** for full GPU power.
 

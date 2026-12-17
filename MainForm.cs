@@ -1254,6 +1254,7 @@ namespace MHelper
             {
                 _windowsEnding = true;
                 try { _settings.MarkCleanShutdown(); } catch { }
+                if (m.Msg == WM_ENDSESSION) CrashLog.MarkCleanExit();   // Windows may end the process before Main returns
             }
             base.WndProc(ref m);
         }
@@ -1266,6 +1267,7 @@ namespace MHelper
                 try { _settings.MarkCleanShutdown(); } catch { }
             }
             bool systemClosing = e.CloseReason == CloseReason.WindowsShutDown || e.CloseReason == CloseReason.TaskManagerClosing;
+            if (e.CloseReason == CloseReason.TaskManagerClosing && !_windowsEnding) CrashLog.NoteClosedFromOutside();
             if (!_allowClose && !systemClosing && e.CloseReason == CloseReason.UserClosing)
             {
                 e.Cancel = true;

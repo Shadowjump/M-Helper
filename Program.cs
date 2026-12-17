@@ -122,6 +122,7 @@ namespace MHelper
                         return 0;
                     }
 
+                    CrashLog.Install();   // before any window: background-thread errors otherwise end M-Helper without a trace
                     Updater.JustUpdated = isAfterUpdate;
                     Updater.CleanupLeftovers();
 
@@ -142,6 +143,7 @@ namespace MHelper
                             settings.SyncStockFanTable(acpi);   // before MainForm auto-applies a custom curve
                             bool startHidden = isTrayLaunch;
                             Application.Run(new MainForm(acpi, smu, intel, rgb, settings, activateEvent, acpiError, startHidden));
+                            CrashLog.MarkCleanExit();   // before the mutex is released: an update / language restart waits on it
                         }
                     }
                     return 0;
