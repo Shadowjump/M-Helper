@@ -90,6 +90,7 @@ Click **Fans + Power** on the main popup to fine-tune fan behavior, Windows powe
     - Pick a name to load that curve and apply it right away. The fans keep it after a restart. The curve that matches the editor has a ✓.
     - **Delete** removes a saved curve. The fans keep running whatever curve they have now.
     - The list is the same in every performance mode. If you want the curve to change with the mode, use **Separate settings per performance mode** (below).
+    - To switch from a desktop shortcut or a script, use `M-Helper.exe --fancurve "Quiet"` (see section 10).
 - **Switch Back to Auto:** Restores standard automatic fan control at any time.
 
 ### Windows Power Mode & CPU Turbo Boost
@@ -283,7 +284,11 @@ You can also automate M-Helper from scripts, shortcuts, or PowerShell:
 .\M-Helper.exe --battery 80
 .\M-Helper.exe --mode extreme
 .\M-Helper.exe --coolerboost on
+.\M-Helper.exe --fancurve              # list your saved fan curves
+.\M-Helper.exe --fancurve "Quiet"      # switch to a saved fan curve
 .\M-Helper.exe --rgb static --color=#3B82F6 --brightness=80
 .\M-Helper.exe --ryzen --co=-25 --tdp=45 --temp=80
 .\M-Helper.exe --intel --pl1=45 --pl2=65 --temp=85 --uv=-50   # add --uv-cache=-30 for a different cache offset
 ```
+
+`--fancurve` uses the curves you saved under **Fans + Power → Saved curves** (the name is not case-sensitive; quote names with spaces). If M-Helper is running in the tray, it gets the request and switches the curve itself, the same as picking it from the list (an open Fans + Power window closes). If it isn't running, the command applies the curve on its own. Either way the curve stays in use after a restart. Like every M-Helper command it needs administrator rights, so run it from an elevated prompt or a shortcut set to **Run as administrator**.

@@ -126,6 +126,21 @@ namespace MHelper
             return _map.TryGetValue(english, out t) && !string.IsNullOrEmpty(t) ? t : english;
         }
 
+        /// <summary>
+        /// Translate a short word that needs its own translation in one place (e.g. "Medium" as a brightness level,
+        /// where the shared "Medium" is a speed in some languages). Looks up <paramref name="contextKey"/> first,
+        /// then falls back to T(english); English shows <paramref name="english"/>.
+        /// </summary>
+        public static string TC(string contextKey, string english)
+        {
+            if (_map != null && _forceEnglish == 0 && contextKey != null)
+            {
+                string t;
+                if (_map.TryGetValue(contextKey, out t) && !string.IsNullOrEmpty(t)) return t;
+            }
+            return T(english);
+        }
+
         /// <summary>Translate an English format string ({0}, {1} ...) and fill it in.</summary>
         public static string F(string englishFormat, params object[] args)
         {

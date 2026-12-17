@@ -164,6 +164,9 @@ namespace MHelper
                 e.Graphics.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
         }
 
+        /// <summary>True while the fan check runs (a --fancurve request then waits for it).</summary>
+        internal bool FanCheckRunning { get { return _fanCheckRunning; } }
+
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
             if (_installingPawnIo && e.CloseReason == CloseReason.UserClosing)

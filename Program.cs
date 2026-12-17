@@ -166,9 +166,92 @@ namespace MHelper
             writer.WriteLine("  M-Helper.exe --battery <50-100>                 Set EC battery charge limit");
             writer.WriteLine("  M-Helper.exe --mode <eco|balanced|extreme>");
             writer.WriteLine("  M-Helper.exe --coolerboost <on|off>");
+            writer.WriteLine("  M-Helper.exe --fancurve [<saved curve name>]         Switch to a saved fan curve (no name = list them)");
             writer.WriteLine("  M-Helper.exe --rgb <off|static|breath|cycle|wave> [--color=#RRGGBB] [--brightness=0..100] [--speed=slow|medium|fast]");
             writer.WriteLine("  M-Helper.exe --ryzen [--co=-30..0] [--tdp=15..115] [--temp=65..95]");
             writer.WriteLine("  M-Helper.exe --intel [--pl1=15..175] [--pl2=15..200] [--temp=65..105] [--uv=-125..0] [--uv-cache=-125..0]");
+        }
+
+        /// <summary>
+        /// --fancurve [name] (GitHub #18). A running M-Helper gets the request over its command pipe and applies it
+        /// itself (it keeps the settings in memory). Otherwise the curve is applied here while holding the
+        /// single-instance lock, so M-Helper cannot start half-way through.
+        /// </summary>
+        private static int RunFanCurveCli(string[] args)
+        {
+            if (args.Length == 1)
+            {
+                using (var settings = AppSettings.LoadReadOnly())
+                {
+                    var list = settings.GetFanPresets();
+                    if (list.Count == 0)
+                    {
+                        Console.WriteLine("No saved fan curves yet. Save one in Fans + Power -> Saved curves.");
+                        return 0;
+                    }
+                    Console.WriteLine("Saved fan curves:");
+                    foreach (AppSettings.FanPreset p in list) Console.WriteLine("  " + p.Name);
+                    return 0;
+                }
+            }
+            string name = args.Length == 2 ? AppSettings.CleanFanPresetName(args[1]) : "";
+            if (name.Length == 0)
+            {
+                Console.Error.WriteLine("ERROR: Usage: M-Helper.exe --fancurve \"<saved curve name>\" (quote names with spaces)");
+                return 2;
+            }
+
+            string reply, message;
+            if (!FanCurveCommand.TrySendToRunning(name, out reply, out message))
+            {
+                using (Mutex singleInstance = CreateOrOpenSingleInstanceMutex())
+                {
+                    bool owns = false;
+                    try { owns = singleInstance.WaitOne(0, false); }
+                    catch (AbandonedMutexException) { owns = true; }
+                    if (!owns)
+                    {
+                        Console.Error.WriteLine("ERROR: M-Helper is running but did not take the request (versions before 1.0.37 can't). Exit it and run the command again.");
+                        return 1;
+                    }
+                    try
+                    {
+                        // Read-only load: no crash-guard / game recovery here, that is the app's job at its next start.
+                        using (var settings = AppSettings.LoadReadOnly())
+                        {
+                            if (settings.NeedsStartupRecovery)
+                            {
+                                Console.Error.WriteLine("ERROR: M-Helper did not close normally last time. Start M-Helper once, then run the command again.");
+                                return 1;
+                            }
+                            string err;
+                            using (MsiAcpi acpi = MsiAcpi.TryOpen(out err))
+                            {
+                                if (acpi == null)
+                                {
+                                    Console.Error.WriteLine("ERROR: " + err);
+                                    return 1;
+                                }
+                                settings.SyncStockFanTable(acpi);
+                                reply = FanCurveCommand.Apply(acpi, settings, name, out message);
+                            }
+                        }
+                    }
+                    finally
+                    {
+                        try { singleInstance.ReleaseMutex(); } catch { }
+                    }
+                }
+            }
+
+            if (reply == FanCurveCommand.ReplyOk)
+            {
+                Console.WriteLine(message);
+                return 0;
+            }
+            Console.Error.WriteLine("ERROR: " + message);
+            if (reply == FanCurveCommand.ReplyNotFound) Console.Error.WriteLine("Run M-Helper.exe --fancurve to list the saved curves.");
+            return 1;
         }
 
         private static int RunCli(string[] args)
@@ -183,6 +266,11 @@ namespace MHelper
             if (cmd == "--rgb")
             {
                 return RunRgbCli(args);
+            }
+
+            if (cmd == "--fancurve")
+            {
+                return RunFanCurveCli(args);
             }
 
             string err;

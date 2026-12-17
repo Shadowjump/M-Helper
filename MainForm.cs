@@ -1182,6 +1182,58 @@ namespace MHelper
         {
             base.OnHandleCreated(e);
             UiChrome.ApplyRoundedDarkBorder(Handle, BorderSubtle);
+            if (_commandServer == null && !_cleanedUp) _commandServer = new FanCurveCommand.Server(ApplyFanCurveFromCommand);
+        }
+
+        // ---- --fancurve from the command line (GitHub #18): the request arrives on the pipe thread ----
+
+        private FanCurveCommand.Server _commandServer;
+
+        private string ApplyFanCurveFromCommand(string name)
+        {
+            string reply = FanCurveCommand.ReplyError + "\tM-Helper is busy. Try again.";
+            var done = new ManualResetEvent(false);   // not disposed: the UI part may still set it after a time-out
+            int state = 0;   // 0 waiting, 1 started on the UI thread, 2 given up: a late UI turn must not apply it any more
+            try
+            {
+                if (IsDisposed || !IsHandleCreated) return FanCurveCommand.ReplyError + "\tM-Helper is closing.";
+                BeginInvoke((Action)delegate
+                {
+                    if (Interlocked.CompareExchange(ref state, 1, 0) != 0) return;
+                    try { reply = ApplyFanCurveOnUi(name); }
+                    catch (Exception ex) { reply = FanCurveCommand.ReplyError + "\t" + ex.Message; }
+                    finally { done.Set(); }
+                });
+            }
+            catch { return FanCurveCommand.ReplyError + "\tM-Helper is closing."; }
+            if (!done.WaitOne(15000) && Interlocked.CompareExchange(ref state, 2, 0) == 0)
+                return FanCurveCommand.ReplyError + "\tM-Helper is busy. Try again.";
+            done.WaitOne();   // started on the UI thread before the time-out: wait for its result
+            return Volatile.Read(ref reply);
+        }
+
+        private string ApplyFanCurveOnUi(string name)
+        {
+            if (_cleanedUp) return FanCurveCommand.ReplyError + "\tM-Helper is closing.";
+            if (_gpuSwitchInProgress) return FanCurveCommand.ReplyError + "\tA GPU mode switch is under way. Try again after it.";
+            if (Volatile.Read(ref _switchPending) != 0) return FanCurveCommand.ReplyError + "\tM-Helper is switching settings (Game mode / performance mode). Try again in a few seconds.";
+            var fans = _activeModal as FansPowerForm;
+            if (fans != null && fans.FanCheckRunning) return FanCurveCommand.ReplyError + "\tA fan check is running in Fans + Power. Try again after it.";
+            if (_settings.FindFanPreset(name) == null)
+                return FanCurveCommand.ReplyNotFound + "\tNo saved fan curve named \"" + name + "\".";
+            // The fan window's editor would show the old curve and could apply it again: close it, as Game mode does.
+            if (fans != null && !fans.IsDisposed) { try { fans.Close(); } catch { } }
+
+            string message;
+            string code = FanCurveCommand.Apply(_acpi, _settings, name, out message);
+            if (code == FanCurveCommand.ReplyOk)
+            {
+                AppSettings.FanPreset p = _settings.FindFanPreset(name);
+                ShowOsd(true, L.F("Fan curve: {0}", p != null ? p.Name : name), AccentGreen);
+                RefreshHardwareStateAsync(false);
+                UpdateFanFollow();
+            }
+            return code + "\t" + message;
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -1228,6 +1280,7 @@ namespace MHelper
                 OledCare.Shared.Dispose();   // windows go back before we leave
                 DisposePowerFeatures();
                 if (_activateWaitReg != null) _activateWaitReg.Unregister(null);
+                if (_commandServer != null) _commandServer.Dispose();
                 _refreshTimer.Stop();
                 _refreshTimer.Dispose();
                 _toolTip.Dispose();

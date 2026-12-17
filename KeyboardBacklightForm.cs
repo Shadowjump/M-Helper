@@ -133,7 +133,7 @@ namespace MHelper
                 AutoSize = true,
                 UseMnemonic = false
             });
-            string[] names = { L.T("Off"), L.T("Low"), L.T("Medium"), L.T("High") };
+            string[] names = { L.T("Off"), L.T("Low"), L.TC("Backlight level: Medium", "Medium"), L.T("High") };
             int gap = S(6);
             int bw = (w - cpad * 2 - gap * 3) / 4;
             for (int i = 0; i < _levelBtns.Length; i++)

@@ -916,6 +916,32 @@ namespace MHelper.Hardware
         }
 
         /// <summary>
+        /// True when the next normal start has recovery to do (a game swap left on, a CPU apply that never finished).
+        /// The --fancurve command then leaves the file alone, so that recovery and its warning still happen.
+        /// </summary>
+        public bool NeedsStartupRecovery
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    string ga;
+                    return _ryzenApplyPending || _intelApplyPending || (_extra.TryGetValue("Game.Active", out ga) && ga == "True");
+                }
+            }
+        }
+
+        /// <summary>The saved curve with this name (any case), or null.</summary>
+        public FanPreset FindFanPreset(string name)
+        {
+            lock (_gate)
+            {
+                int slot = FindFanPresetSlot(CleanFanPresetName(name));
+                return slot > 0 ? ReadFanPreset(slot) : null;
+            }
+        }
+
+        /// <summary>
         /// Saves a named curve (same name, any case: replaced). False when the name is empty, the curve is not 7 + 7
         /// speeds, or all slots are taken. Call Save() afterwards.
         /// </summary>
