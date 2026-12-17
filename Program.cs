@@ -504,7 +504,7 @@ namespace MHelper
             {
                 if (!rgb.IsSupported)
                 {
-                    Console.Error.WriteLine("ERROR: No supported keyboard detected (MSI Mystic Light or SteelSeries 1038:1122).");
+                    Console.Error.WriteLine("ERROR: No supported keyboard detected (MSI Mystic Light or SteelSeries 1038:1122 / 113A).");
                     return 1;
                 }
                 if (!rgb.SupportsEffects)

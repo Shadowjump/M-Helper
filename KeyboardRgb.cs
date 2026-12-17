@@ -31,7 +31,7 @@ namespace MHelper.Hardware
     {
         None = 0,
         MysticLight = 1,
-        /// <summary>SteelSeries per-key controller ("KLC", 1038:1122): Off / Static only, nothing saved in the keyboard.</summary>
+        /// <summary>SteelSeries per-key controller ("KLC", 1038:1122 / 113A): Off / Static only, nothing saved in the keyboard.</summary>
         SteelSeriesKlc = 2
     }
 
@@ -254,12 +254,12 @@ namespace MHelper.Hardware
                 Kind = KeyboardRgbKind.MysticLight;
                 IsSupported = true;
             }
-            else if ((path = TryFindKlcPath()) != null)
+            else if ((path = TryFindKlcPath(out pid)) != null)
             {
                 _devicePath = path;
                 VendorId = KlcVid;
-                ProductId = KlcPid;
-                _deviceName = string.Format("SteelSeries per-key keyboard ({0:X4}:{1:X4})", KlcVid, KlcPid);
+                ProductId = pid;
+                _deviceName = string.Format("SteelSeries per-key keyboard ({0:X4}:{1:X4})", KlcVid, pid);
                 Kind = KeyboardRgbKind.SteelSeriesKlc;
                 IsSupported = true;
             }
@@ -271,14 +271,16 @@ namespace MHelper.Hardware
             }
         }
 
-        // ---------------- SteelSeries KLC (1038:1122) ----------------
+        // ---------------- SteelSeries KLC (1038:1122, 1038:113A) ----------------
         // Protocol from the Linux HID patch "HID: steelseries: Add MSI Raider A18 HX A9WJG RGB support" (v7, 2026-06)
         // and github.com/Askannz/msi-perkeyrgb: Feature SET_REPORT, report ID 0, 524 bytes:
         // [0]=0x0C [1]=0 [2]=0x66 (KLC) [3]=0, then 4-byte entries {key, R, G, B} from offset 4 (HID usage codes).
         // No init, no commit, nothing stored in the keyboard. On Windows the buffer gains a leading report-ID byte (525).
         // Confirmed on a Stealth A16 AI+ A3XWIG (test build 1.0.10.2): all keys take the colour, R,G,B order is right.
         private const ushort KlcVid = 0x1038;
-        private const ushort KlcPid = 0x1122;
+        // 1122 = Stealth A16 / Raider 18 / Titan 18; 113A = Raider GE68HX 13VF (MS-15M2, issue #9 / PR #11: detection, Static, Off,
+        // brightness and per-key confirmed on hardware by Dinesh-Saripalli).
+        private static readonly ushort[] KlcPids = { 0x1122, 0x113A };
         private const int KlcFeatureLen = 525;
         private static readonly byte[] KlcKeys =
         {
@@ -328,10 +330,12 @@ namespace MHelper.Hardware
             return list;
         }
 
-        /// <summary>The KLC lighting interface: 1038:1122 MI_00, vendor usage page, 525-byte feature report. Null if absent.</summary>
-        private static string FindKlcPath()
+        /// <summary>The KLC lighting interface: 1038:1122 / 113A MI_00, vendor usage page, 525-byte feature report. Null if absent.</summary>
+        private static string FindKlcPath(out ushort pid)
         {
-            foreach (string path in EnumHidPaths("vid_1038&pid_1122"))
+            pid = 0;
+            foreach (ushort candidate in KlcPids)
+            foreach (string path in EnumHidPaths(string.Format("vid_1038&pid_{0:x4}", candidate)))
             {
                 if (path.ToLowerInvariant().IndexOf("&mi_00") < 0) continue;
                 // Zero-access open: only the report layout is read here.
@@ -344,7 +348,7 @@ namespace MHelper.Hardware
                     {
                         HIDP_CAPS caps;
                         if (HidP_GetCaps(ppd, out caps) >= 0 && caps.UsagePage >= 0xFF00 && caps.FeatureReportByteLength == KlcFeatureLen)
-                            return path;
+                            { pid = candidate; return path; }
                     }
                     finally { HidD_FreePreparsedData(ppd); }
                 }
@@ -352,9 +356,10 @@ namespace MHelper.Hardware
             return null;
         }
 
-        private static string TryFindKlcPath()
+        private static string TryFindKlcPath(out ushort pid)
         {
-            try { return FindKlcPath(); } catch { return null; }
+            pid = 0;
+            try { return FindKlcPath(out pid); } catch { return null; }
         }
 
         /// <summary>The one KLC feature report: every key set to the same colour. Pure (no hardware access).</summary>

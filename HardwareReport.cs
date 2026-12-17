@@ -172,7 +172,7 @@ namespace MHelper
             w.WriteLine("[Keyboard RGB device]");
             w.WriteLine("  Detected      : {0}", rgb != null && rgb.IsSupported
                 ? string.Format(CultureInfo.InvariantCulture, "VID_{0:X4} PID_{1:X4} ({2})", rgb.VendorId, rgb.ProductId, rgb.DeviceName)
-                : "None (no known MSI Mystic Light or SteelSeries 1038:1122 keyboard)");
+                : "None (no known MSI Mystic Light or SteelSeries 1038:1122 / 113A keyboard)");
             if (rgb != null && rgb.IsSupported && rgb.Kind == KeyboardRgbKind.MysticLight)
             {
                 w.WriteLine("  Protocol      : {0}", rgb.IsSingleZoneProtocol ? "single-zone (MS-1562/1563/1564, one packet, no Wave)" : "zones + effects (MS-1605 family)");
