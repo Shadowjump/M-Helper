@@ -932,6 +932,9 @@ namespace MHelper
                 {
                     SetStatus(L.T("Startup copy in Program Files is older — re-toggle Startup to update."), true);
                 }
+                // m-helper.ini put next to the exe by hand while Run on startup is on: the startup copy keeps its own settings.
+                if (_settings.IsPortable && StartupTask.IsEnabled())
+                    SetStatus(L.T("Portable mode: Run on startup still starts the Program Files copy, with its own settings. Turn Run on startup off."), true);
                 if (snap.AutoApplyOnStartup && initCats.ShowRyzenTuning && _smu != null && _smu.IsCpuSupported)
                 {
                     ScheduleAutoApplyRyzen(500);
@@ -1458,11 +1461,11 @@ namespace MHelper
                 OpenSubWindow(() => new FansPowerForm(_acpi, _smu, _intel, _settings, () => { RefreshHardwareStateAsync(false); UpdateFanFollow(); }));
             };
 
-            _btnKeyboardRgb = CreateToggleButton(L.T("Keyboard RGB"), pad, y, bw2, S(32));
+            _btnKeyboardRgb = CreateToggleButton(UseEcKeyboardBacklight ? L.T("Keyboard light") : L.T("Keyboard RGB"), pad, y, bw2, S(32));
             _btnKeyboardRgb.Click += delegate
             {
                 if (!_settings.GetCategories().ShowKeyboardRgb) return;
-                OpenSubWindow(() => new KeyboardRgbForm(_rgb, _settings, null));
+                OpenKeyboardWindow();
             };
 
             _btnExtra = CreateToggleButton(L.T("Extra"), pad + bw2 + S(8), y, bw2, S(32));
@@ -1989,6 +1992,7 @@ namespace MHelper
             bool hadGpuBefore = _settings.GetCategories().ShowGpuMux;
             bool saved = false;
             bool languageChanged = false;
+            bool portableChanged = false;
 
             _modalOpen = true;
             try
@@ -2000,6 +2004,7 @@ namespace MHelper
                     dlg.ShowDialog(this);
                     saved = dlg.SavedChanges;
                     languageChanged = dlg.LanguageChanged;
+                    portableChanged = dlg.PortableChanged;
                 }
             }
             finally
@@ -2011,7 +2016,10 @@ namespace MHelper
             if (saved)
             {
                 UiCategorySettings now = _settings.GetCategories();
-                SetStatus(L.T("Saved category preferences."), false);
+                SetStatus(portableChanged
+                    ? (_settings.IsPortable ? L.T("Portable mode on: settings are saved next to M-Helper.exe.") : L.T("Portable mode off: settings are saved in Program Files."))
+                    : L.T("Saved category preferences."), false);
+                if (portableChanged) SyncStartupCheckbox();
                 if (languageChanged && OfferLanguageRestart()) return;
                 ApplyCategoryLayout();
                 ApplyHotkeyState();
@@ -2036,6 +2044,14 @@ namespace MHelper
                 {
                     SetStatus(L.T("Disabled startup task."), false);
                 }
+                SyncStartupCheckbox();
+                return;
+            }
+
+            // Portable mode: the no-UAC task would start the Program Files copy, which never reads the ini next to this exe.
+            if (_settings.IsPortable)
+            {
+                SetStatus(L.T("Run on startup is not available in portable mode (Settings)."), true);
                 SyncStartupCheckbox();
                 return;
             }
@@ -2271,12 +2287,12 @@ namespace MHelper
                 ShowPopup();
                 OpenSubWindow(() => new ExtraForm(_acpi, _settings));
             });
-            _miKeyboardRgb = CreateTrayItem(L.T("Keyboard RGB..."), delegate
+            _miKeyboardRgb = CreateTrayItem(UseEcKeyboardBacklight ? L.T("Keyboard light...") : L.T("Keyboard RGB..."), delegate
             {
                 if (_modalOpen) { FocusActiveModal(); return; }
                 if (!_settings.GetCategories().ShowKeyboardRgb) return;
                 ShowPopup();
-                OpenSubWindow(() => new KeyboardRgbForm(_rgb, _settings, null));
+                OpenKeyboardWindow();
             });
             menu.Items.Add(_miFansPower);
             _miHotkeys = CreateTrayItem(L.T("Hotkeys..."), delegate
@@ -2806,6 +2822,21 @@ namespace MHelper
         }
 
         // EC 0x2C bit 1 = mic LED is confirmed on these EC firmwares; elsewhere the user opts in.
+        /// <summary>No USB RGB keyboard, but msi-ec lists a single-colour EC backlight for this firmware (Katana GF66, #17).</summary>
+        private bool UseEcKeyboardBacklight
+        {
+            get { return (_rgb == null || !_rgb.IsSupported) && _acpi != null && _acpi.HasKbdBacklightRegister; }
+        }
+
+        private void OpenKeyboardWindow()
+        {
+            // The EC window only when the byte really holds 0x80..0x83 now: RGB laptops share these EC layouts.
+            if (UseEcKeyboardBacklight && _acpi.ReadKbdBacklightLevel().HasValue)
+                OpenSubWindow(() => new KeyboardBacklightForm(_acpi));
+            else
+                OpenSubWindow(() => new KeyboardRgbForm(_rgb, _settings, null));
+        }
+
         private bool MicLedVerifiedModel()
         {
             string fw = _acpi != null ? (_acpi.EcFirmware ?? "") : "";

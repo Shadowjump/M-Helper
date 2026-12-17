@@ -43,6 +43,8 @@ namespace MHelper
         private Panel _cardAuto;
         private Label _lblLang;
         private ComboBox _cmbLang;
+        private CheckBox _chkPortable;
+        private Label _lblPortable;
         private string _langSetting;
 
         /// <summary>True when Save changed the UI language (takes effect after a restart).</summary>
@@ -65,6 +67,8 @@ namespace MHelper
         private int S(int px) { return (int)Math.Round(px * _dpi); }
 
         public bool SavedChanges { get; private set; }
+        /// <summary>Portable mode was switched on or off (the settings file moved).</summary>
+        public bool PortableChanged { get; private set; }
 
         public SettingsForm(AppSettings settings)
         {
@@ -235,6 +239,26 @@ namespace MHelper
             Controls.Add(_cmbLang);
             y += S(34);
 
+            // --- PORTABLE MODE (issue #16): settings in m-helper.ini next to M-Helper.exe ---
+            _chkPortable = CreateCheck(L.T("Portable mode (settings next to M-Helper.exe)"), pad, y);
+            _chkPortable.Checked = _settings.IsPortable;
+            _chkPortable.Enabled = !AppSettings.RunsFromProtectedDir;
+            Controls.Add(_chkPortable);
+            y += S(24);
+            _lblPortable = new Label
+            {
+                Text = AppSettings.RunsFromProtectedDir
+                    ? L.T("M-Helper runs from Program Files: its settings already sit next to it.")
+                    : L.T("Run on startup is not available in portable mode: it starts the protected copy in Program Files, which keeps its own settings."),
+                Font = UiFonts.Regular80,
+                ForeColor = TextMuted,
+                Location = new Point(pad + S(20), y),
+                Size = new Size(w - S(20), S(30)),
+                UseMnemonic = false
+            };
+            Controls.Add(_lblPortable);
+            y += S(36);
+
             _lblStatus = new Label
             {
                 Text = L.T("Disabled categories are hidden and stop polling."),
@@ -375,6 +399,10 @@ namespace MHelper
             _lblLang.Top = y + S(5);
             _cmbLang.Top = y;
             y += S(34);
+            _chkPortable.Top = y;
+            y += S(24);
+            _lblPortable.Top = y;
+            y += S(36);
             _lblStatus.Top = y;
             y += S(24);
             UiScroll.SetHeight(this, y, _footer);
@@ -501,7 +529,36 @@ namespace MHelper
                 LanguageChanged = L.Resolve(lang) != L.Current;
             }
             string err;
-            if (!_settings.Save(out err))
+            bool portable = _chkPortable.Enabled && _chkPortable.Checked;
+            if (portable != _settings.IsPortable)
+            {
+                if (portable && StartupTask.IsEnabled())
+                {
+                    if (MessageBox.Show(this,
+                            L.T("Run on startup starts the protected copy in Program Files, which can't use settings kept next to M-Helper.exe.\n\nTurn Run on startup off and use portable mode?"),
+                            L.T("Portable mode"), MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                    {
+                        _chkPortable.Checked = false;
+                        return;
+                    }
+                    string taskErr = StartupTask.SetEnabled(false, null);
+                    if (taskErr != null)
+                    {
+                        _lblStatus.Text = L.F("Startup task error: {0}", taskErr);
+                        _lblStatus.ForeColor = AccentAmber;
+                        return;
+                    }
+                }
+                // Writes every setting (the ones above too) to the new file.
+                if (!_settings.SetPortable(portable, out err))
+                {
+                    _lblStatus.Text = L.F("Failed to save settings: {0}", err);
+                    _lblStatus.ForeColor = AccentAmber;
+                    return;
+                }
+                PortableChanged = true;
+            }
+            else if (!_settings.Save(out err))
             {
                 _lblStatus.Text = L.F("Failed to save settings: {0}", err);
                 _lblStatus.ForeColor = AccentAmber;

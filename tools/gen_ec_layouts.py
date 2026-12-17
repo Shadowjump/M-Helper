@@ -97,12 +97,14 @@ def main():
         sm, fm = c.get('shift_mode', {}), c.get('fan_mode', {})
         cb, fn, cam = c.get('cooler_boost', {}), c.get('fn_win_swap', {}), c.get('webcam', {})
         cpu, gpu, led = c.get('cpu', {}), c.get('gpu', {}), c.get('leds', {})
+        kb = c.get('kbd_bl', {})
         modes = ', '.join('0x%02X' % v for v in sm.get('modes', []))
-        w('        private static readonly EcLayout %s = new EcLayout("%s", %s, %s, %s, new byte[] { %s }, %s, %d, %s, %d, %s, %s, %d, %s, %s, %s, %s, %s, %d);' % (
+        w('        private static readonly EcLayout %s = new EcLayout("%s", %s, %s, %s, new byte[] { %s }, %s, %d, %s, %d, %s, %s, %d, %s, %s, %s, %s, %s, %d, %s, %s, %d);' % (
             c['name'], c['name'], n(c.get('charge_control_address')), n(sm.get('address')), n(fm.get('address')), modes,
             n(cb.get('address')), cb.get('bit', 0), n(fn.get('address')), fn.get('bit', 0), 'true' if fn.get('invert') else 'false',
             n(cam.get('address')), cam.get('bit', 0), n(cpu.get('rt_temp_address')), n(cpu.get('rt_fan_speed_address')),
-            n(gpu.get('rt_temp_address')), n(gpu.get('rt_fan_speed_address')), n(led.get('micmute_led_address')), led.get('bit', 0)))
+            n(gpu.get('rt_temp_address')), n(gpu.get('rt_fan_speed_address')), n(led.get('micmute_led_address')), led.get('bit', 0),
+            n(kb.get('bl_state_address')), n(kb.get('state_base_value')), kb.get('max_state') or 0))
     w('')
     w('        // EC firmware prefix (matched like msi-ec: the start of the EC version string) -> layout, models as msi-ec lists them.')
     w('        private static readonly Entry[] Firmware =')

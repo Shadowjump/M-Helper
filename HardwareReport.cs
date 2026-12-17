@@ -63,6 +63,8 @@ namespace MHelper
                     intelModStatus);
             }
             w.WriteLine("  Keyboard RGB  : {0}", rgb != null ? rgb.DeviceName : "not available");
+            w.WriteLine("  Kbd backlight : {0}", DescribeEcBacklight(acpi, rgb));
+            w.WriteLine("  Settings file : {0}", AppSettings.DescribeSettingsLocation());
             if (gpu != null)
             {
                 w.WriteLine("  GPU MUX Mode  : Active={0}, Requested={1} (MsiDCVarData[5]=0x{2:X2}, Supported={3}, FastStartup={4})",
@@ -74,6 +76,23 @@ namespace MHelper
             {
                 w.WriteLine("  GPU MUX Mode  : Unavailable ({0})", gpuErr);
             }
+        }
+
+        /// <summary>Single-colour EC backlight (msi-ec kbd_bl): the raw byte and whether the Keyboard light window is offered.</summary>
+        private static string DescribeEcBacklight(MsiAcpi acpi, KeyboardRgbController rgb)
+        {
+            if (acpi.Layout == null || acpi.Layout.KbdBacklight < 0) return "none listed for this EC firmware";
+            byte? raw = acpi.ReadEc((byte)acpi.Layout.KbdBacklight);
+            string val = string.Format(CultureInfo.InvariantCulture, "EC 0x{0:X2} = {1}", acpi.Layout.KbdBacklight,
+                raw.HasValue ? "0x" + raw.Value.ToString("X2", CultureInfo.InvariantCulture) : "--");
+            string why;
+            if (acpi.IsWmiV1) why = "not on the data-block channel";
+            else if (!acpi.CanWrite) why = "EC writes locked";
+            else if (!acpi.HasKbdBacklightRegister) why = "layout not 0xD3 = 0x80 + 0-3";
+            else if (rgb != null && rgb.IsSupported) why = "USB RGB keyboard found";
+            else if (!raw.HasValue || (raw.Value & 0xFC) != 0x80) why = "byte is not 0x80-0x83";
+            else return val + " (level " + (raw.Value & 0x03) + ") | Keyboard light window shown";
+            return val + " | hidden: " + why;
         }
 
         public static string Build(MsiAcpi acpi, string acpiError, RyzenSmuController smu, IntelMsrController intel, KeyboardRgbController rgb)
@@ -123,6 +142,7 @@ namespace MHelper
                     if (intel != null)
                         w.WriteLine("  Intel MSR     : {0}", intel.IsCpuSupported ? ("Supported (" + intel.CpuName + ")") : ("LOCKED (" + intel.CpuGuardReason + ")"));
                     w.WriteLine("  Keyboard RGB  : {0}", rgb != null ? rgb.DeviceName : "not available");
+                    w.WriteLine("  Settings file : {0}", AppSettings.DescribeSettingsLocation());
                 });
             }
             else

@@ -131,6 +131,8 @@ On Intel laptops the same card shows **Intel CPU Tuning** instead. It uses the s
 
 ## 4. Keyboard RGB Window
 
+**Single-colour backlight (e.g. Katana GF66):** laptops with no USB RGB keyboard, whose EC firmware the Linux msi-ec driver lists with a backlight register, get a **Keyboard light** button instead: `Off`, `Low`, `Medium`, `High`. The laptop keeps the level itself and its own backlight key still works.
+
 Click **Keyboard RGB** on the main popup to configure MSI Mystic Light USB keyboards on demand (uses zero background memory when closed):
 - **Modes:** `Off`, `Static`, `Breath`, `Cycle`, or `Wave`.
 - **Colors & Sliders:** Pick from 8 quick presets or open **Custom Color...**, adjust brightness (`0%–100%`), and pick animation speed (`Slow` / `Medium` / `Fast`).
@@ -179,6 +181,12 @@ M-Helper follows your Windows display language. To pick another one, open **`⚙
 - Available: English, Español, Français, Deutsch, Italiano, Português (Brasil), Polski, Türkçe, Русский, Ελληνικά, 日本語, 한국어, 简体中文, 繁體中文.
 - **Save Hardware Report** always writes the report in English, so anyone can read it when you share it for support.
 - Button names in this guide are the English ones.
+
+### Portable mode
+
+Tick **Portable mode (settings next to M-Helper.exe)** in **`⚙ Settings`** and click **Save & Apply**: your settings move to an `m-helper.ini` in the folder M-Helper.exe runs from (another drive, a USB stick), so they survive a Windows reinstall. Untick it to move them back to `C:\Program Files\M-Helper`. An `m-helper.ini` you copy next to M-Helper.exe by hand turns portable mode on too.
+- **Run on Startup (no UAC)** is not available in portable mode: it starts a protected copy in Program Files, which can't use settings from a folder that other programs can change. Turning portable mode on switches it off (M-Helper asks first).
+- Not available when M-Helper itself runs from `C:\Program Files\M-Helper`: its settings already sit next to it there.
 
 ---
 

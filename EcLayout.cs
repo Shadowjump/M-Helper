@@ -17,15 +17,19 @@ namespace MHelper.Hardware
         public readonly int Webcam, WebcamBit;
         public readonly int CpuTemp, CpuFanDuty, GpuTemp, GpuFanDuty;
         public readonly int MicMuteLed, LedBit;
+        // Single-colour keyboard backlight (msi-ec kbd_bl): brightness byte = KbdBacklightBase | level 0..KbdBacklightMax.
+        public readonly int KbdBacklight, KbdBacklightBase, KbdBacklightMax;
 
         internal EcLayout(string name, int chargeLimit, int shiftMode, int fanMode, byte[] shiftModes,
             int coolerBoost, int coolerBoostBit, int fnWin, int fnWinBit, bool fnWinInvert, int webcam, int webcamBit,
-            int cpuTemp, int cpuFanDuty, int gpuTemp, int gpuFanDuty, int micMuteLed, int ledBit)
+            int cpuTemp, int cpuFanDuty, int gpuTemp, int gpuFanDuty, int micMuteLed, int ledBit,
+            int kbdBacklight, int kbdBacklightBase, int kbdBacklightMax)
         {
             Name = name; ChargeLimit = chargeLimit; ShiftMode = shiftMode; FanMode = fanMode; ShiftModes = shiftModes;
             CoolerBoost = coolerBoost; CoolerBoostBit = coolerBoostBit; FnWin = fnWin; FnWinBit = fnWinBit; FnWinInvert = fnWinInvert;
             Webcam = webcam; WebcamBit = webcamBit; CpuTemp = cpuTemp; CpuFanDuty = cpuFanDuty; GpuTemp = gpuTemp; GpuFanDuty = gpuFanDuty;
             MicMuteLed = micMuteLed; LedBit = ledBit;
+            KbdBacklight = kbdBacklight; KbdBacklightBase = kbdBacklightBase; KbdBacklightMax = kbdBacklightMax;
         }
 
         /// <summary>

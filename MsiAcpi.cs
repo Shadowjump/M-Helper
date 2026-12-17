@@ -275,6 +275,8 @@ namespace MHelper.Hardware
         public const byte RegFanMode = 0xD4;
         public const byte RegChargeLimit = 0xD7;      // 0x80 + percentage
         public const byte RegFnWinSwap = 0xE8;        // bit 4 (0x10) = Swap Fn <-> Windows key
+        public const byte RegKbdBacklight = 0xD3;     // single-colour keyboard backlight: 0x80 + level 0..3 (msi-ec kbd_bl, G2 layouts)
+        public const int KbdBacklightMaxLevel = 3;
 
         // Per-slot minimum safe fan floor (%) — allows silent 0% at low idle (slots 0..1),
         // enforces active cooling from step 2 upward so [0,0,0,0,0,0,45] is impossible.
@@ -1600,6 +1602,50 @@ namespace MHelper.Hardware
         public bool SetFnWinSwap(bool swapped)
         {
             return WriteEcBits(RegFnWinSwap, 0x10, swapped ? (byte)0x10 : (byte)0x00, false);
+        }
+
+        /// <summary>
+        /// msi-ec lists a single-colour keyboard backlight at 0xD3 (0x80 + level 0..3) for this EC firmware, and M-Helper can
+        /// write over MSI_ACPI. The byte itself is checked separately (ReadKbdBacklightLevel): RGB laptops share these layouts.
+        /// </summary>
+        public bool HasKbdBacklightRegister
+        {
+            get
+            {
+                return _v1 == null && CanWrite && Layout != null && Layout.KbdBacklight == RegKbdBacklight
+                    && Layout.KbdBacklightBase == 0x80 && Layout.KbdBacklightMax == KbdBacklightMaxLevel;
+            }
+        }
+
+        /// <summary>Backlight level 0..3 read now, or null when the byte isn't 0x80..0x83 (not a backlight byte here) or unreadable.</summary>
+        public int? ReadKbdBacklightLevel()
+        {
+            if (!HasKbdBacklightRegister) return null;
+            byte? v = ReadEc(RegKbdBacklight);
+            return KbdBacklightLevelOf(v);
+        }
+
+        private static int? KbdBacklightLevelOf(byte? v)
+        {
+            if (!v.HasValue || (v.Value & 0xFC) != 0x80) return null;
+            return v.Value & 0x03;
+        }
+
+        /// <summary>Writes 0x80 | level to 0xD3, only while the byte already holds 0x80..0x83, and reads it back.</summary>
+        public bool SetKbdBacklightLevel(int level)
+        {
+            if (!HasKbdBacklightRegister || level < 0 || level > KbdBacklightMaxLevel) return false;
+            byte target = (byte)(0x80 | level);
+            return RunBatchLocked(delegate
+            {
+                if (!KbdBacklightLevelOf(ReadEcLocked(RegKbdBacklight)).HasValue) return false;
+                if (!WriteEcLocked(RegKbdBacklight, target)) return false;
+                byte? verify = ReadEcLocked(RegKbdBacklight);
+                if (verify.HasValue && verify.Value == target) return true;
+                Thread.Sleep(25);
+                verify = ReadEcLocked(RegKbdBacklight);
+                return verify.HasValue && verify.Value == target;
+            }, false);
         }
 
         private static double QueryBatteryWatts()

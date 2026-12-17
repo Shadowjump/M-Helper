@@ -6,6 +6,32 @@ English in every language (missing keys fall back to English). The key is the En
 To finish one: add `"<English>": "<translation>"` to each of the 13 files in `lang/`, then run
 `tools/validate.py` (in `D:\AI Cloud Drive\Claude\Random\m-helper-i18n\tools`) and delete the row here.
 
+## Open (test build 1.0.36.2: keyboard light, portable mode; not on main yet)
+
+| Key (English) | Where | Context |
+|---|---|---|
+| `Keyboard light` | `MainForm.cs` button, `KeyboardBacklightForm.cs` title | Main-window button on laptops with a single-colour keyboard backlight (no RGB). |
+| `Keyboard light...` | `MainForm.cs`, tray menu | Opens that window. |
+| `M-Helper — Keyboard light` | `KeyboardBacklightForm.cs`, window title |  |
+| `Single colour (EC)` | `KeyboardBacklightForm.cs`, header | Small grey text next to the title. |
+| `BRIGHTNESS` | `KeyboardBacklightForm.cs`, card heading | Capitals like the other card headings. |
+| `Low` | `KeyboardBacklightForm.cs`, button | Backlight level 1 of 3. |
+| `High` | `KeyboardBacklightForm.cs`, button | Backlight level 3 of 3. |
+| `The laptop's own backlight key changes it too.` | `KeyboardBacklightForm.cs`, status |  |
+| `Could not read the keyboard backlight.` | `KeyboardBacklightForm.cs`, status |  |
+| `Could not set the keyboard backlight.` | `KeyboardBacklightForm.cs`, status |  |
+| `Keyboard backlight off.` | `KeyboardBacklightForm.cs`, status |  |
+| `Keyboard backlight: {0}.` | `KeyboardBacklightForm.cs`, status | {0} = Low / Medium / High (already translated). |
+| `Portable mode` | `SettingsForm.cs`, dialog title |  |
+| `Portable mode (settings next to M-Helper.exe)` | `SettingsForm.cs`, checkbox |  |
+| `Run on startup is not available in portable mode: it starts the protected copy in Program Files, which keeps its own settings.` | `SettingsForm.cs`, note under the checkbox | Two lines, small text. |
+| `M-Helper runs from Program Files: its settings already sit next to it.` | `SettingsForm.cs` note, `SystemTuning.cs` error | Shown when the checkbox is greyed out. |
+| `Run on startup starts the protected copy in Program Files, which can't use settings kept next to M-Helper.exe.\n\nTurn Run on startup off and use portable mode?` | `SettingsForm.cs`, Yes/No dialog | Keep the `\n\n`. |
+| `Portable mode on: settings are saved next to M-Helper.exe.` | `MainForm.cs`, status |  |
+| `Portable mode off: settings are saved in Program Files.` | `MainForm.cs`, status |  |
+| `Run on startup is not available in portable mode (Settings).` | `MainForm.cs`, status | After ticking Run on Startup in portable mode. |
+| `Portable mode: Run on startup still starts the Program Files copy, with its own settings. Turn Run on startup off.` | `MainForm.cs`, status | At start, ini placed by hand while the task is on. |
+
 ## Open (not released yet: desktop overlay, RAM row)
 
 | Key (English) | Where | Context |

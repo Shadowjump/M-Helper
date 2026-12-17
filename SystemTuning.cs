@@ -129,7 +129,7 @@ namespace MHelper.Hardware
 
         private readonly object _gate = new object();
         private const int MaxExtraKeys = 512;   // settings file sanity cap (all features + per-mode + game profiles + 8 curves fit)
-        private readonly string _settingsPath;
+        private string _settingsPath;   // changes only through SetPortable
         private readonly Dictionary<string, int> _msiServiceOriginalStart = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         // Namespaced feature settings ("Area.Key", e.g. "Gpu.CoreMhz", "Ovl.Row1Color"): kept as text, written back as-is.
         private bool _loadedFromFile;   // false = no ini yet, or it could not be read (then these are only defaults)
@@ -183,7 +183,159 @@ namespace MHelper.Hardware
 
         public AppSettings(string customSettingsPath = null)
         {
-            _settingsPath = !string.IsNullOrEmpty(customSettingsPath) ? customSettingsPath : DefaultSettingsPath;
+            _settingsPath = !string.IsNullOrEmpty(customSettingsPath) ? customSettingsPath : ActiveSettingsPath;
+        }
+
+        // ---------------- Portable mode (issue #16) ----------------
+        // An m-helper.ini next to M-Helper.exe turns it on: settings are read from and saved there, so they live with the app
+        // (another drive, survives a Windows reinstall). The file's presence is the switch, nothing in Program Files or the
+        // registry. Never for the copy in %ProgramFiles%\M-Helper (the startup task's), whose ini is the protected one anyway.
+        // Trust: an ini beside a user-writable exe is as writable as the exe itself, which the user starts elevated anyway;
+        // the no-UAC startup task never reads it (Run on startup stays off in portable mode, see MainForm).
+        public const string SettingsFileName = "m-helper.ini";
+
+        /// <summary>Folder of the running M-Helper.exe.</summary>
+        public static string ExeDirectory
+        {
+            get { return Path.GetDirectoryName(typeof(AppSettings).Assembly.Location) ?? AppDomain.CurrentDomain.BaseDirectory; }
+        }
+
+        public static string PortableSettingsPath
+        {
+            get { return Path.Combine(ExeDirectory, SettingsFileName); }
+        }
+
+        /// <summary>True when this exe runs from %ProgramFiles%\M-Helper: portable mode makes no sense there.</summary>
+        public static bool RunsFromProtectedDir
+        {
+            get
+            {
+                try
+                {
+                    return string.Equals(Path.GetFullPath(ExeDirectory).TrimEnd('\\'), Path.GetFullPath(ProtectedConfigDir).TrimEnd('\\'),
+                        StringComparison.OrdinalIgnoreCase);
+                }
+                catch { return true; }
+            }
+        }
+
+        /// <summary>An m-helper.ini sits next to this exe (not a link, folder not a link) and the exe is not the Program Files copy.</summary>
+        public static bool PortableFilePresent
+        {
+            get
+            {
+                try
+                {
+                    if (RunsFromProtectedDir) return false;
+                    string p = PortableSettingsPath;
+                    return File.Exists(p) && !IsLinkReparsePoint(p) && !IsLinkReparsePoint(ExeDirectory);
+                }
+                catch { return false; }
+            }
+        }
+
+        /// <summary>
+        /// A symlink, junction or mount point (a reparse point that redirects to another name). Unlike IsReparsePointOrSymlink,
+        /// cloud placeholders (OneDrive, Synology Drive: whole synced folders carry the reparse attribute) are not links.
+        /// Used only for portable mode; an unreadable tag counts as a link.
+        /// </summary>
+        public static bool IsLinkReparsePoint(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return false;
+            try
+            {
+                if (!File.Exists(path) && !Directory.Exists(path)) return false;
+                if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) == 0) return false;
+                WIN32_FIND_DATAW fd;
+                IntPtr h = FindFirstFileW(path.TrimEnd('\\'), out fd);
+                if (h == new IntPtr(-1)) return true;
+                FindClose(h);
+                return (fd.dwReserved0 & 0x20000000u) != 0;   // IsReparseTagNameSurrogate: symlink / junction / mount point
+            }
+            catch
+            {
+                return true;
+            }
+        }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct WIN32_FIND_DATAW
+        {
+            public uint dwFileAttributes;
+            public System.Runtime.InteropServices.ComTypes.FILETIME ftCreationTime, ftLastAccessTime, ftLastWriteTime;
+            public uint nFileSizeHigh, nFileSizeLow, dwReserved0, dwReserved1;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string cFileName;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 14)] public string cAlternateFileName;
+        }
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern IntPtr FindFirstFileW(string lpFileName, out WIN32_FIND_DATAW lpFindFileData);
+
+        [DllImport("kernel32.dll")]
+        private static extern bool FindClose(IntPtr hFindFile);
+
+        /// <summary>Where settings are read and saved when no explicit path is given.</summary>
+        public static string ActiveSettingsPath
+        {
+            get { return PortableFilePresent ? PortableSettingsPath : DefaultSettingsPath; }
+        }
+
+        /// <summary>For the hardware report: which file is in use, without the folder (it can hold the user name).</summary>
+        public static string DescribeSettingsLocation()
+        {
+            if (PortableFilePresent) return "portable (" + SettingsFileName + " next to M-Helper.exe)";
+            return "%ProgramFiles%\\M-Helper\\" + SettingsFileName + (RunsFromProtectedDir ? "" : " (exe runs from another folder)");
+        }
+
+        /// <summary>This instance reads and saves the ini next to the exe.</summary>
+        public bool IsPortable
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    try { return string.Equals(Path.GetFullPath(_settingsPath), Path.GetFullPath(PortableSettingsPath), StringComparison.OrdinalIgnoreCase); }
+                    catch { return false; }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Moves the settings: on = write them to the ini next to the exe and use it; off = write them back to Program Files
+        /// and delete the ini next to the exe (else the next start would be portable again). The new file is written before
+        /// the old one is touched; on any failure the instance keeps its old file.
+        /// </summary>
+        public bool SetPortable(bool on, out string error)
+        {
+            lock (_gate)
+            {
+                error = null;
+                string oldPath = _settingsPath;
+                if (on)
+                {
+                    if (RunsFromProtectedDir) { error = L.T("M-Helper runs from Program Files: its settings already sit next to it."); return false; }
+                    if (IsLinkReparsePoint(ExeDirectory) || IsLinkReparsePoint(PortableSettingsPath)) { error = L.F("Refusing to use reparse point / junction at '{0}'.", ExeDirectory); return false; }
+                    _settingsPath = PortableSettingsPath;
+                    if (!SaveLocked(out error) || !File.Exists(_settingsPath)) { _settingsPath = oldPath; if (error == null) error = L.T("Could not save the setting."); return false; }
+                    return true;
+                }
+
+                _settingsPath = DefaultSettingsPath;
+                if (!SaveLocked(out error)) { _settingsPath = oldPath; return false; }
+                try
+                {
+                    string local = PortableSettingsPath;
+                    if (File.Exists(local) && !IsLinkReparsePoint(local) && !RunsFromProtectedDir) File.Delete(local);
+                }
+                catch (Exception ex)
+                {
+                    // Still there: the next start would read it, so stay portable now too.
+                    _settingsPath = oldPath;
+                    error = ex.Message;
+                    return false;
+                }
+                return true;
+            }
         }
 
         public static string ProtectedConfigDir
@@ -962,8 +1114,13 @@ namespace MHelper.Hardware
                 }
                 else
                 {
-                    // Zero-trust config loading: ONLY load from Admin-protected %ProgramFiles%\M-Helper\m-helper.ini
-                    if (File.Exists(DefaultSettingsPath) &&
+                    // Portable mode (an m-helper.ini next to the exe, never for the Program Files copy): that file.
+                    // Otherwise only the Admin-protected %ProgramFiles%\M-Helper\m-helper.ini.
+                    if (PortableFilePresent)
+                    {
+                        path = PortableSettingsPath;
+                    }
+                    else if (File.Exists(DefaultSettingsPath) &&
                         !IsReparsePointOrSymlink(DefaultSettingsPath) &&
                         !IsReparsePointOrSymlink(ProtectedConfigDir))
                     {
@@ -1321,7 +1478,9 @@ namespace MHelper.Hardware
                 var sb = new StringBuilder();
                 AppendIniLines(sb);
 
-                if (IsReparsePointOrSymlink(target))
+                // The portable ini may sit in a synced folder (cloud placeholder): there only real links are refused.
+                bool portableTarget = string.Equals(target, PortableSettingsPath, StringComparison.OrdinalIgnoreCase);
+                if (portableTarget ? IsLinkReparsePoint(target) : IsReparsePointOrSymlink(target))
                     throw new InvalidOperationException(L.F("Refusing to overwrite reparse point / symlink at '{0}'.", target));
 
                 byte[] bytes = Encoding.UTF8.GetBytes(sb.ToString());
