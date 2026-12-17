@@ -225,7 +225,7 @@ Thank you to everyone who tries M-Helper on their own laptop and reports back:
 - **[FoKss-LTS](https://github.com/FoKss-LTS)** (Raider 18 HX): SteelSeries keyboard ([#6](https://github.com/Shadowjump/M-Helper/issues/6))
 - **[GrinchZab](https://github.com/GrinchZab)** (Titan 18 HX Dragon Edition): SteelSeries keyboard report ([#4](https://github.com/Shadowjump/M-Helper/issues/4))
 - **[airmax34](https://github.com/airmax34)** (Alpha 17): GPU mode display and MUX research ([#8](https://github.com/Shadowjump/M-Helper/issues/8))
-- **[Dinesh-Saripalli](https://github.com/Dinesh-Saripalli)** (Raider GE68HX): hardware report, keyboard and light bar IDs ([#9](https://github.com/Shadowjump/M-Helper/issues/9))
+- **[Dinesh-Saripalli](https://github.com/Dinesh-Saripalli)** (Raider GE68HX): code for the GE68HX mic LED ([#10](https://github.com/Shadowjump/M-Helper/pull/10)), SteelSeries `113A` keyboard ([#11](https://github.com/Shadowjump/M-Helper/pull/11)) and the front lightbar ([#12](https://github.com/Shadowjump/M-Helper/pull/12), in testing), plus their hardware report ([#9](https://github.com/Shadowjump/M-Helper/issues/9))
 - **[pixelhackZ](https://github.com/pixelhackZ)** (u/hydroiam, Vector 16 HX AI): GPU mode switching, undervolt and GPU Curve Lab feedback
 - **[u/TechUnsupport](https://www.reddit.com/user/TechUnsupport/)** (Prestige 16 AI+): Fn/Win key swap, large text, touchpad scrolling and OLED pixel shift
 - **[u/Adorable_Forever5037](https://www.reddit.com/user/Adorable_Forever5037/)** (Vector 16 HX AI): fan control feedback
