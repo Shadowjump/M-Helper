@@ -76,6 +76,22 @@ namespace MHelper
         private Button _btnPaint;
         private KeyMapControl _keyMap;
 
+        // SteelSeries ALC front lightbar (1038:114B / 1038:1161; optional, stores nothing).
+        private readonly bool _hasLightbar;
+        private bool _barOn;
+        private bool _barSync;
+        private bool _barReapply;
+        private Color _barColor;
+        private int _barBrightness;
+        private Button _btnBarOff;
+        private Button _btnBarStatic;
+        private Button _btnBarSync;
+        private readonly Button[] _barSwatches = new Button[8];
+        private Button _btnBarCustom;
+        private Label _lblBarState;
+        private Label _lblBarBrightVal;
+        private ModernSlider _sliderBarBright;
+
         private int S(int px) { return (int)Math.Round(px * _dpi); }
 
         public KeyboardRgbForm(KeyboardRgbController rgb, AppSettings settings, Action onChanged)
@@ -104,6 +120,16 @@ namespace MHelper
                 _rgb.SetKeyColors(_keyColors);
                 // Effects saved for another keyboard: this one can only show a fixed colour.
                 if (_mode != KeyboardRgbMode.Off && _mode != KeyboardRgbMode.Static) _mode = KeyboardRgbMode.Static;
+            }
+
+            _hasLightbar = _rgb != null && _rgb.HasLightbar;
+            if (_hasLightbar)
+            {
+                _barOn = init.LightbarOn;
+                _barSync = init.LightbarSync;
+                _barReapply = init.LightbarReapply;
+                _barColor = Color.FromArgb((init.LightbarColorRgb >> 16) & 0xFF, (init.LightbarColorRgb >> 8) & 0xFF, init.LightbarColorRgb & 0xFF);
+                _barBrightness = init.LightbarBrightnessPct;
             }
 
             AutoScaleMode = AutoScaleMode.None;
@@ -541,6 +567,121 @@ namespace MHelper
                 y += cardKeys.Height + S(10);
             }
 
+            if (_hasLightbar)
+            {
+                bool wideBar = fullW >= S(600);
+                int barH = wideBar ? S(112) : S(146);
+                var cardBar = CreateCard(pad, y, fullW, barH, L.T("FRONT LIGHTBAR"));
+
+                _lblBarState = new Label
+                {
+                    Text = "",
+                    Font = UiFonts.Semibold85,
+                    ForeColor = TextMuted,
+                    TextAlign = ContentAlignment.TopRight,
+                    Location = new Point(fullW - cpad - S(220), S(9)),
+                    Size = new Size(S(220), S(18)),
+                    UseMnemonic = false
+                };
+                cardBar.Controls.Add(_lblBarState);
+
+                _btnBarOff = CreateButton(L.T("Off"), cpad, S(32), S(66), S(28));
+                _btnBarStatic = CreateButton(L.T("Static"), cpad + S(72), S(32), S(74), S(28));
+                _btnBarSync = CreateButton(L.T("Match Keyboard"), cpad + S(152), S(32), S(136), S(28));
+                _btnBarOff.Click += delegate { ApplyLightbarState(false, false, _barColor, _barBrightness); };
+                _btnBarStatic.Click += delegate { ApplyLightbarState(true, false, _barColor, _barBrightness > 0 ? _barBrightness : 100); };
+                _btnBarSync.Click += delegate { ToggleLightbarSync(); };
+                _tips.SetToolTip(_btnBarSync, L.T("Keep the front lightbar matched to the keyboard colour and brightness."));
+                cardBar.Controls.AddRange(new Control[] { _btnBarOff, _btnBarStatic, _btnBarSync });
+
+                for (int i = 0; i < PresetColors.Length; i++)
+                {
+                    Color sw = PresetColors[i];
+                    var b = new Button
+                    {
+                        Text = "",
+                        Location = new Point(cpad + i * S(32), S(71)),
+                        Size = new Size(S(24), S(24)),
+                        FlatStyle = FlatStyle.Flat,
+                        BackColor = sw,
+                        Cursor = Cursors.Hand,
+                        TabStop = false,
+                        UseMnemonic = false
+                    };
+                    b.FlatAppearance.BorderColor = BorderSubtle;
+                    b.FlatAppearance.BorderSize = 1;
+                    b.FlatAppearance.MouseOverBackColor = sw;
+                    b.Click += delegate { ApplyLightbarState(true, false, sw, _barBrightness > 0 ? _barBrightness : 100); };
+                    _barSwatches[i] = b;
+                    cardBar.Controls.Add(b);
+                }
+
+                _btnBarCustom = CreateButton(L.T("Custom Color..."), cpad + S(262), S(70), S(118), S(26));
+                _btnBarCustom.Click += delegate { PickLightbarColor(); };
+                cardBar.Controls.Add(_btnBarCustom);
+
+                int brY = wideBar ? S(36) : S(108);
+                int brX = wideBar ? cpad + S(304) : cpad;
+                var lblBarBr = new Label
+                {
+                    Text = L.T("Brightness"),
+                    ForeColor = TextMuted,
+                    Font = UiFonts.Regular85,
+                    Location = new Point(brX, brY),
+                    AutoSize = true,
+                    UseMnemonic = false
+                };
+                cardBar.Controls.Add(lblBarBr);
+                int valW = S(46);
+                _lblBarBrightVal = new Label
+                {
+                    Text = _barBrightness + "%",
+                    ForeColor = AccentRed,
+                    Font = UiFonts.Semibold88,
+                    TextAlign = ContentAlignment.TopRight,
+                    Location = new Point(fullW - cpad - valW, brY),
+                    Size = new Size(valW, S(18)),
+                    UseMnemonic = false
+                };
+                int sldX = brX + lblBarBr.PreferredWidth + S(8);
+                _sliderBarBright = new ModernSlider(0, 100, _barBrightness, 10, AccentRed)
+                {
+                    BackColor = BgCard,
+                    Location = new Point(sldX, brY - S(4)),
+                    Size = new Size(Math.Max(S(80), fullW - cpad - valW - S(6) - sldX), S(26))
+                };
+                _sliderBarBright.ValueChanged += delegate
+                {
+                    if (_suppressUi) return;
+                    _lblBarBrightVal.Text = _sliderBarBright.Value + "%";
+                };
+                _sliderBarBright.ValueCommitted += delegate
+                {
+                    if (_suppressUi) return;
+                    int v = _sliderBarBright.Value;
+                    ApplyLightbarState(v > 0, false, _barColor, v);
+                };
+                cardBar.Controls.AddRange(new Control[] { _lblBarBrightVal, _sliderBarBright });
+
+                if (wideBar)
+                {
+                    cardBar.Controls.Add(new Label
+                    {
+                        Text = _rgb.LightbarDeviceName,
+                        Font = UiFonts.Regular80,
+                        ForeColor = TextMuted,
+                        TextAlign = ContentAlignment.TopRight,
+                        Location = new Point(cpad + S(390), S(75)),
+                        Size = new Size(fullW - cpad - (cpad + S(390)), S(18)),
+                        AutoEllipsis = true,
+                        UseMnemonic = false
+                    });
+                }
+
+                Controls.Add(cardBar);
+                y += cardBar.Height + S(10);
+            }
+
             _lblStatus = new Label
             {
                 Text = !supported
@@ -692,6 +833,11 @@ namespace MHelper
             _mode = newMode;
             _color = color;
             _speed = speed;
+            if (_hasLightbar && _barReapply && _barSync)
+            {
+                string barErr;
+                _rgb.ApplyLightbar(_mode != KeyboardRgbMode.Off && _brightness > 0, _color, _brightness, out barErr);
+            }
             RefreshUi();
             _settings.UpdateRgbPreferences(_mode, _color.ToArgb() & 0xFFFFFF, _brightness, _speed);
             // The keyboard keeps nothing: from the first apply on, M-Helper sends the lighting again at startup / resume.
@@ -724,6 +870,79 @@ namespace MHelper
 
             if (_onChanged != null) _onChanged();
             return true;
+        }
+
+        private void PickLightbarColor()
+        {
+            if (!_hasLightbar) return;
+            Color start = _barSync ? _color : _barColor;
+            using (var dlg = new ColorDialog { Color = start, FullOpen = true, AnyColor = true })
+            {
+                if (dlg.ShowDialog(this) == DialogResult.OK)
+                    ApplyLightbarState(true, false, dlg.Color, _barBrightness > 0 ? _barBrightness : 100);
+            }
+        }
+
+        private void ToggleLightbarSync()
+        {
+            if (!_hasLightbar) return;
+            if (_barReapply && _barSync)
+            {
+                // Detach from keyboard while keeping the current displayed colour/brightness on the lightbar.
+                _barSync = false;
+                _barOn = _mode != KeyboardRgbMode.Off && _brightness > 0;
+                _barColor = _color;
+                _barBrightness = _brightness;
+                _settings.UpdateLightbarPreferences(_barOn, false, _barColor.ToArgb() & 0xFFFFFF, _barBrightness);
+                string saveErr;
+                _settings.Save(out saveErr);
+                RefreshUi();
+                SetStatus(L.T("Lightbar set to independent colour."), false);
+                return;
+            }
+
+            bool wantOn = _mode != KeyboardRgbMode.Off && _brightness > 0;
+            ApplyLightbarState(wantOn, true, _color, _brightness);
+        }
+
+        private void ApplyLightbarState(bool on, bool sync, Color color, int brightness)
+        {
+            if (!_hasLightbar) return;
+            int newBrightness = Math.Max(0, Math.Min(100, brightness));
+            bool newOn = on && newBrightness > 0;
+
+            string hwErr;
+            if (!_rgb.ApplyLightbar(newOn, color, newBrightness, out hwErr))
+            {
+                RefreshUi();
+                SetStatus(L.F("Lightbar error: {0}", hwErr), true);
+                return;
+            }
+
+            _barOn = newOn;
+            _barSync = sync;
+            _barReapply = true;
+            if (!sync)
+            {
+                _barColor = color;
+                _barBrightness = newBrightness;
+            }
+            RefreshUi();
+            _settings.UpdateLightbarPreferences(_barOn, _barSync, _barColor.ToArgb() & 0xFFFFFF, _barBrightness);
+            _settings.SetLightbarReapply(true);
+            string saveErr;
+            if (!_settings.Save(out saveErr))
+            {
+                SetStatus(L.F("Applied to lightbar, but settings save failed: {0}", saveErr), true);
+                return;
+            }
+
+            if (_barSync)
+                SetStatus(L.T("Lightbar matched to keyboard."), false);
+            else if (!_barOn)
+                SetStatus(L.T("Lightbar turned OFF."), false);
+            else
+                SetStatus(L.F("Lightbar set to {0}% brightness.", _barBrightness), false);
         }
 
         private void RefreshUi()
@@ -762,6 +981,7 @@ namespace MHelper
                 {
                     _lblState.Text = L.T("Not detected");
                     _lblState.ForeColor = AccentAmber;
+                    RefreshLightbarUi();
                     return;
                 }
 
@@ -799,10 +1019,55 @@ namespace MHelper
 
                 _lblState.ForeColor = isOff ? TextMuted : TextPrimary;
                 _lblState.Text = isOff ? L.T("Off") : string.Format("{0} • {1}%", ModeName(_mode), _brightness);
+                RefreshLightbarUi();
             }
             finally
             {
                 _suppressUi = false;
+            }
+        }
+
+        private void RefreshLightbarUi()
+        {
+            if (!_hasLightbar || _btnBarOff == null) return;
+            bool effOn = _barSync ? (_mode != KeyboardRgbMode.Off && _brightness > 0) : (_barOn && _barBrightness > 0);
+            Color effColor = _barSync ? _color : _barColor;
+            int effBright = _barSync ? (_mode == KeyboardRgbMode.Off ? 0 : _brightness) : (effOn ? _barBrightness : 0);
+            Color accent = (effColor.R < 35 && effColor.G < 35 && effColor.B < 35) ? AccentBlue : effColor;
+
+            StyleButton(_btnBarOff, _barReapply && !effOn && !_barSync, AccentRed);
+            StyleButton(_btnBarStatic, _barReapply && effOn && !_barSync, accent);
+            StyleButton(_btnBarSync, _barReapply && _barSync, AccentBlue);
+
+            for (int i = 0; i < _barSwatches.Length; i++)
+            {
+                Button b = _barSwatches[i];
+                if (b == null) continue;
+                bool same = _barReapply && !_barSync && (b.BackColor.ToArgb() & 0xFFFFFF) == (_barColor.ToArgb() & 0xFFFFFF);
+                b.FlatAppearance.BorderSize = same ? 2 : 1;
+                b.FlatAppearance.BorderColor = same ? TextPrimary : BorderSubtle;
+            }
+
+            if (!_sliderBarBright.IsDragging)
+                _sliderBarBright.SetValueSilently(effBright);
+            _sliderBarBright.SetAccentColor(accent);
+            _lblBarBrightVal.ForeColor = effOn ? accent : TextMuted;
+            _lblBarBrightVal.Text = effBright + "%";
+
+            if (!_barReapply)
+            {
+                _lblBarState.Text = L.T("Not set yet");
+                _lblBarState.ForeColor = TextMuted;
+            }
+            else if (_barSync)
+            {
+                _lblBarState.Text = effOn ? string.Format("{0} • {1}%", L.T("Synced"), effBright) : L.T("Synced • Off");
+                _lblBarState.ForeColor = AccentBlue;
+            }
+            else
+            {
+                _lblBarState.Text = effOn ? string.Format("{0} • {1}%", L.T("Static"), effBright) : L.T("Off");
+                _lblBarState.ForeColor = effOn ? TextPrimary : TextMuted;
             }
         }
 

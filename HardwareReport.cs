@@ -63,6 +63,8 @@ namespace MHelper
                     intelModStatus);
             }
             w.WriteLine("  Keyboard RGB  : {0}", rgb != null ? rgb.DeviceName : "not available");
+            if (rgb != null && rgb.HasLightbar)
+                w.WriteLine("  Lightbar RGB  : {0}", rgb.LightbarDeviceName);
             if (gpu != null)
             {
                 w.WriteLine("  GPU MUX Mode  : Active={0}, Requested={1} (MsiDCVarData[5]=0x{2:X2}, Supported={3}, FastStartup={4})",
@@ -123,6 +125,8 @@ namespace MHelper
                     if (intel != null)
                         w.WriteLine("  Intel MSR     : {0}", intel.IsCpuSupported ? ("Supported (" + intel.CpuName + ")") : ("LOCKED (" + intel.CpuGuardReason + ")"));
                     w.WriteLine("  Keyboard RGB  : {0}", rgb != null ? rgb.DeviceName : "not available");
+                    if (rgb != null && rgb.HasLightbar)
+                        w.WriteLine("  Lightbar RGB  : {0}", rgb.LightbarDeviceName);
                 });
             }
             else
@@ -179,6 +183,9 @@ namespace MHelper
                 if (rgb.IsSingleZoneProtocol)
                     w.WriteLine("  Last packet   : {0}", KeyboardRgbController.LastSingleZonePacket ?? "none sent in this M-Helper process");
             }
+            if (rgb != null && rgb.HasLightbar)
+                w.WriteLine("  Lightbar      : {0}", string.Format(CultureInfo.InvariantCulture, "VID_{0:X4} PID_{1:X4} ({2})",
+                    rgb.LightbarVendorId, rgb.LightbarProductId, rgb.LightbarDeviceName));
             w.WriteLine();
 
             w.WriteLine("[OLED care: pixel shift]");

@@ -68,6 +68,8 @@ namespace MHelper.Hardware
 
         private readonly Mutex _machineGate = OpenGlobalRgbMutex();
         private readonly string _devicePath;
+        private readonly string _lightbarPath;
+        private readonly AlcSpec _lightbarSpec;
         private bool _disposed;
 
         public bool IsSupported { get; private set; }
@@ -80,6 +82,14 @@ namespace MHelper.Hardware
         public bool SupportsEffects { get { return Kind == KeyboardRgbKind.MysticLight; } }
         /// <summary>The keyboard keeps the lighting itself. False = M-Helper has to send it again after a restart or sleep.</summary>
         public bool SavesToFlash { get { return Kind == KeyboardRgbKind.MysticLight; } }
+
+        // Optional SteelSeries ALC front lightbar (e.g. 1038:114B Matrix Lightbar on Raider GE68HX, 1038:1161 on Raider 18 HX).
+        public bool HasLightbar { get; private set; }
+        public ushort LightbarVendorId { get; private set; }
+        public ushort LightbarProductId { get; private set; }
+        public int LightbarLedCount { get; private set; }
+        private string _lightbarName;
+        public string LightbarDeviceName { get { return _lightbarName ?? L.T("Not detected"); } }
 
         // SteelSeries only: per-channel scale in percent (the LEDs are not white-balanced; 255,255,255 looks bluish).
         private int _wbR = 100, _wbG = 100, _wbB = 100;
@@ -269,6 +279,19 @@ namespace MHelper.Hardware
                 Kind = KeyboardRgbKind.None;
                 IsSupported = false;
             }
+
+            AlcSpec alc;
+            string alcPath = TryFindAlcPath(out alc);
+            if (alcPath != null)
+            {
+                _lightbarPath = alcPath;
+                _lightbarSpec = alc;
+                LightbarVendorId = KlcVid;
+                LightbarProductId = alc.Pid;
+                LightbarLedCount = alc.LedCount;
+                _lightbarName = string.Format("{0} ({1:X4}:{2:X4}, {3} LEDs)", alc.Label, KlcVid, alc.Pid, alc.LedCount);
+                HasLightbar = true;
+            }
         }
 
         // ---------------- SteelSeries KLC (1038:1122, 1038:113A) ----------------
@@ -360,6 +383,126 @@ namespace MHelper.Hardware
         {
             pid = 0;
             try { return FindKlcPath(out pid); } catch { return null; }
+        }
+
+        // ---------------- SteelSeries ALC lightbar (1038:114B, 1038:1161) ----------------
+        // Same 524-byte Feature SET_REPORT (525 with leading 0x00 report ID on Windows):
+        // [0]=0x0C [1]=0 [2]=headerCount [3]=0, then 4-byte entries {index, R, G, B} with unused slots set to 0xFF.
+        // - 1038:114B (Raider GE68HX / GE78HX Matrix Lightbar): verified on hardware — headerCount 0x35 (53 LEDs,
+        //   0x00..0x34); 0x36 is rejected by firmware, 0x30 leaves the rightmost 5 segments untouched.
+        // - 1038:1161 (Raider 18 HX / A18 HX lightbar): per mainline Linux hid-steelseries.c — headerCount 0x06,
+        //   4 zones (0x00..0x03).
+        private sealed class AlcSpec
+        {
+            public readonly ushort Pid;
+            public readonly byte HeaderCount;
+            public readonly int LedCount;
+            public readonly double Gamma, ScaleR, ScaleG, ScaleB;
+            public readonly string Label;
+            public AlcSpec(ushort pid, byte headerCount, int ledCount, double gamma, double scaleR, double scaleG, double scaleB, string label)
+            {
+                Pid = pid; HeaderCount = headerCount; LedCount = ledCount;
+                Gamma = gamma; ScaleR = scaleR; ScaleG = scaleG; ScaleB = scaleB;
+                Label = label;
+            }
+        }
+
+        private static readonly AlcSpec[] KnownAlcSpecs =
+        {
+            // Calibrated on MSI Raider GE68HX 13VF: linear PWM strip with brighter Green/Red than Blue.
+            new AlcSpec(0x114B, 0x35, 53, 1.5, 0.58, 0.45, 1.00, "SteelSeries Matrix Lightbar"),
+            new AlcSpec(0x1161, 0x06, 4, 1.5, 1.00, 1.00, 1.00, "SteelSeries lightbar")
+        };
+
+        private static string FindAlcPath(out AlcSpec matched)
+        {
+            matched = null;
+            foreach (AlcSpec spec in KnownAlcSpecs)
+            {
+                string filter = string.Format("vid_{0:x4}&pid_{1:x4}", KlcVid, spec.Pid);
+                foreach (string path in EnumHidPaths(filter))
+                {
+                    if (path.ToLowerInvariant().IndexOf("&mi_00") < 0) continue;
+                    using (SafeFileHandle h = CreateFile(path, 0, FileShareReadWrite, IntPtr.Zero, OpenExisting, 0, IntPtr.Zero))
+                    {
+                        if (h == null || h.IsInvalid) continue;
+                        IntPtr ppd;
+                        if (!HidD_GetPreparsedData(h, out ppd) || ppd == IntPtr.Zero) continue;
+                        try
+                        {
+                            HIDP_CAPS caps;
+                            if (HidP_GetCaps(ppd, out caps) >= 0 && caps.UsagePage >= 0xFF00 && caps.FeatureReportByteLength == KlcFeatureLen)
+                            {
+                                matched = spec;
+                                return path;
+                            }
+                        }
+                        finally { HidD_FreePreparsedData(ppd); }
+                    }
+                }
+            }
+            return null;
+        }
+
+        private static string TryFindAlcPath(out AlcSpec matched)
+        {
+            matched = null;
+            try { return FindAlcPath(out matched); } catch { return null; }
+        }
+
+        /// <summary>SteelSeries ALC lightbar 525-byte feature report: all LEDs set to one colour. Pure (no hardware access).</summary>
+        public static byte[] BuildAlcReport(byte headerCount, int ledCount, byte r, byte g, byte b)
+        {
+            var buf = new byte[KlcFeatureLen];
+            buf[0] = 0x00;
+            buf[1] = 0x0C; buf[2] = 0x00; buf[3] = headerCount; buf[4] = 0x00;
+            int maxSlots = (KlcFeatureLen - 5) / 4;
+            for (int i = 0; i < maxSlots; i++) buf[5 + i * 4] = 0xFF;
+            int n = Math.Max(0, Math.Min(ledCount, maxSlots));
+            for (int i = 0; i < n; i++)
+            {
+                int o = 5 + i * 4;
+                buf[o] = (byte)i; buf[o + 1] = r; buf[o + 2] = g; buf[o + 3] = b;
+            }
+            return buf;
+        }
+
+        private static void MapAlcColor(Color color, double brightnessFactor, AlcSpec spec, out byte outR, out byte outG, out byte outB)
+        {
+            outR = outG = outB = 0;
+            if (brightnessFactor <= 0) return;
+            int peak = Math.Max(color.R, Math.Max(color.G, color.B));
+            if (peak <= 0) return;
+
+            double r = color.R == 0 ? 0.0 : Math.Pow(color.R / 255.0, spec.Gamma) * spec.ScaleR;
+            double g = color.G == 0 ? 0.0 : Math.Pow(color.G / 255.0, spec.Gamma) * spec.ScaleG;
+            double b = color.B == 0 ? 0.0 : Math.Pow(color.B / 255.0, spec.Gamma) * spec.ScaleB;
+
+            // Preserve peak brightness so warm colours (red/orange/amber) aren't dimmed when balancing for white.
+            double maxCh = Math.Max(r, Math.Max(g, b));
+            if (maxCh <= 0) return;
+            double targetPeak = (peak / 255.0) * brightnessFactor;
+            double gain = targetPeak / maxCh;
+
+            outR = color.R == 0 ? (byte)0 : (byte)Math.Max(1, Math.Min(255, (int)Math.Round(r * gain * 255.0)));
+            outG = color.G == 0 ? (byte)0 : (byte)Math.Max(1, Math.Min(255, (int)Math.Round(g * gain * 255.0)));
+            outB = color.B == 0 ? (byte)0 : (byte)Math.Max(1, Math.Min(255, (int)Math.Round(b * gain * 255.0)));
+        }
+
+        public bool ApplyLightbar(bool on, Color color, int brightnessPct, out string error)
+        {
+            if (_lightbarSpec == null)
+            {
+                error = L.T("No supported SteelSeries ALC lightbar detected.");
+                return false;
+            }
+            int bright = Math.Max(0, Math.Min(100, brightnessPct));
+            byte r = 0, g = 0, b = 0;
+            if (on && bright > 0)
+                MapAlcColor(color, bright / 100.0, _lightbarSpec, out r, out g, out b);
+            byte[] buf = BuildAlcReport(_lightbarSpec.HeaderCount, _lightbarSpec.LedCount, r, g, b);
+            return RunHidSessionOnPath(_lightbarPath, L.T("No supported SteelSeries ALC lightbar detected."),
+                h => HidD_SetFeature(h, buf, buf.Length), out error);
         }
 
         /// <summary>The one KLC feature report: every key set to the same colour. Pure (no hardware access).</summary>
@@ -525,9 +668,15 @@ namespace MHelper.Hardware
 
         private bool RunHidSession(Func<SafeFileHandle, bool> action, out string error)
         {
-            if (!IsSupported || string.IsNullOrEmpty(_devicePath))
+            return RunHidSessionOnPath(IsSupported ? _devicePath : null,
+                L.T("No supported MSI Mystic Light HID keyboard detected."), action, out error);
+        }
+
+        private bool RunHidSessionOnPath(string path, string missingError, Func<SafeFileHandle, bool> action, out string error)
+        {
+            if (string.IsNullOrEmpty(path))
             {
-                error = L.T("No supported MSI Mystic Light HID keyboard detected.");
+                error = missingError;
                 return false;
             }
 
@@ -550,7 +699,7 @@ namespace MHelper.Hardware
                         return false;
                     }
 
-                    using (SafeFileHandle h = CreateFile(_devicePath, GenericReadWrite, FileShareReadWrite, IntPtr.Zero, OpenExisting, 0, IntPtr.Zero))
+                    using (SafeFileHandle h = CreateFile(path, GenericReadWrite, FileShareReadWrite, IntPtr.Zero, OpenExisting, 0, IntPtr.Zero))
                     {
                         if (h == null || h.IsInvalid)
                         {

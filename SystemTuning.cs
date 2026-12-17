@@ -69,6 +69,12 @@ namespace MHelper.Hardware
         public int WhiteR = 100, WhiteG = 100, WhiteB = 100;   // white balance, percent per channel (10..100)
         public bool SteelSeriesReapply;                        // set once the user applied lighting from M-Helper
         public Dictionary<byte, int> KeyColors;                // per-key colours (HID usage -> 0xRRGGBB) over the Static colour
+        // SteelSeries ALC front lightbar (1038:114B / 1038:1161; stores nothing):
+        public bool LightbarOn = true;
+        public bool LightbarSync = true;                       // follow keyboard colour + brightness
+        public int LightbarColorRgb = 0xE11D48;
+        public int LightbarBrightnessPct = 100;
+        public bool LightbarReapply;                           // set once the user applied lightbar lighting from M-Helper
     }
 
     public sealed class HotkeySettings
@@ -172,6 +178,11 @@ namespace MHelper.Hardware
         private int _rgbWhiteR = 100, _rgbWhiteG = 100, _rgbWhiteB = 100;
         private bool _rgbSteelSeriesReapply;
         private Dictionary<byte, int> _rgbKeyColors = new Dictionary<byte, int>();
+        private bool _lightbarOn = true;
+        private bool _lightbarSync = true;
+        private int _lightbarColor = 0xE11D48;
+        private int _lightbarBrightness = 100;
+        private bool _lightbarReapply;
         private bool _uiLargeText;
         private bool _customFanEnabled;
         private int[] _customFanCpuSpeeds;
@@ -566,7 +577,12 @@ namespace MHelper.Hardware
                     WhiteG = _rgbWhiteG,
                     WhiteB = _rgbWhiteB,
                     SteelSeriesReapply = _rgbSteelSeriesReapply,
-                    KeyColors = new Dictionary<byte, int>(_rgbKeyColors)
+                    KeyColors = new Dictionary<byte, int>(_rgbKeyColors),
+                    LightbarOn = _lightbarOn,
+                    LightbarSync = _lightbarSync,
+                    LightbarColorRgb = _lightbarColor,
+                    LightbarBrightnessPct = _lightbarBrightness,
+                    LightbarReapply = _lightbarReapply
                 };
             }
         }
@@ -599,6 +615,22 @@ namespace MHelper.Hardware
                 foreach (KeyValuePair<byte, int> kv in keyColors)
                     if (KeyboardRgbController.IsKlcKey(kv.Key)) copy[kv.Key] = kv.Value & 0xFFFFFF;
             lock (_gate) { _rgbKeyColors = copy; }
+        }
+
+        public void UpdateLightbarPreferences(bool on, bool sync, int colorRgb, int brightnessPct)
+        {
+            lock (_gate)
+            {
+                _lightbarOn = on;
+                _lightbarSync = sync;
+                _lightbarColor = colorRgb & 0xFFFFFF;
+                _lightbarBrightness = Math.Max(0, Math.Min(100, brightnessPct));
+            }
+        }
+
+        public void SetLightbarReapply(bool enabled)
+        {
+            lock (_gate) { _lightbarReapply = enabled; }
         }
 
         /// <summary>SteelSeries keyboards: M-Helper sends the saved lighting again at startup and after sleep once this is set.</summary>
@@ -1153,6 +1185,17 @@ namespace MHelper.Hardware
                 case "RgbWhiteG": if (TryParseIniInt(v, out iv)) s._rgbWhiteG = KeyboardRgbController.ClampWhiteBalance(iv); break;
                 case "RgbWhiteB": if (TryParseIniInt(v, out iv)) s._rgbWhiteB = KeyboardRgbController.ClampWhiteBalance(iv); break;
                 case "RgbSteelSeriesReapply": if (bool.TryParse(v, out bv)) s._rgbSteelSeriesReapply = bv; break;
+                case "LightbarOn": if (bool.TryParse(v, out bv)) s._lightbarOn = bv; break;
+                case "LightbarSync": if (bool.TryParse(v, out bv)) s._lightbarSync = bv; break;
+                case "LightbarColor":
+                    if (int.TryParse(v.TrimStart('#'), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out iv))
+                        s._lightbarColor = iv & 0xFFFFFF;
+                    break;
+                case "LightbarBrightness":
+                    if (TryParseIniInt(v, out iv))
+                        s._lightbarBrightness = Math.Max(0, Math.Min(100, iv));
+                    break;
+                case "LightbarReapply": if (bool.TryParse(v, out bv)) s._lightbarReapply = bv; break;
                 case "RgbKeyColors":
                 {
                     // "04:FF0000,05:00FF00": key code (hex HID usage) : colour
@@ -1263,6 +1306,11 @@ namespace MHelper.Hardware
             sb.AppendLine("RgbWhiteG=" + IniInt(_rgbWhiteG));
             sb.AppendLine("RgbWhiteB=" + IniInt(_rgbWhiteB));
             sb.AppendLine("RgbSteelSeriesReapply=" + _rgbSteelSeriesReapply);
+            sb.AppendLine("LightbarOn=" + _lightbarOn);
+            sb.AppendLine("LightbarSync=" + _lightbarSync);
+            sb.AppendLine("LightbarColor=" + _lightbarColor.ToString("X6", CultureInfo.InvariantCulture));
+            sb.AppendLine("LightbarBrightness=" + IniInt(_lightbarBrightness));
+            sb.AppendLine("LightbarReapply=" + _lightbarReapply);
             {
                 var parts = new List<string>();
                 foreach (KeyValuePair<byte, int> kv in _rgbKeyColors)

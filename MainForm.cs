@@ -1047,13 +1047,16 @@ namespace MHelper
             });
         }
 
-        // SteelSeries per-key keyboards store nothing: send the saved lighting again at startup and after sleep.
-        // Only once the user has applied lighting from M-Helper on this keyboard (never touch it before that).
+        // SteelSeries per-key keyboards and ALC lightbars store nothing: send saved lighting again at startup and after sleep.
+        // Only once the user has applied lighting from M-Helper on that device (never touch it before that).
         private void ScheduleReapplyKeyboardRgb(int delayMs)
         {
-            if (_rgb == null || !_rgb.IsSupported || _rgb.SavesToFlash) return;
+            if (_rgb == null) return;
             if (!_settings.GetCategories().ShowKeyboardRgb) return;
-            if (!_settings.GetRgbSettings().SteelSeriesReapply) return;
+            KeyboardRgbSettings init = _settings.GetRgbSettings();
+            bool doKbd = _rgb.IsSupported && !_rgb.SavesToFlash && init.SteelSeriesReapply;
+            bool doBar = _rgb.HasLightbar && init.LightbarReapply;
+            if (!doKbd && !doBar) return;
 
             ThreadPool.QueueUserWorkItem(delegate
             {
@@ -1062,18 +1065,31 @@ namespace MHelper
                     if (delayMs > 0) Thread.Sleep(delayMs);
                     if (IsDisposed || !_settings.GetCategories().ShowKeyboardRgb) return;
                     KeyboardRgbSettings cur = _settings.GetRgbSettings();
-                    if (!cur.SteelSeriesReapply) return;
-                    // Effects saved for another keyboard do not exist here: leave the keyboard alone.
-                    if (cur.Mode != KeyboardRgbMode.Off && cur.Mode != KeyboardRgbMode.Static) return;
-                    Color col = Color.FromArgb((cur.ColorRgb >> 16) & 0xFF, (cur.ColorRgb >> 8) & 0xFF, cur.ColorRgb & 0xFF);
-                    _rgb.SetWhiteBalance(cur.WhiteR, cur.WhiteG, cur.WhiteB);
-                    _rgb.SetKeyColors(cur.KeyColors);
-                    // After resume the USB interface can take a few seconds to come back: try a few times.
-                    for (int attempt = 0; attempt < 4 && !IsDisposed; attempt++)
+                    if (doKbd && cur.SteelSeriesReapply && (cur.Mode == KeyboardRgbMode.Off || cur.Mode == KeyboardRgbMode.Static))
                     {
-                        string ignored;
-                        if (_rgb.Apply(cur.Mode, col, cur.BrightnessPct, cur.Speed, false, out ignored)) break;
-                        Thread.Sleep(2000);
+                        Color col = Color.FromArgb((cur.ColorRgb >> 16) & 0xFF, (cur.ColorRgb >> 8) & 0xFF, cur.ColorRgb & 0xFF);
+                        _rgb.SetWhiteBalance(cur.WhiteR, cur.WhiteG, cur.WhiteB);
+                        _rgb.SetKeyColors(cur.KeyColors);
+                        // After resume the USB interface can take a few seconds to come back: try a few times.
+                        for (int attempt = 0; attempt < 4 && !IsDisposed; attempt++)
+                        {
+                            string ignored;
+                            if (_rgb.Apply(cur.Mode, col, cur.BrightnessPct, cur.Speed, false, out ignored)) break;
+                            Thread.Sleep(2000);
+                        }
+                    }
+                    if (doBar && cur.LightbarReapply)
+                    {
+                        bool barOn = cur.LightbarSync ? (cur.Mode != KeyboardRgbMode.Off && cur.BrightnessPct > 0) : cur.LightbarOn;
+                        int barRgb = cur.LightbarSync ? cur.ColorRgb : cur.LightbarColorRgb;
+                        int barBright = cur.LightbarSync ? cur.BrightnessPct : cur.LightbarBrightnessPct;
+                        Color barCol = Color.FromArgb((barRgb >> 16) & 0xFF, (barRgb >> 8) & 0xFF, barRgb & 0xFF);
+                        for (int attempt = 0; attempt < 4 && !IsDisposed; attempt++)
+                        {
+                            string ignored;
+                            if (_rgb.ApplyLightbar(barOn, barCol, barBright, out ignored)) break;
+                            Thread.Sleep(2000);
+                        }
                     }
                 }
                 catch { }
@@ -2962,6 +2978,13 @@ namespace MHelper
 
             _settings.UpdateRgbPreferences(KeyboardRgbMode.Off, cur.ColorRgb, cur.BrightnessPct, cur.Speed);
             if (!_rgb.SavesToFlash) _settings.SetRgbSteelSeriesReapply(true); // keep it off after a restart / sleep too
+            if (_rgb.HasLightbar && cur.LightbarReapply)
+            {
+                string barErr;
+                _rgb.ApplyLightbar(false, Color.Black, 0, out barErr);
+                if (!cur.LightbarSync)
+                    _settings.UpdateLightbarPreferences(false, false, cur.LightbarColorRgb, cur.LightbarBrightnessPct);
+            }
             string saveErr;
             _settings.Save(out saveErr);
             SetStatus(_rgb.SavesToFlash

@@ -167,6 +167,7 @@ namespace MHelper
             writer.WriteLine("  M-Helper.exe --mode <eco|balanced|extreme>");
             writer.WriteLine("  M-Helper.exe --coolerboost <on|off>");
             writer.WriteLine("  M-Helper.exe --rgb <off|static|breath|cycle|wave> [--color=#RRGGBB] [--brightness=0..100] [--speed=slow|medium|fast]");
+            writer.WriteLine("  M-Helper.exe --lightbar <off|static> [--color=#RRGGBB] [--brightness=0..100]");
             writer.WriteLine("  M-Helper.exe --ryzen [--co=-30..0] [--tdp=15..115] [--temp=65..95]");
             writer.WriteLine("  M-Helper.exe --intel [--pl1=15..175] [--pl2=15..200] [--temp=65..105] [--uv=-125..0] [--uv-cache=-125..0]");
         }
@@ -183,6 +184,11 @@ namespace MHelper
             if (cmd == "--rgb")
             {
                 return RunRgbCli(args);
+            }
+
+            if (cmd == "--lightbar")
+            {
+                return RunLightbarCli(args);
             }
 
             string err;
@@ -528,6 +534,74 @@ namespace MHelper
                     return 1;
                 }
                 Console.WriteLine("Keyboard RGB applied: {0} ({1}% brightness) on {2}.", mode, brightness, rgb.DeviceName);
+                return 0;
+            }
+        }
+
+        private static int RunLightbarCli(string[] args)
+        {
+            if (args.Length < 2)
+            {
+                Console.Error.WriteLine("ERROR: --lightbar requires mode: off | static");
+                return 2;
+            }
+
+            bool on;
+            switch (args[1].ToLowerInvariant())
+            {
+                case "off": on = false; break;
+                case "static": on = true; break;
+                default:
+                    Console.Error.WriteLine("ERROR: Unknown --lightbar mode '" + args[1] + "'. Use: off | static");
+                    return 2;
+            }
+
+            Color color = Color.FromArgb(0xE1, 0x1D, 0x48);
+            int brightness = 100;
+
+            for (int i = 2; i < args.Length; i++)
+            {
+                string a = args[i];
+                if (a.StartsWith("--color=", StringComparison.OrdinalIgnoreCase))
+                {
+                    string hex = a.Substring(8).TrimStart('#');
+                    int rgbInt;
+                    if (hex.Length != 6 || !int.TryParse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out rgbInt))
+                    {
+                        Console.Error.WriteLine("ERROR: --color must be a 6-digit hex code like #FF0044.");
+                        return 2;
+                    }
+                    color = Color.FromArgb((rgbInt >> 16) & 0xFF, (rgbInt >> 8) & 0xFF, rgbInt & 0xFF);
+                }
+                else if (a.StartsWith("--brightness=", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (!int.TryParse(a.Substring(13), out brightness) || brightness < 0 || brightness > 100)
+                    {
+                        Console.Error.WriteLine("ERROR: --brightness must be an integer between 0 and 100.");
+                        return 2;
+                    }
+                }
+                else
+                {
+                    Console.Error.WriteLine("ERROR: Unrecognized --lightbar option '" + a + "'.");
+                    return 2;
+                }
+            }
+
+            using (var rgb = new KeyboardRgbController())
+            {
+                if (!rgb.HasLightbar)
+                {
+                    Console.Error.WriteLine("ERROR: No supported SteelSeries ALC lightbar detected (1038:114B / 1038:1161).");
+                    return 1;
+                }
+                string err;
+                if (!rgb.ApplyLightbar(on, color, brightness, out err))
+                {
+                    Console.Error.WriteLine("ERROR: " + err);
+                    return 1;
+                }
+                Console.WriteLine("Lightbar applied: {0} ({1}% brightness) on {2}.", on && brightness > 0 ? "Static" : "Off", brightness, rgb.LightbarDeviceName);
                 return 0;
             }
         }
