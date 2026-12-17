@@ -294,7 +294,8 @@ namespace MHelper.Hardware
             {
                 lock (_gate)
                 {
-                    try { return string.Equals(Path.GetFullPath(_settingsPath), Path.GetFullPath(PortableSettingsPath), StringComparison.OrdinalIgnoreCase); }
+                    // From Program Files the ini next to the exe IS the protected one: never portable there.
+                    try { return !RunsFromProtectedDir && string.Equals(Path.GetFullPath(_settingsPath), Path.GetFullPath(PortableSettingsPath), StringComparison.OrdinalIgnoreCase); }
                     catch { return false; }
                 }
             }
@@ -1479,7 +1480,7 @@ namespace MHelper.Hardware
                 AppendIniLines(sb);
 
                 // The portable ini may sit in a synced folder (cloud placeholder): there only real links are refused.
-                bool portableTarget = string.Equals(target, PortableSettingsPath, StringComparison.OrdinalIgnoreCase);
+                bool portableTarget = !RunsFromProtectedDir && string.Equals(target, PortableSettingsPath, StringComparison.OrdinalIgnoreCase);
                 if (portableTarget ? IsLinkReparsePoint(target) : IsReparsePointOrSymlink(target))
                     throw new InvalidOperationException(L.F("Refusing to overwrite reparse point / symlink at '{0}'.", target));
 
