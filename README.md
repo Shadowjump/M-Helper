@@ -225,6 +225,7 @@ Thank you to everyone who tries M-Helper on their own laptop and reports back:
 - **[GrinchZab](https://github.com/GrinchZab)** (Titan 18 HX Dragon Edition): SteelSeries keyboard report ([#4](https://github.com/Shadowjump/M-Helper/issues/4))
 - **[airmax34](https://github.com/airmax34)** (Alpha 17): GPU mode display and MUX research ([#8](https://github.com/Shadowjump/M-Helper/issues/8))
 - **[Dinesh-Saripalli](https://github.com/Dinesh-Saripalli)** (Raider GE68HX): hardware report, keyboard and light bar IDs ([#9](https://github.com/Shadowjump/M-Helper/issues/9))
+- **[pixelhackZ](https://github.com/pixelhackZ)** (u/hydroiam, Vector 16 HX AI): GPU mode switching, undervolt and GPU Curve Lab feedback
 - **[u/TechUnsupport](https://www.reddit.com/user/TechUnsupport/)** (Prestige 16 AI+): Fn/Win key swap, large text, touchpad scrolling and OLED pixel shift
 - **[u/Adorable_Forever5037](https://www.reddit.com/user/Adorable_Forever5037/)** (Vector 16 HX AI): fan control feedback
 - **[u/apav](https://www.reddit.com/user/apav/)** (Prestige 16 AI+): asked for OLED pixel shift
@@ -233,7 +234,6 @@ Thank you to everyone who tries M-Helper on their own laptop and reports back:
 - **[u/Competitive-Tutor919](https://www.reddit.com/user/Competitive-Tutor919/)** (Thin 15): first Thin: power limits, fan limits, Fn and mic keys
 - **[u/DimensionPlastic2271](https://www.reddit.com/user/DimensionPlastic2271/)** (Stealth A16 AI+): Strix Point power limit and Curve Optimizer tests
 - **[u/Hot-Pie-800](https://www.reddit.com/user/Hot-Pie-800/)** (Vector 16 HX AI): undervolt tests
-- **[u/hydroiam](https://www.reddit.com/user/hydroiam/)** (Vector 16 HX AI): GPU mode switching, undervolt and GPU Curve Lab feedback
 - **[u/Linkyop_Official](https://www.reddit.com/user/Linkyop_Official/)** (Alpha 17): GPU mode display and MUX research
 - **[u/maulik12v](https://www.reddit.com/user/maulik12v/)** (Alpha 15): Alpha 15 support: fans, Cooler Boost, charge limit, keyboard lighting, through many test builds
 - **[u/Screwedrum](https://www.reddit.com/user/Screwedrum/)** (Stealth 14): power limit report
