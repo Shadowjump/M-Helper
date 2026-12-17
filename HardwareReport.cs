@@ -63,6 +63,8 @@ namespace MHelper
                     intelModStatus);
             }
             w.WriteLine("  Keyboard RGB  : {0}", rgb != null ? rgb.DeviceName : "not available");
+            if (rgb != null && rgb.HasLightbar)
+                w.WriteLine("  Lightbar RGB  : {0}", rgb.LightbarDeviceName);
             w.WriteLine("  Kbd backlight : {0}", DescribeEcBacklight(acpi, rgb));
             w.WriteLine("  Settings file : {0}", AppSettings.DescribeSettingsLocation());
             w.WriteLine("  Last crash    : {0}", DescribeCrash());
@@ -143,6 +145,8 @@ namespace MHelper
                     if (intel != null)
                         w.WriteLine("  Intel MSR     : {0}", intel.IsCpuSupported ? ("Supported (" + intel.CpuName + ")") : ("LOCKED (" + intel.CpuGuardReason + ")"));
                     w.WriteLine("  Keyboard RGB  : {0}", rgb != null ? rgb.DeviceName : "not available");
+                    if (rgb != null && rgb.HasLightbar)
+                        w.WriteLine("  Lightbar RGB  : {0}", rgb.LightbarDeviceName);
                     w.WriteLine("  Settings file : {0}", AppSettings.DescribeSettingsLocation());
                     w.WriteLine("  Last crash    : {0}", DescribeCrash());
                 });
@@ -201,6 +205,9 @@ namespace MHelper
                 if (rgb.IsSingleZoneProtocol)
                     w.WriteLine("  Last packet   : {0}", KeyboardRgbController.LastSingleZonePacket ?? "none sent in this M-Helper process");
             }
+            if (rgb != null && rgb.HasLightbar)
+                w.WriteLine("  Lightbar      : {0}", string.Format(CultureInfo.InvariantCulture, "VID_{0:X4} PID_{1:X4} ({2})",
+                    rgb.LightbarVendorId, rgb.LightbarProductId, rgb.LightbarDeviceName));
             w.WriteLine();
 
             // #20: which graphics DLLs the overlay saw in the game, and every CPU usage source side by side.
