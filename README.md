@@ -220,11 +220,27 @@ Thank you to everyone who tries M-Helper on their own laptop and reports back:
 - **[tomek98543](https://github.com/tomek98543)** (Vector 16 HX AI): Intel power limits, undervolting and separate fan control ([#1](https://github.com/Shadowjump/M-Helper/issues/1))
 - **[cesarcamps](https://github.com/cesarcamps)** (Crosshair A16 HX): hardware report and Ryzen power limit tests ([#2](https://github.com/Shadowjump/M-Helper/issues/2), [#7](https://github.com/Shadowjump/M-Helper/issues/7))
 - **[juniorventer1200-byte](https://github.com/juniorventer1200-byte)** (Crosshair 17 HX AI): keyboard colours and hotkeys ([#3](https://github.com/Shadowjump/M-Helper/issues/3))
-- **[raizt88](https://github.com/raizt88)** (Stealth A16 AI+): SteelSeries keyboard, key layout and per-key colours ([#4](https://github.com/Shadowjump/M-Helper/issues/4))
+- **[raizt88](https://github.com/raizt88)** (Stealth A16 AI+): SteelSeries keyboard, key layout, per-key colours and the SteelSeries GG capture that decoded the keyboard effects ([#4](https://github.com/Shadowjump/M-Helper/issues/4))
 - **[FoKss-LTS](https://github.com/FoKss-LTS)** (Raider 18 HX): SteelSeries keyboard ([#6](https://github.com/Shadowjump/M-Helper/issues/6))
-- **[u/TechUnsupport](https://www.reddit.com/user/TechUnsupport/)** (Prestige 16 AI+): Fn/Win key swap, large text and touchpad scrolling fixes
+- **[GrinchZab](https://github.com/GrinchZab)** (Titan 18 HX Dragon Edition): SteelSeries keyboard report ([#4](https://github.com/Shadowjump/M-Helper/issues/4))
+- **[airmax34](https://github.com/airmax34)** (Alpha 17): GPU mode display and MUX research ([#8](https://github.com/Shadowjump/M-Helper/issues/8))
+- **[Dinesh-Saripalli](https://github.com/Dinesh-Saripalli)** (Raider GE68HX): hardware report, keyboard and light bar IDs ([#9](https://github.com/Shadowjump/M-Helper/issues/9))
+- **[u/TechUnsupport](https://www.reddit.com/user/TechUnsupport/)** (Prestige 16 AI+): Fn/Win key swap, large text, touchpad scrolling and OLED pixel shift
+- **[u/Adorable_Forever5037](https://www.reddit.com/user/Adorable_Forever5037/)** (Vector 16 HX AI): fan control feedback
+- **[u/apav](https://www.reddit.com/user/apav/)** (Prestige 16 AI+): asked for OLED pixel shift
+- **[u/Batracho](https://www.reddit.com/user/Batracho/)** (Raider 16 Max HX): first Raider 16 Max report, Fn/Win key swap, keyboard IDs
+- **[u/ColdAd6815](https://www.reddit.com/user/ColdAd6815/)** (Vector 16 HX AI): Intel controls and undervolt tests
+- **[u/Competitive-Tutor919](https://www.reddit.com/user/Competitive-Tutor919/)** (Thin 15): first Thin: power limits, fan limits, Fn and mic keys
+- **[u/DimensionPlastic2271](https://www.reddit.com/user/DimensionPlastic2271/)** (Stealth A16 AI+): Strix Point power limit and Curve Optimizer tests
+- **[u/Hot-Pie-800](https://www.reddit.com/user/Hot-Pie-800/)** (Vector 16 HX AI): undervolt tests
+- **[u/hydroiam](https://www.reddit.com/user/hydroiam/)** (Vector 16 HX AI): GPU mode switching, undervolt and GPU Curve Lab feedback
+- **[u/Linkyop_Official](https://www.reddit.com/user/Linkyop_Official/)** (Alpha 17): GPU mode display and MUX research
+- **[u/maulik12v](https://www.reddit.com/user/maulik12v/)** (Alpha 15): Alpha 15 support: fans, Cooler Boost, charge limit, keyboard lighting, through many test builds
+- **[u/Screwedrum](https://www.reddit.com/user/Screwedrum/)** (Stealth 14): power limit report
+- **[u/Tibe_db](https://www.reddit.com/user/Tibe_db/)** (Vector 16 HX AI): power and temperature limits, fan curve, Cooler Boost
+- **[u/Windgazer01](https://www.reddit.com/user/Windgazer01/)** (Titan 18 HX AI, Stealth 16 AI): hardware reports
 
-Helped test and want to be listed, or listed and want to be removed? Message **u/Shadowjump** on Reddit or open an issue.
+Missed someone, or listed and want to be removed? Message **u/Shadowjump** on Reddit or open an issue.
 
 ---
 
