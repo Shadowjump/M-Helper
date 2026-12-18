@@ -4,10 +4,10 @@
 
 ---
 
-## 1. Bundled Binary Modules — `RyzenSMU.bin`, `IntelMSR.bin` & `IntelMCHBAR.bin` (PawnIO)
+## 1. Bundled Binary Modules — `RyzenSMU.bin`, `IntelMSR.bin`, `IntelMCHBAR.bin` & `LpcACPIEC.bin` (PawnIO)
 
 - **Author:** [namazso](https://github.com/namazso)
-- **Project:** [PawnIO.Modules (`RyzenSMU` & `IntelMSR`)](https://github.com/namazso/PawnIO.Modules) & [PawnIO](https://pawnio.eu/)
+- **Project:** [PawnIO.Modules (`RyzenSMU`, `IntelMSR`, `IntelMCHBAR` & `LpcACPIEC`)](https://github.com/namazso/PawnIO.Modules) & [PawnIO](https://pawnio.eu/)
 - **License:** **GNU Lesser General Public License v2.1 or later (`LGPL-2.1-or-later`)**
 - **Bundled File (AMD):** `RyzenSMU.bin` (`50,764` bytes)
   - **Verified SHA-256:** `301D9CA397108E09F31BFBD5AC4C9BB4F352A5DE68532C32DB3BA7DDCDE93450`

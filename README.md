@@ -5,7 +5,7 @@
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D4)](https://github.com/Shadowjump/M-Helper)
 [![HVCI Compatible](https://img.shields.io/badge/HVCI%20%2F%20Core%20Isolation-Compatible-10B981)](SECURITY.md)
 
-**M-Helper** is a small (**~1.4 MB** EXE, 14 languages built in), zero-bloat system tray replacement for **MSI Center** and **Universal x86 Tuning Utility (UXTU)** on MSI WMI v2 laptops with AMD Ryzen or Intel CPUs.
+**M-Helper** is a small (**~1.7 MB** EXE, 14 languages built in), zero-bloat system tray replacement for **MSI Center** and **Universal x86 Tuning Utility (UXTU)** on MSI WMI v2 laptops with AMD Ryzen or Intel CPUs.
 
 Inspired by **[G-Helper](https://github.com/seerge/g-helper)** (for ASUS laptops), M-Helper puts performance modes, fan control & custom EC fan curves, GPU MUX switching, battery charge limits, native USB HID keyboard RGB lighting, MSI Fn hotkeys (mic mute, mode key…) without MSI Center, Ryzen Curve Optimizer / TDP tuning or Intel PL1 / PL2 power, temp limits & undervolt, a RivaTuner-style in-game overlay, a Game mode, an MSI Center service killer, and a one-click way into **[GPU Curve Lab](https://github.com/Shadowjump/GpuCurveLab)** (automatic NVIDIA undervolting, included in the zip) into one fast, native dark popup — **without ever waking your discrete NVIDIA GPU in the background**.
 
@@ -139,7 +139,7 @@ M-Helper follows your Windows display language. To pick another one, open `⚙ S
 | **MSI Katana GF66 12UG** | `MS-1583` / `1583EMS1.111` | Intel Core i7-12700H + RTX 3070 | `v2.8` | 🧪 EC read, Write Safety OK | – | ✅ single-colour backlight (`EC 0xD3`, 4 levels) | Community verified: keyboard light, portable mode ([#16](https://github.com/Shadowjump/M-Helper/issues/16), [#17](https://github.com/Shadowjump/M-Helper/issues/17)) |
 | **MSI Prestige 16 AI+ C3MTG** (OLED) | `MS-2622` / `2622EMS1.112` | Intel Core Ultra X7 358H, Intel Arc (no NVIDIA GPU) | `v2` | 🧪 detection, Fn/Win swap, OLED pixel shift | – | – | Community tested (Reddit) |
 | **MSI Raider GE68HX 13VF** | `MS-15M2` / `15M2IMS1.114` | Intel Core i9-13950HX + RTX 4060 | `v2.8` | ✅ (EC dump & mic LED verified) | ✅ Intel PL1/PL2 | ✅ `1038:113A` (SteelSeries) | Community verified ([#9](https://github.com/Shadowjump/M-Helper/issues/9)) |
-| **MSI Alpha 17 C7VG** | `MS-17KK` / `17KKIMS1.115` | Ryzen 9 7945HX or Ryzen 7 7840HX + RTX 4070 | `v2` | 🧪 EC and fans read; GPU mode shown, MUX switching not unlocked yet | – | – (SteelSeries `1038:113A` not yet) | Community testing ([#8](https://github.com/Shadowjump/M-Helper/issues/8)) |
+| **MSI Alpha 17 C7VG** | `MS-17KK` / `17KKIMS1.115` | Ryzen 9 7945HX or Ryzen 7 7840HX + RTX 4070 | `v2` | 🧪 EC and fans read; GPU mode shown, MUX switching not unlocked yet | – | 🧪 SteelSeries `1038:113A` (supported since v1.0.37, not tried on this model yet) | Community testing ([#8](https://github.com/Shadowjump/M-Helper/issues/8)) |
 | **MSI Alpha 15 B5EEK** | `MS-158L` / `158LEMS1.103` | Ryzen 7 5800H + RX 6600M | `v1` data blocks | ✅ modes, fans, curves, Cooler Boost, charge limit, Fn/Win swap, mic LED | ❌ | ✅ `1462:1562` (one zone) | Community verified (Reddit), since v1.0.25 (all EC features since v1.0.36) |
 
 > [!NOTE]
@@ -209,12 +209,13 @@ For a plain-English walkthrough of every feature see [USER_GUIDE.md](USER_GUIDE.
 M-Helper stands on the shoulders of awesome open-source projects and hardware researchers:
 
 - **[Sergei (`seerge`) — G-Helper](https://github.com/seerge/g-helper)**: Inspiration for the clean, lightweight, single-popup tray UX philosophy.
-- **[namazso — PawnIO](https://pawnio.eu/) ([PawnIO.Setup](https://github.com/namazso/PawnIO.Setup) & [PawnIO.Modules](https://github.com/namazso/PawnIO.Modules))**: Author of the WHQL-signed, HVCI-safe PawnIO driver and the bundled `RyzenSMU.bin` (`LGPL-2.1-or-later`) module.
+- **[namazso — PawnIO](https://pawnio.eu/) ([PawnIO.Setup](https://github.com/namazso/PawnIO.Setup) & [PawnIO.Modules](https://github.com/namazso/PawnIO.Modules))**: Author of the WHQL-signed, HVCI-safe PawnIO driver and the bundled `RyzenSMU.bin`, `IntelMSR.bin`, `IntelMCHBAR.bin` and embedded `LpcACPIEC.bin` (`LGPL-2.1-or-later`) modules (`IntelMCHBAR` by Gen Li).
 - **Orbitron** ([The League of Moveable Type](https://github.com/theleagueof/orbitron)) and **Tomorrow** (Tony de Marco & Monica Rizzolli): overlay fonts, bundled under the SIL Open Font License 1.1 (`fonts/OFL-*.txt`).
 - **[BeardOverflow, ParkerReed & MControlSuite — msi-ec](https://github.com/BeardOverflow/msi-ec) ([MControlSuite/msi-ec](https://github.com/MControlSuite/msi-ec))**: Linux kernel MSI Embedded Controller register documentation (`CONF_G2_10` / `182LIMS1.1`).
 - **[JamesCJ60 — Universal x86 Tuning Utility (UXTU)](https://github.com/JamesCJ60/Universal-x86-Tuning-Utility)** & **[irusanov — SMUDebugTool](https://github.com/irusanov/SMUDebugTool)**: Reference documentation for AMD Socket AM5 / Fire Range SMU mailbox addresses and command opcodes.
 - **[LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor)**: Reference for user-mode PawnIO `DeviceIoControl` and `Global\Access_PCI` synchronization conventions.
 - **[OpenRGB](https://gitlab.com/CalcProgrammer1/OpenRGB)** (`MSIKeyboard1565Controller`), **[LightShow](https://github.com/nixfred/lightshow)** (`nixfred`), & **[mystickeys](https://github.com/blue0x1/mystickeys)** (`blue0x1`): Documentation of MSI's 64-byte USB HID Mystic Light keyboard protocol (`0DB0:1605` / `MS-1565` / `MS-1603` / `MS-1801`).
+- **[msi-perkeyrgb](https://github.com/Askannz/msi-perkeyrgb)** (`Askannz`) and the Linux kernel patch "HID: steelseries: Add MSI Raider A18 HX A9WJG RGB support": documentation of the SteelSeries per-key keyboard protocol (`1038:1122`). **meestic** (Koromix): byte map of the one-packet MS-1562 / 1563 / 1564 keyboard protocol (Alpha 15, Delta 15). No code copied.
 
 See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for full license attributions and checksums.
 
