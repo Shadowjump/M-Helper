@@ -50,6 +50,8 @@ No source files were copied from the projects below, but M-Helper's design and h
    - Protocol documentation for MSI Mystic Light USB HID laptop keyboards (`0DB0:1605` / `MS-1565` / `MS-1603` / `MS-1801`), including 64-byte Feature Report `0x02` zone-select (`0x01`), effect keyframes (`0x02`), flash commit (`0xA0`), and flash reload (`0xB0`).
 6. **Linux kernel patch "HID: steelseries: Add MSI Raider A18 HX A9WJG RGB support"** (v7, linux-input / LKML, `GPL-2.0`) and **[msi-perkeyrgb](https://github.com/Askannz/msi-perkeyrgb)** by **[Askannz](https://github.com/Askannz)** (`MIT`)
    - Protocol documentation for the SteelSeries per-key controller in MSI laptops (`1038:1122`): one 524-byte Feature Report (`0C 00 66 00`, then `{key, R, G, B}` per key). No code copied.
+7. **meestic** by **Koromix**
+   - Byte map of the one-packet MSI keyboard protocol (`1462:1562` / `1563` / `1564`, Alpha 15 / Delta 15; from a capture of MSI's own tool). No code copied: M-Helper's packet is written from the byte map only.
 
 ## 3. Bundled Fonts — Orbitron & Tomorrow (overlay)
 
