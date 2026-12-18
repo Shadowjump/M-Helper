@@ -49,6 +49,15 @@ jobs:
           if ($mchActual -ne "3F82B832D99B4AAC37D2A20FDB7C9BAA2A3BC0488612C9019C9484EB0E8A6EAE") {
             throw "IntelMCHBAR.bin SHA-256 mismatch: $mchActual"
           }
+          # Embedded in M-Helper.exe (direct EC on Alpha 15 B5EE); EcDirect.cs checks the same size and hash at run time.
+          $ecItem = Get-Item .\tools\ec-dumper\LpcACPIEC.bin
+          if ($ecItem.Length -ne 2612) {
+            throw "Unexpected LpcACPIEC.bin size: $($ecItem.Length)"
+          }
+          $ecActual = (Get-FileHash .\tools\ec-dumper\LpcACPIEC.bin -Algorithm SHA256).Hash
+          if ($ecActual -ne "C38FD116E7AFF4D1FDB0A494E296BE0A6708E5A22FC72F14587442FB7F8F7906") {
+            throw "LpcACPIEC.bin SHA-256 mismatch: $ecActual"
+          }
 
       - name: Compile M-Helper.exe (strict warnings-as-errors)
         shell: powershell

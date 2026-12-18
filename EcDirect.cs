@@ -93,10 +93,13 @@ namespace MHelper.Hardware
                 var ci = System.Globalization.CultureInfo.InvariantCulture;
                 var sb = new StringBuilder();
                 sb.AppendFormat(ci, "; no reply right after a read {0}", _noReplyQuick);
-                if (_noReplyStatus.Count > 0)
+                lock (_noReplyStatus)   // filled by reads on other threads
                 {
-                    sb.Append(", status at no reply");
-                    foreach (var kv in _noReplyStatus) sb.AppendFormat(ci, " 0x{0:X2} x{1}", kv.Key, kv.Value);
+                    if (_noReplyStatus.Count > 0)
+                    {
+                        sb.Append(", status at no reply");
+                        foreach (var kv in _noReplyStatus) sb.AppendFormat(ci, " 0x{0:X2} x{1}", kv.Key, kv.Value);
+                    }
                 }
                 if (_replies > 0)
                     sb.AppendFormat(ci, ", replies {0} (avg {1} us, max {2} us)", _replies,
@@ -132,7 +135,22 @@ namespace MHelper.Hardware
                 return null;
             }
             var ec = new EcDirect { _dev = h };
-            try { ec._accessEc = new Mutex(false, @"Global\Access_EC"); } catch { ec._accessEc = null; }
+            // The lock HWiNFO / FanControl / LibreHardwareMonitor take around their own EC port I/O. Without it two
+            // programs' command / data bytes would interleave on the same ports, so no lock = no direct access.
+            Mutex m = null;
+            try { m = new Mutex(false, @"Global\Access_EC"); }
+            catch
+            {
+                try { m = Mutex.OpenExisting(@"Global\Access_EC", System.Security.AccessControl.MutexRights.Synchronize | System.Security.AccessControl.MutexRights.Modify); }
+                catch { m = null; }
+            }
+            if (m == null)
+            {
+                problem = "could not open the shared EC lock (Global\\Access_EC)";
+                CloseHandle(h);
+                return null;
+            }
+            ec._accessEc = m;
             problem = null;
             return ec;
         }
@@ -248,9 +266,12 @@ namespace MHelper.Hardware
                 if (quick) _noReplyQuick++;
                 int? st = PortIn(PortCmd);
                 int key = st.HasValue ? st.Value : -1;
-                int n;
-                _noReplyStatus.TryGetValue(key, out n);
-                _noReplyStatus[key] = n + 1;
+                lock (_noReplyStatus)
+                {
+                    int n;
+                    _noReplyStatus.TryGetValue(key, out n);
+                    _noReplyStatus[key] = n + 1;
+                }
                 _sinceLastRead.Restart();
                 return null;
             }
