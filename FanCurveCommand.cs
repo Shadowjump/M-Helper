@@ -1,6 +1,8 @@
 using System;
 using System.IO;
 using System.IO.Pipes;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
@@ -52,6 +54,10 @@ namespace MHelper
                 return ReplyError;
             }
             settings.UpdateCustomFanSettings(true, res.AppliedCpuSpeeds, res.AppliedGpuSpeeds);
+            // As loading it under Saved curves: "Same curve for both fans" would copy the CPU half over the GPU half
+            // the next time the editor opens.
+            if (!SameSpeeds(p.Cpu, p.Gpu) && FanLink.Get(settings, acpi) == FanLinkState.Separate && settings.GetExtraBool(FanLink.KeyCurveLock, false))
+                settings.SetExtra(FanLink.KeyCurveLock, false);
             string err;
             if (!settings.Save(out err))
             {
@@ -60,6 +66,13 @@ namespace MHelper
             }
             message = "Fan curve \"" + p.Name + "\" in use (also after a restart).";
             return ReplyOk;
+        }
+
+        private static bool SameSpeeds(int[] a, int[] b)
+        {
+            if (a == null || b == null || a.Length != b.Length) return false;
+            for (int i = 0; i < a.Length; i++) if (a[i] != b[i]) return false;
+            return true;
         }
 
         // ---- client (the --fancurve command) ----
@@ -77,6 +90,14 @@ namespace MHelper
                     TokenImpersonationLevel.Identification))
                 {
                     pipe.Connect(1500);
+                    // Only an elevated M-Helper may answer: a program without admin rights that took the pipe name
+                    // first must not get the request or fake a reply.
+                    if (!ServerIsAdmin(pipe))
+                    {
+                        reply = ReplyError;
+                        message = "A program without administrator rights answers on M-Helper's command pipe. Restart M-Helper and try again.";
+                        return true;
+                    }
                     WriteLine(pipe, CmdFanCurve + "\t" + name);
                     string line = ReadLine(pipe, 20000);
                     if (line == null)
@@ -99,6 +120,62 @@ namespace MHelper
                 message = "Could not reach the running M-Helper (run this command as administrator).";
                 return true;
             }
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool GetNamedPipeServerProcessId(SafePipeHandle pipe, out uint processId);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern IntPtr OpenProcess(uint access, bool inherit, uint processId);
+        [DllImport("advapi32.dll", SetLastError = true)]
+        private static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
+        [DllImport("advapi32.dll", SetLastError = true)]
+        private static extern bool GetTokenInformation(IntPtr token, int infoClass, IntPtr info, int length, out int returned);
+        [DllImport("kernel32.dll")]
+        private static extern bool CloseHandle(IntPtr handle);
+
+        /// <summary>True when the process serving the pipe runs with the Administrators group enabled (elevated, or SYSTEM).</summary>
+        private static bool ServerIsAdmin(NamedPipeClientStream pipe)
+        {
+            uint pid;
+            if (!GetNamedPipeServerProcessId(pipe.SafePipeHandle, out pid)) return false;
+            IntPtr proc = OpenProcess(0x1000 /* PROCESS_QUERY_LIMITED_INFORMATION */, false, pid);
+            if (proc == IntPtr.Zero) return false;
+            try
+            {
+                IntPtr token;
+                if (!OpenProcessToken(proc, 0x0008 /* TOKEN_QUERY */, out token)) return false;
+                try { return TokenHasEnabledGroup(token, new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null)); }
+                finally { CloseHandle(token); }
+            }
+            finally { CloseHandle(proc); }
+        }
+
+        /// <summary>
+        /// Whether the token lists the group as enabled. A filtered (not elevated) admin token lists Administrators
+        /// as deny-only, so only an elevated or SYSTEM process passes for Administrators.
+        /// </summary>
+        internal static bool TokenHasEnabledGroup(IntPtr token, SecurityIdentifier group)
+        {
+            int need;
+            GetTokenInformation(token, 2 /* TokenGroups */, IntPtr.Zero, 0, out need);
+            if (need <= 0 || need > 1 << 20) return false;
+            IntPtr buf = Marshal.AllocHGlobal(need);
+            try
+            {
+                if (!GetTokenInformation(token, 2, buf, need, out need)) return false;
+                int count = Marshal.ReadInt32(buf);
+                int entry = IntPtr.Size * 2;   // SID_AND_ATTRIBUTES: PSID + DWORD, padded to pointer size
+                for (int i = 0; i < count; i++)
+                {
+                    IntPtr at = buf + IntPtr.Size + i * entry;   // GroupCount is padded to pointer size too
+                    var sid = new SecurityIdentifier(Marshal.ReadIntPtr(at));
+                    if (!sid.Equals(group)) continue;
+                    int attr = Marshal.ReadInt32(at + IntPtr.Size);
+                    return (attr & 0x4 /* SE_GROUP_ENABLED */) != 0 && (attr & 0x10 /* SE_GROUP_USE_FOR_DENY_ONLY */) == 0;
+                }
+                return false;
+            }
+            finally { Marshal.FreeHGlobal(buf); }
         }
 
         // ---- server (inside the running app) ----
@@ -144,13 +221,14 @@ namespace MHelper
                         string request = ReadLine(pipe, 3000);
                         string reply = Handle(request);
                         WriteLine(pipe, reply);
-                        try { pipe.WaitForPipeDrain(); } catch { }
+                        DrainBriefly(pipe);
                     }
                     catch
                     {
                         if (_stop) break;
-                        if (++failures > 5) break;   // name taken or pipes unavailable: no command channel this run
-                        Thread.Sleep(1000);
+                        // Name taken (another program got it first, or a client still holds the last instance) or pipes
+                        // unavailable: keep trying, slower after a few failures, so the channel comes back once it is free.
+                        Thread.Sleep(++failures > 5 ? 30000 : 1000);
                     }
                     finally
                     {
@@ -158,6 +236,17 @@ namespace MHelper
                         if (pipe != null) { try { pipe.Dispose(); } catch { } }
                     }
                 }
+            }
+
+            /// <summary>
+            /// Lets the client read the reply before the pipe closes, for up to 2 s: WaitForPipeDrain has no time limit,
+            /// and a client that never reads would hold the command thread.
+            /// </summary>
+            private static void DrainBriefly(NamedPipeServerStream pipe)
+            {
+                var t = new Thread(() => { try { pipe.WaitForPipeDrain(); } catch { } }) { IsBackground = true, Name = "M-Helper pipe drain" };
+                t.Start();
+                t.Join(2000);
             }
 
             private string Handle(string request)

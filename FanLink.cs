@@ -68,7 +68,16 @@ namespace MHelper
         }
 
         /// <summary>Runs the check (blocking, ~15 s, call off the UI thread) and puts the fans back as they were.</summary>
+        private static int _checkBusy;   // one check at a time, also from a reopened Fans + Power window
+
         public static FanLinkState Check(MsiAcpi acpi, Action<int> secondsLeft, out string message)
+        {
+            if (Interlocked.CompareExchange(ref _checkBusy, 1, 0) != 0) { message = L.T("Checking the fans"); return FanLinkState.Unknown; }
+            try { return CheckOnce(acpi, secondsLeft, out message); }
+            finally { Volatile.Write(ref _checkBusy, 0); }
+        }
+
+        private static FanLinkState CheckOnce(MsiAcpi acpi, Action<int> secondsLeft, out string message)
         {
             message = "";
             if (acpi == null || !acpi.CanWrite) { message = L.T("EC writes are locked."); return FanLinkState.Unknown; }
@@ -238,6 +247,9 @@ namespace MHelper
                 Stop(true);
             }
         }
+
+        /// <summary>Stops without putting the plain curves back (the caller writes new ones); Update starts it fresh.</summary>
+        public void Pause() { Stop(false); }
 
         private void Stop(bool restoreBase)
         {

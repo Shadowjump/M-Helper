@@ -167,6 +167,12 @@ namespace MHelper
         /// <summary>True while the fan check runs (a --fancurve request then waits for it).</summary>
         internal bool FanCheckRunning { get { return _fanCheckRunning; } }
 
+        /// <summary>True while PawnIO installs: the window refuses to close then.</summary>
+        internal bool InstallingPawnIo { get { return _installingPawnIo; } }
+
+        /// <summary>This window's check, or one still running from a window that was closed meanwhile.</summary>
+        private bool FanCheckBusy { get { return _fanCheckRunning || FanLink.CheckRunning; } }
+
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
             if (_installingPawnIo && e.CloseReason == CloseReason.UserClosing)
@@ -822,7 +828,7 @@ namespace MHelper
                 _btnResetAuto.Enabled = _acpi != null && _acpi.CanWrite;
                 _btnResetAuto.Click += delegate
                 {
-                    if (_fanCheckRunning) return;
+                    if (FanCheckBusy) return;
                     if (_acpi != null && _acpi.CanWrite)
                     {
                         _fanApplyGen++;
@@ -1718,7 +1724,7 @@ namespace MHelper
                 return;
             }
 
-            if (_fanCheckRunning) return;
+            if (FanCheckBusy) return;
             bool sep = _fanLink == FanLinkState.Separate && _sldFanCpu != null;
             int cpuPct = sep ? _sldFanCpu.Value : _sldFanManual.Value;
             int gpuPct = sep ? _sldFanGpu.Value : _sldFanManual.Value;
@@ -1782,7 +1788,7 @@ namespace MHelper
 
         private bool ApplyFanCurves()
         {
-            if (_lblFanResult == null || _fanCheckRunning) return false;
+            if (_lblFanResult == null || FanCheckBusy) return false;
             if (_acpi == null || !_acpi.CanWrite)
             {
                 _lblFanResult.Text = L.T("EC writes are locked.");
@@ -1869,7 +1875,7 @@ namespace MHelper
 
         private void ShowFanPresetMenu()
         {
-            if (_fanCheckRunning || _btnFanPresets == null) return;
+            if (FanCheckBusy || _btnFanPresets == null) return;
             HidePresetNamePanel();
             if (_presetMenu != null) _presetMenu.Dispose();
             _presetMenu = new ModernDarkMenuStrip();
@@ -1931,7 +1937,7 @@ namespace MHelper
 
         private void LoadFanPreset(AppSettings.FanPreset p, bool editorUnsaved)
         {
-            if (p == null || _fanCheckRunning || _lblFanResult == null) return;
+            if (p == null || FanCheckBusy || _lblFanResult == null) return;
             if (editorUnsaved && MessageBox.Show(this,
                     L.F("The curve in the editor is not saved under a name. Load \"{0}\" and replace it?", p.Name), "M-Helper",
                     MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
@@ -1941,7 +1947,7 @@ namespace MHelper
                 _lblFanResult.ForeColor = TextMuted;
                 return;
             }
-            if (IsDisposed || _fanCheckRunning) return;
+            if (IsDisposed || FanCheckBusy) return;
             // A curve with different CPU and GPU speeds: "Same curve for both fans" would overwrite the GPU half.
             if (!SameSpeeds(p.Cpu, p.Gpu) && _fanLink == FanLinkState.Separate && _chkCurveLock != null && _chkCurveLock.Checked)
                 _chkCurveLock.Checked = false;
@@ -2283,7 +2289,7 @@ namespace MHelper
 
         private void RunFanCheck(bool automatic)
         {
-            if (_fanCheckRunning || _acpi == null || !_acpi.CanWrite) return;
+            if (FanCheckBusy || _acpi == null || !_acpi.CanWrite) return;
             _fanCheckRunning = true;
             _settings.SetExtra(FanLink.KeyLinkTried, FanLink.FwId(_acpi));
             _btnFanCheck.Enabled = false;

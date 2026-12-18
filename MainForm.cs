@@ -1192,24 +1192,28 @@ namespace MHelper
         private string ApplyFanCurveFromCommand(string name)
         {
             string reply = FanCurveCommand.ReplyError + "\tM-Helper is busy. Try again.";
-            var done = new ManualResetEvent(false);   // not disposed: the UI part may still set it after a time-out
             int state = 0;   // 0 waiting, 1 started on the UI thread, 2 given up: a late UI turn must not apply it any more
-            try
+            // Safe to dispose on return: a UI turn that starts after the time-out (state 2) returns before it touches done,
+            // and one that started in time is waited for below.
+            using (var done = new ManualResetEvent(false))
             {
-                if (IsDisposed || !IsHandleCreated) return FanCurveCommand.ReplyError + "\tM-Helper is closing.";
-                BeginInvoke((Action)delegate
+                try
                 {
-                    if (Interlocked.CompareExchange(ref state, 1, 0) != 0) return;
-                    try { reply = ApplyFanCurveOnUi(name); }
-                    catch (Exception ex) { reply = FanCurveCommand.ReplyError + "\t" + ex.Message; }
-                    finally { done.Set(); }
-                });
+                    if (IsDisposed || !IsHandleCreated) return FanCurveCommand.ReplyError + "\tM-Helper is closing.";
+                    BeginInvoke((Action)delegate
+                    {
+                        if (Interlocked.CompareExchange(ref state, 1, 0) != 0) return;
+                        try { reply = ApplyFanCurveOnUi(name); }
+                        catch (Exception ex) { reply = FanCurveCommand.ReplyError + "\t" + ex.Message; }
+                        finally { done.Set(); }
+                    });
+                }
+                catch { return FanCurveCommand.ReplyError + "\tM-Helper is closing."; }
+                if (!done.WaitOne(15000) && Interlocked.CompareExchange(ref state, 2, 0) == 0)
+                    return FanCurveCommand.ReplyError + "\tM-Helper is busy. Try again.";
+                done.WaitOne();   // started on the UI thread before the time-out: wait for its result
+                return Volatile.Read(ref reply);
             }
-            catch { return FanCurveCommand.ReplyError + "\tM-Helper is closing."; }
-            if (!done.WaitOne(15000) && Interlocked.CompareExchange(ref state, 2, 0) == 0)
-                return FanCurveCommand.ReplyError + "\tM-Helper is busy. Try again.";
-            done.WaitOne();   // started on the UI thread before the time-out: wait for its result
-            return Volatile.Read(ref reply);
         }
 
         private string ApplyFanCurveOnUi(string name)
@@ -1218,20 +1222,26 @@ namespace MHelper
             if (_gpuSwitchInProgress) return FanCurveCommand.ReplyError + "\tA GPU mode switch is under way. Try again after it.";
             if (Volatile.Read(ref _switchPending) != 0) return FanCurveCommand.ReplyError + "\tM-Helper is switching settings (Game mode / performance mode). Try again in a few seconds.";
             var fans = _activeModal as FansPowerForm;
-            if (fans != null && fans.FanCheckRunning) return FanCurveCommand.ReplyError + "\tA fan check is running in Fans + Power. Try again after it.";
+            // FanLink.CheckRunning too: a check keeps running after its window was closed, and puts its tables back at the end.
+            if ((fans != null && fans.FanCheckRunning) || FanLink.CheckRunning) return FanCurveCommand.ReplyError + "\tA fan check is running in Fans + Power. Try again after it.";
+            if (fans != null && fans.InstallingPawnIo) return FanCurveCommand.ReplyError + "\tFans + Power is installing PawnIO. Try again after it.";
             if (_settings.FindFanPreset(name) == null)
                 return FanCurveCommand.ReplyNotFound + "\tNo saved fan curve named \"" + name + "\".";
             // The fan window's editor would show the old curve and could apply it again: close it, as Game mode does.
             if (fans != null && !fans.IsDisposed) { try { fans.Close(); } catch { } }
 
+            // "Both fans follow the hotter chip": a tick in flight could write the old curve's raised tables after ours
+            // and then keep them (they match what it wrote). Stop it here; UpdateFanFollow starts it fresh on the new curve.
+            if (_fanFollow != null) { try { _fanFollow.Pause(); } catch { } }
             string message;
-            string code = FanCurveCommand.Apply(_acpi, _settings, name, out message);
+            string code;
+            try { code = FanCurveCommand.Apply(_acpi, _settings, name, out message); }
+            finally { UpdateFanFollow(); }
             if (code == FanCurveCommand.ReplyOk)
             {
                 AppSettings.FanPreset p = _settings.FindFanPreset(name);
                 ShowOsd(true, L.F("Fan curve: {0}", p != null ? p.Name : name), AccentGreen);
                 RefreshHardwareStateAsync(false);
-                UpdateFanFollow();
             }
             return code + "\t" + message;
         }
