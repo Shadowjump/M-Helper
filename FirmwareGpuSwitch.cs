@@ -48,6 +48,7 @@ namespace MHelper.Hardware
         private const string VariableGuid = "{DD96BAAF-145E-4F56-B1CF-193256298E99}";
         private const int ModeByte = 5;
         private const int ExpectedLength = 20;
+        private const int ExpectedLengthLong = 21;   // Katana 15 HX B14WFK (#22): same first 20 bytes + one more, written back as read
         private const uint ExpectedAttributes = 0x00000007;
         private const int ErrorInsufficientBuffer = 122;
         private const int EcAckPollIntervalMs = 100;
@@ -129,6 +130,12 @@ namespace MHelper.Hardware
             return ReadVariable(out attributes, out error);
         }
 
+        /// <summary>Only the variable layouts seen on real laptops may be written.</summary>
+        private static bool IsKnownShape(int length, uint attrs)
+        {
+            return (length == ExpectedLength || length == ExpectedLengthLong) && attrs == ExpectedAttributes;
+        }
+
         public static string RequestMode(FirmwareGpuMode mode, MsiAcpi acpi)
         {
             lock (Gate)
@@ -146,7 +153,7 @@ namespace MHelper.Hardware
                 byte[] data = ReadVariable(out attrs, out err);
                 if (data == null) return err;
 
-                if (data.Length != ExpectedLength || attrs != ExpectedAttributes)
+                if (!IsKnownShape(data.Length, attrs))
                     return L.F("Unexpected MsiDCVarData shape (len={0}, attrs=0x{1:X}); refusing write for safety.", data.Length, attrs);
 
                 byte b = data[ModeByte];
