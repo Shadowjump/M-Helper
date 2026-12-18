@@ -587,7 +587,7 @@ namespace MHelper
 
         private CheckBox CreateCheck(string text, int x, int y)
         {
-            return new CheckBox
+            return new DarkCheckBox
             {
                 Text = text,
                 ForeColor = TextPrimary,

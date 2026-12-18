@@ -561,7 +561,7 @@ namespace MHelper
         private CheckBox CreateCheck(string text, int x, int y)
         {
             // Font set now (not inherited later): PreferredSize is measured before the check is added to its card.
-            return new CheckBox { Text = text, Font = Font, ForeColor = TextPrimary, Location = new Point(x, y), AutoSize = true, UseMnemonic = false };
+            return new DarkCheckBox { Text = text, Font = Font, ForeColor = TextPrimary, Location = new Point(x, y), AutoSize = true, UseMnemonic = false };
         }
 
         private Button CreateSwatch(int x, int y)
