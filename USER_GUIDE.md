@@ -196,7 +196,7 @@ Tick **Portable mode (settings next to M-Helper.exe)** in **`⚙ Settings`** and
 
 ### In-game overlay
 Click **Overlay** on the main popup and pick the **In game** tab. Like RivaTuner, it draws outlined text inside the game window (top left or top right), only while the game is in front:
-- Row 1: CPU usage, CPU temp, CPU watts. Row 2: GPU temp, GPU watts, VRAM. Row 3: RAM used (GB) and RAM load (%), off until you tick them. Row 4: FPS, labelled with the graphics API (DX12, DX11, Vulkan, OpenGL...).
+- Row 1: CPU usage, CPU temp, CPU watts. Row 2: GPU temp, GPU watts, VRAM. Row 3: RAM used (GB) and RAM load (%), off until you tick them. Row 4: FPS, labelled with the graphics API (DX12, DX11, Vulkan, OpenGL...), or just "FPS" when it can't tell. The number is averaged over the last second, like RTSS.
 - Each item can be turned on or off. You can set the text size, a colour per row (the label) or per item (the value), and an optional background.
 - Pick a font (Default, Orbitron or Tomorrow). The Overlay window shows a live preview of how it will look.
 - A hotkey you pick (default **Ctrl+Shift+Alt+O**) shows or hides it: click the hotkey button, then press your combo.
