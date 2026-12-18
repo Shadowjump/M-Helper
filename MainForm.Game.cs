@@ -233,7 +233,7 @@ namespace MHelper
                     }
                 }
                 catch { }
-                ApplyModeProfileAsync(fanWasOn, null);   // fan curve + enabled CPU limits / UV / CO after the mode settles (~1.5 s)
+                ApplyModeProfileAsync(fanWasOn, null, targetCb);   // fan curve + enabled CPU limits / UV / CO after the mode settles (~1.5 s)
 
                 Thread.Sleep(3500);
               }
@@ -300,11 +300,12 @@ namespace MHelper
                         // is shutting down (it has little time; the firmware's own table is fine then).
                         if (!_windowsEnding) Thread.Sleep(1500);
                     }
-                    if (ReadCoolerBoostNow() != _settings.GetExtraBool(AppSettings.GameSavedPrefix + "CoolerBoost", false))
-                        _acpi.SetCoolerBoost(!ReadCoolerBoostNow());
                     CustomFanSettings fs = _settings.GetCustomFanSettings();
                     if (cats.ShowCustomFanCurves && fs.Enabled && fs.CpuSpeeds != null && fs.GpuSpeeds != null) _acpi.ApplyCustomFanSpeeds(fs.CpuSpeeds, fs.GpuSpeeds);
                     else if (fanWasOn) _acpi.RestoreAutoFanMode(FanMode.Auto);
+                    // After the fan write: both fan writes above turn Cooler Boost off.
+                    bool wantCb = _settings.GetExtraBool(AppSettings.GameSavedPrefix + "CoolerBoost", false);
+                    if (ReadCoolerBoostNow() != wantCb) _acpi.SetCoolerBoost(wantCb);
                     if (cats.ShowRyzenTuning && RyzenSmuController.IsPawnIoInstalled())
                     {
                         if (before.Uv && !now.Uv && _intel != null && _intel.IsCpuSupported) _intel.ApplyTuning(null, null, null, 0, 0);

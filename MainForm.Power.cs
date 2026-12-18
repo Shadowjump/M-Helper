@@ -127,7 +127,9 @@ namespace MHelper
         // Applies the (just restored) fan curve + CPU limits after the firmware has settled into the new mode.
         // was: the CPU settings of the mode just left. The mode switch itself resets the power limit; CO and the
         // temperature limit stay, so a box on there and off here sends the normal value.
-        private void ApplyModeProfileAsync(bool fanWasOn, RyzenSnapshotSettings was)
+        // keepCoolerBoost: the caller turned Cooler Boost on for this profile. Both fan writes below turn it off, so it
+        // goes back on after them.
+        private void ApplyModeProfileAsync(bool fanWasOn, RyzenSnapshotSettings was, bool keepCoolerBoost = false)
         {
             UiCategorySettings cats = _settings.GetCategories();
             ThreadPool.QueueUserWorkItem(delegate
@@ -140,10 +142,12 @@ namespace MHelper
                     if (_acpi != null && _acpi.CanWrite)
                     {
                         CustomFanSettings fs = _settings.GetCustomFanSettings();
+                        bool wrote = false;
                         if (fs.Enabled && cats.ShowCustomFanCurves && fs.CpuSpeeds != null && fs.GpuSpeeds != null)
-                            _acpi.ApplyCustomFanSpeeds(fs.CpuSpeeds, fs.GpuSpeeds);
+                        { _acpi.ApplyCustomFanSpeeds(fs.CpuSpeeds, fs.GpuSpeeds); wrote = true; }
                         else if (fanWasOn)
-                            _acpi.RestoreAutoFanMode(FanMode.Auto);
+                        { _acpi.RestoreAutoFanMode(FanMode.Auto); wrote = true; }
+                        if (wrote && keepCoolerBoost) _acpi.SetCoolerBoost(true);
                     }
 
                     if (cats.ShowRyzenTuning && RyzenSmuController.IsPawnIoInstalled())
