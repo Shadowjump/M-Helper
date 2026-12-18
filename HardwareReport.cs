@@ -227,8 +227,6 @@ namespace MHelper
             w.WriteLine();
 
             w.WriteLine("[EC RAM dump 0x00-0xFF] (read-only, '--' = unreadable)");
-            if (acpi != null && acpi.IsWmiV1)
-                w.WriteLine("  Firmware data-block channel: values sit at M-Helper's register numbers (the Gen-2 map), not at this EC's own addresses.");
             if (acpi == null)
             {
                 w.WriteLine("  Skipped: MSI ACPI-WMI interface not available.");

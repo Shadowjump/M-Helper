@@ -61,6 +61,13 @@ namespace MHelper
             return req;
         }
 
+        /// <summary>An HTTP error carries an open response: close it, or it holds one of the two connections to the host.</summary>
+        private static void DisposeErrorResponse(Exception ex)
+        {
+            var we = ex as WebException;
+            if (we != null && we.Response != null) { try { we.Response.Dispose(); } catch { } }
+        }
+
         /// <summary>Latest release tag (e.g. "v1.0.6") via the /releases/latest redirect: no JSON, no API rate limit.</summary>
         public static bool TryGetLatest(out string tag, out Version version, out string error)
         {
@@ -93,6 +100,7 @@ namespace MHelper
             }
             catch (Exception ex)
             {
+                DisposeErrorResponse(ex);
                 error = L.F("Could not reach GitHub ({0})", ex.Message);
                 return false;
             }
@@ -156,6 +164,7 @@ namespace MHelper
             }
             catch (Exception ex)
             {
+                DisposeErrorResponse(ex);
                 return L.F("Download failed ({0})", ex.Message);
             }
 

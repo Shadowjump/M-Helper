@@ -1151,6 +1151,7 @@ namespace MHelper
                 OvlConfig c = _cfg, d = _dcfg;
                 bool gameOn = _win != null, deskOn = _desk != null;
                 _sampler.DeskGpu = deskOn && AnyGpuItem(d);
+                _sampler.GameGpu = gameOn && AnyGpuItem(c);
                 OvlSnapshot s = _sampler.Sample();
                 int? ct = null; double? cp = null;
                 if (_cpuTempC != null && ((gameOn && c.On[1]) || (deskOn && d.On[1]))) { try { ct = _cpuTempC(); } catch { } }

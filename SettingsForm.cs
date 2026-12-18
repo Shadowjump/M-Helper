@@ -256,8 +256,12 @@ namespace MHelper
                 Size = new Size(w - S(20), S(30)),
                 UseMnemonic = false
             };
+            // As tall as the text needs: a longer translation or another font size can wrap to a third line.
+            int portableH = TextRenderer.MeasureText(_lblPortable.Text, _lblPortable.Font, new Size(_lblPortable.Width, int.MaxValue),
+                TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height + S(2);
+            _lblPortable.Height = Math.Max(S(30), portableH);
             Controls.Add(_lblPortable);
-            y += S(36);
+            y += _lblPortable.Height + S(6);
 
             _lblStatus = new Label
             {
@@ -402,7 +406,7 @@ namespace MHelper
             _chkPortable.Top = y;
             y += S(24);
             _lblPortable.Top = y;
-            y += S(36);
+            y += _lblPortable.Height + S(6);
             _lblStatus.Top = y;
             y += S(24);
             UiScroll.SetHeight(this, y, _footer);
@@ -495,6 +499,22 @@ namespace MHelper
 
         private void SaveAndClose()
         {
+            bool portable = _chkPortable.Enabled && _chkPortable.Checked;
+            bool portableChanging = portable != _settings.IsPortable;
+            bool stopTask = false;
+            // Asked before anything changes: No leaves the settings as they were.
+            if (portableChanging && portable && StartupTask.IsEnabled())
+            {
+                if (MessageBox.Show(this,
+                        L.T("Run on startup starts the protected copy in Program Files, which can't use settings kept next to M-Helper.exe.\n\nTurn Run on startup off and use portable mode?"),
+                        L.T("Portable mode"), MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                {
+                    _chkPortable.Checked = false;
+                    return;
+                }
+                stopTask = true;
+            }
+
             var updated = new UiCategorySettings
             {
                 ShowLiveTelemetry = _chkTelemetry.Checked,
@@ -529,32 +549,28 @@ namespace MHelper
                 LanguageChanged = L.Resolve(lang) != L.Current;
             }
             string err;
-            bool portable = _chkPortable.Enabled && _chkPortable.Checked;
-            if (portable != _settings.IsPortable)
+            if (portableChanging)
             {
-                if (portable && StartupTask.IsEnabled())
-                {
-                    if (MessageBox.Show(this,
-                            L.T("Run on startup starts the protected copy in Program Files, which can't use settings kept next to M-Helper.exe.\n\nTurn Run on startup off and use portable mode?"),
-                            L.T("Portable mode"), MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
-                    {
-                        _chkPortable.Checked = false;
-                        return;
-                    }
-                    string taskErr = StartupTask.SetEnabled(false, null);
-                    if (taskErr != null)
-                    {
-                        _lblStatus.Text = L.F("Startup task error: {0}", taskErr);
-                        _lblStatus.ForeColor = AccentAmber;
-                        return;
-                    }
-                }
-                // Writes every setting (the ones above too) to the new file.
+                // Writes every setting (the ones above too) to the new file. First, so a folder that can't take the
+                // file leaves Run on startup as it was.
                 if (!_settings.SetPortable(portable, out err))
                 {
                     _lblStatus.Text = L.F("Failed to save settings: {0}", err);
                     _lblStatus.ForeColor = AccentAmber;
                     return;
+                }
+                if (stopTask)
+                {
+                    string taskErr = StartupTask.SetEnabled(false, null);
+                    if (taskErr != null)
+                    {
+                        // The task would start the Program Files copy without these settings: back to non-portable.
+                        string undoErr;
+                        _settings.SetPortable(false, out undoErr);
+                        _lblStatus.Text = L.F("Startup task error: {0}", taskErr);
+                        _lblStatus.ForeColor = AccentAmber;
+                        return;
+                    }
                 }
                 PortableChanged = true;
             }

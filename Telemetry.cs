@@ -567,6 +567,8 @@ namespace MHelper
 
         /// <summary>Desktop overlay wants GPU values without a game in front (read only while the dGPU is awake, never wakes it).</summary>
         public bool DeskGpu;
+        /// <summary>The in-game overlay shows a GPU item. Off: no NVML at all while gaming with only CPU / RAM / FPS rows.</summary>
+        public bool GameGpu = true;
 
         public bool Started { get { return _started; } }
         public string EtwError { get { return _etw.Error; } }
@@ -704,7 +706,7 @@ namespace MHelper
             // wakes the card) polled every tick, so a card drawing a game is long past the hold when the row is wanted.
             // 12-16: it was polled only while wanted, so every game start / alt-tab back hid the GPU row ~5 s.
             bool inGame = game != 0 && game == fg;
-            bool wantGpu = inGame || DeskGpu;
+            bool wantGpu = (inGame && GameGpu) || DeskGpu;
             int ps = _gpu.PowerState();
             if (ps == 1) { if (_gpuD0Since < 0) _gpuD0Since = now; }
             else _gpuD0Since = -1;
