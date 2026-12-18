@@ -27,9 +27,15 @@ namespace MHelper
         private const int MaxBytes = 64 * 1024;
         private const string EntryStart = "=== ";
 
+        private const int MaxReadBytes = 256 * 1024;   // a bigger file was not written by us: not read, started over
+
         private static int _installed;
-        private static int _writing;
+        [ThreadStatic] private static bool _writing;   // per thread: an error while logging an error; other threads wait on Gate
         private static readonly object Gate = new object();
+        // The marker this run wrote. Portable mode can be switched on or off while running, which moves LogDirectory():
+        // the clean exit must remove this file, not one in the new folder.
+        private static string _markerPath;
+        private static bool _markerPortable;
 
         /// <summary>
         /// GUI process only, before the first window is created: catches UI-thread and background-thread errors,
@@ -53,10 +59,17 @@ namespace MHelper
         {
             try
             {
-                string dir = LogDirectory();
-                if (dir == null) return;
-                string marker = Path.Combine(dir, MarkerName);
-                if (File.Exists(marker) && !IsUnsafeFile(marker)) File.Delete(marker);
+                string marker = _markerPath;
+                bool portable = _markerPortable;
+                if (marker == null)
+                {
+                    string dir = LogDirectory();
+                    if (dir == null) return;
+                    marker = Path.Combine(dir, MarkerName);
+                    portable = IsPortableFolder;
+                }
+                if (File.Exists(marker) && !IsUnsafeFile(marker, portable)) File.Delete(marker);
+                _markerPath = null;
             }
             catch { }
         }
@@ -107,7 +120,7 @@ namespace MHelper
             if (File.Exists(marker) && !IsUnsafeFile(marker))
             {
                 string started = "";
-                try { started = File.ReadAllText(marker, Encoding.UTF8).Trim(); } catch { }
+                try { started = (ReadCapped(marker, 4096) ?? "").Trim(); } catch { }
                 if (started.Length > 80) started = started.Substring(0, 80);
                 AppendEntry("previous run did not close normally",
                     "M-Helper " + (started.Length > 0 ? "(" + started + ") " : "") +
@@ -116,20 +129,23 @@ namespace MHelper
             }
             WriteSmallFile(marker, "started " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) +
                 ", v" + Version());
+            _markerPortable = IsPortableFolder;
+            _markerPath = marker;
         }
 
         // ---- writing ----
 
         public static void Write(string where, Exception ex)
         {
-            if (Interlocked.Exchange(ref _writing, 1) != 0) return;   // an error while logging an error
+            if (_writing) return;   // an error while logging an error on this thread
+            _writing = true;
             try
             {
                 string text = ex != null ? ex.ToString() : "(no exception object)";
                 AppendEntry(where + " | thread: " + ThreadLabel(), text);
             }
             catch { }
-            finally { Interlocked.Exchange(ref _writing, 0); }
+            finally { _writing = false; }
         }
 
         private static void AppendEntry(string where, string body)
@@ -149,13 +165,15 @@ namespace MHelper
             lock (Gate)
             {
                 string old = "";
-                try { if (File.Exists(path)) old = File.ReadAllText(path, Encoding.UTF8); } catch { old = ""; }
+                try { if (File.Exists(path)) old = ReadCapped(path, MaxReadBytes) ?? ""; } catch { old = ""; }
                 string all = old + entry;
                 if (Encoding.UTF8.GetByteCount(all) > MaxBytes)
                 {
                     // Keep the newest entries that fit in half the cap (whole entries only).
                     int cut = all.Length - MaxBytes / 2;
                     int next = cut > 0 ? all.IndexOf("\n" + EntryStart, cut, StringComparison.Ordinal) : -1;
+                    while (next >= 0 && !IsHeaderAt(all, next + 1))
+                        next = all.IndexOf("\n" + EntryStart, next + 1, StringComparison.Ordinal);
                     all = next >= 0 ? all.Substring(next + 1) : entry;
                 }
                 WriteSmallFile(path, all);
@@ -172,9 +190,22 @@ namespace MHelper
         /// A link we must not write through. In a portable folder only real links count (cloud-synced files carry
         /// the reparse flag too); in Program Files any reparse point does, like for m-helper.ini.
         /// </summary>
-        private static bool IsUnsafeFile(string path)
+        private static bool IsUnsafeFile(string path) { return IsUnsafeFile(path, IsPortableFolder); }
+
+        private static bool IsUnsafeFile(string path, bool portable)
         {
-            return IsPortableFolder ? AppSettings.IsLinkReparsePoint(path) : AppSettings.IsReparsePointOrSymlink(path);
+            return portable ? AppSettings.IsLinkReparsePoint(path) : AppSettings.IsReparsePointOrSymlink(path);
+        }
+
+        /// <summary>The file's text; null when it is a link we must not follow or bigger than maxBytes.</summary>
+        private static string ReadCapped(string path, int maxBytes)
+        {
+            if (IsUnsafeFile(path)) return null;
+            using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            {
+                if (fs.Length > maxBytes) return null;
+                using (var r = new StreamReader(fs, Encoding.UTF8)) return r.ReadToEnd();
+            }
         }
 
         private static bool IsPortableFolder
@@ -208,13 +239,14 @@ namespace MHelper
             string path = Path.Combine(dir, FileName);
             if (!File.Exists(path)) return "none";
             string all;
-            try { all = File.ReadAllText(path, Encoding.UTF8); }
+            try { all = ReadCapped(path, MaxReadBytes); }
             catch (Exception ex) { return "unreadable (" + ex.Message + ")"; }
-            int start = all.LastIndexOf(EntryStart, StringComparison.Ordinal);
-            if (start < 0) return "none";
-            int count = 0;
+            if (all == null) return "not read (a link, or bigger than " + (MaxReadBytes / 1024) + " KB)";
+            // "=== " inside an exception message is not an entry header.
+            int start = -1, count = 0;
             for (int i = all.IndexOf(EntryStart, StringComparison.Ordinal); i >= 0; i = all.IndexOf(EntryStart, i + 1, StringComparison.Ordinal))
-                if (i == 0 || all[i - 1] == '\n') count++;
+                if (IsHeaderAt(all, i)) { count++; start = i; }
+            if (start < 0) return "none";
             lastEntry = all.Substring(start).TrimEnd();
             string[] lines = lastEntry.Split('\n');
             string head = lines[0].Substring(EntryStart.Length).Trim();
@@ -224,6 +256,18 @@ namespace MHelper
         }
 
         // ---- helpers ----
+
+        /// <summary>An entry header: "=== yyyy-MM-dd HH:mm:ss | M-Helper " at the start of a line.</summary>
+        private static bool IsHeaderAt(string all, int i)
+        {
+            if (i < 0 || (i > 0 && all[i - 1] != '\n')) return false;
+            const string Stamp = "yyyy-MM-dd HH:mm:ss";
+            int p = i + EntryStart.Length;
+            if (p + Stamp.Length + 12 > all.Length) return false;
+            DateTime ignored;
+            return DateTime.TryParseExact(all.Substring(p, Stamp.Length), Stamp, CultureInfo.InvariantCulture, DateTimeStyles.None, out ignored)
+                && string.CompareOrdinal(all, p + Stamp.Length, " | M-Helper ", 0, 12) == 0;
+        }
 
         private static string ThreadLabel()
         {

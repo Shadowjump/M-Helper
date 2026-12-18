@@ -1273,6 +1273,8 @@ namespace MHelper
                 try { _settings.MarkCleanShutdown(); } catch { }
                 if (m.Msg == WM_ENDSESSION) CrashLog.MarkCleanExit();   // Windows may end the process before Main returns
             }
+            // The shutdown was cancelled (another program refused it): M-Helper keeps running as before.
+            else if (m.Msg == WM_ENDSESSION) _windowsEnding = false;
             base.WndProc(ref m);
         }
 
