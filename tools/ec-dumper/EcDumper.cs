@@ -25,6 +25,8 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Read-only hardware dump for M-Helper development")]
 [assembly: AssemblyVersion("1.1.0.0")]
 [assembly: AssemblyFileVersion("1.1.0.0")]
+// Runs elevated, often from Downloads: native DLLs only from System32, never a planted copy next to the exe.
+[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
 
 namespace MHelperEcDump
 {
@@ -561,7 +563,7 @@ namespace MHelperEcDump
 
         private static byte[] Download()
         {
-            ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
+            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
             var req = (HttpWebRequest)WebRequest.Create(Url);
             req.Method = "GET";
             req.UserAgent = "M-Helper-EC-Dump/1.1";
@@ -573,6 +575,9 @@ namespace MHelperEcDump
             {
                 if (!string.Equals(resp.ResponseUri.Scheme, "https", StringComparison.OrdinalIgnoreCase))
                     throw new InvalidOperationException("The download was redirected to a non-HTTPS address.");
+                string host = resp.ResponseUri.Host.ToLowerInvariant();
+                if (host != "github.com" && !host.EndsWith(".githubusercontent.com", StringComparison.Ordinal))
+                    throw new InvalidOperationException("The download was redirected away from GitHub.");
                 if (resp.ContentLength > MaxBytes) throw new InvalidOperationException("The download is larger than expected.");
                 using (Stream st = resp.GetResponseStream())
                 using (var ms = new MemoryStream())
@@ -669,7 +674,7 @@ namespace MHelperEcDump
                 // Can't open it (e.g. created by a service with a stricter DACL): don't read unlocked next to that program.
                 try { mtx = new Mutex(false, @"Global\Access_EC"); }
                 catch (UnauthorizedAccessException) { problem = "Another program holds the EC lock (Global\\Access_EC) and it can't be opened."; w.WriteLine("  Skipped: {0}", problem); return false; }
-                catch { mtx = null; }
+                catch (Exception ex) { problem = "The EC lock (Global\\Access_EC) can't be opened (" + ex.Message + ")."; w.WriteLine("  Skipped: {0}", problem); return false; }
                 if (mtx != null)
                 {
                     try { held = mtx.WaitOne(3000); }

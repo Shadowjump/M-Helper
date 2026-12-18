@@ -10,7 +10,8 @@ import sys
 def parse(src):
     nc = re.sub(r'/\*.*?\*/', '', src, flags=re.S)
     fw = {}
-    for m in re.finditer(r'static const char \*(ALLOWED_FW_\w+)\[\]\s*__initconst\s*=\s*\{(.*?)\};', src, re.S):
+    # nc: a firmware id inside a /* ... */ block is switched off upstream (// model notes stay, they are read below).
+    for m in re.finditer(r'static const char \*(ALLOWED_FW_\w+)\[\]\s*__initconst\s*=\s*\{(.*?)\};', nc, re.S):
         items = []
         for line in m.group(2).splitlines():
             mm = re.search(r'"([^"]+)"\s*,?\s*(?://\s*(.*))?', line)
@@ -38,9 +39,11 @@ def parse(src):
                 i += 1
                 continue
             key, j = m.group(1), m.end()
-            if body[j] == '{':
+            if j < len(body) and body[j] == '{':
                 depth, k = 0, j
                 while True:
+                    if k >= len(body):
+                        raise SystemExit('unbalanced { } after .%s' % key)
                     if body[k] == '{':
                         depth += 1
                     elif body[k] == '}':

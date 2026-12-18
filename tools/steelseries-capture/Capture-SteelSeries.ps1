@@ -75,10 +75,11 @@ Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue | Where-Object { $_.Ins
     ForEach-Object { "  " + ($_.InstanceId -replace '\\[^\\]*$', '') + "  " + $_.Class } | Sort-Object -Unique | Out-File $log -Append -Encoding ascii
 "" | Out-File $log -Append -Encoding ascii
 
-# Keep: control requests the PC sends (SET_REPORT feature reports) + interrupt OUT reports (HID output).
-# Drop: everything devices send back (keystrokes, mouse, touchpad, descriptor / serial-number replies) and bulk /
+# Keep: control requests the PC sends (SET_REPORT feature reports) + interrupt OUT reports (HID output) + SteelSeries
+# device descriptors (vendor / product id only: decode_capture.py finds the keyboard by them; no serial number in it).
+# Drop: everything else devices send back (keystrokes, mouse, touchpad, string / serial-number replies) and bulk /
 # isochronous traffic (USB drives, network adapters, cameras, audio).
-$keepFilter = '(usb.transfer_type == 0x02 && usb.bmRequestType.direction == 0) || (usb.transfer_type == 0x01 && usb.endpoint_address.direction == 0)'
+$keepFilter = '(usb.transfer_type == 0x02 && usb.bmRequestType.direction == 0) || (usb.transfer_type == 0x01 && usb.endpoint_address.direction == 0) || (usb.transfer_type == 0x02 && usb.bDescriptorType == 0x01 && usb.idVendor == 0x1038)'
 $setReport = 'usbhid.setup.bRequest == 0x09'
 
 $steps = @(
@@ -100,6 +101,9 @@ Say 'Type S instead of Enter to skip a step GG does not have.' 'Cyan'
 Pause-Enter 'Open SteelSeries GG on the keyboard lighting page, then press Enter'
 
 $summary = @()
+$p = $null
+# Ctrl+C mid-step: the finally below still stops tshark and deletes the unfiltered capture (it holds keystrokes).
+try {
 foreach ($s in $steps) {
     Say ''
     Say ("STEP " + $s.n + ": " + $s.t) 'Yellow'
@@ -115,7 +119,7 @@ foreach ($s in $steps) {
     Say "Capturing for $Seconds s: do the step in GG now (mouse only)." 'Green'
     for ($k = $Seconds; $k -gt 0; $k--) { Write-Host -NoNewline "$k "; Start-Sleep 1 }
     Write-Host ''
-    if (-not $p.WaitForExit(15000)) { try { $p.Kill() } catch { } }
+    if (-not $p.WaitForExit(15000)) { try { $p.Kill(); $p.WaitForExit(3000) | Out-Null } catch { } }   # let it release the file
 
     $kept = Join-Path $out ($s.n + '.pcapng')
     $count = '?'
@@ -141,6 +145,10 @@ foreach ($s in $steps) {
     $what = Read-Host 'What did the keyboard do? (one line, Enter to skip)'
     "$($s.n): start $start UTC, $count | $($s.t) | tester: $what" | Out-File $log -Append -Encoding ascii
     $summary += "$($s.n): $count"
+}
+} finally {
+    if ($p -and -not $p.HasExited) { try { $p.Kill(); $p.WaitForExit(3000) | Out-Null } catch { } }
+    Remove-Item (Join-Path $work '*-raw.pcapng') -Force -ErrorAction SilentlyContinue
 }
 
 # --- Zip to the Desktop ---
