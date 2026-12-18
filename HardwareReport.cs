@@ -203,6 +203,25 @@ namespace MHelper
             }
             w.WriteLine();
 
+            // #20: which graphics DLLs the overlay saw in the game, and every CPU usage source side by side.
+            w.WriteLine("[In-game overlay]");
+            Section(w, () =>
+            {
+                string game = OvlApiDetector.LastDiag, cpuGame = OvlSampler.GameCpuDiag;
+                w.WriteLine("  Last game     : {0}", game.Length > 0 ? game : "none seen by this M-Helper process");
+                w.WriteLine("  CPU in game   : {0}", cpuGame.Length > 0
+                    ? string.Format(CultureInfo.InvariantCulture, "{0} ({1:0} s ago)", cpuGame, (DateTime.Now - OvlSampler.GameCpuAt).TotalSeconds)
+                    : "no game in front with the overlay on, in this M-Helper process");
+                byte[] cores = null;
+                OvlCpuMeter.PerCore(ref cores);
+                OvlCpuMeter m = new OvlCpuMeter();
+                try { System.Threading.Thread.Sleep(1000); m.Read(); }
+                finally { m.Close(); }
+                w.WriteLine("  CPU now (1 s) : {0}", OvlCpuMeter.LastDiag);
+                w.WriteLine("  Per thread    : {0}", OvlCpuMeter.PerCore(ref cores));
+            });
+            w.WriteLine();
+
             string crashEntry;
             CrashLog.DescribeLast(out crashEntry);
             if (crashEntry != null)

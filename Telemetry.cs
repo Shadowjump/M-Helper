@@ -109,6 +109,47 @@ namespace MHelper
             finally { Marshal.FreeHGlobal(p); }
         }
 
+        // Present timestamps per pid for the in-game overlay's FPS (only while TimesWanted). The FPS is frames over the
+        // time they span, so it no longer depends on when ETW hands a batch over: counting presents per overlay tick
+        // with 200 ms batches swung 55-62 on a locked 60 (porkmanager #20, RTSS steady 60).
+        // ProcessTrace without PROCESS_TRACE_MODE_RAW_TIMESTAMP gives the timestamp as FILETIME (100 ns, UTC).
+        private volatile bool _timesWanted;
+        private sealed class Stamps { public readonly Queue<long> Q = new Queue<long>(); public long Last; }
+        private readonly Dictionary<uint, Stamps> _times = new Dictionary<uint, Stamps>();
+        private const long KeepTicks = 20000000;   // 2 s
+
+        public bool TimesWanted
+        {
+            get { return _timesWanted; }
+            set { lock (_lk) { _timesWanted = value; if (!value) _times.Clear(); } }
+        }
+
+        /// <summary>FPS of a process from its present timestamps over the last ~1 s (null: too few, or none for 1.5 s).</summary>
+        public double? FpsOf(uint pid)
+        {
+            long[] a;
+            lock (_lk)
+            {
+                Stamps t;
+                if (!_times.TryGetValue(pid, out t) || t.Q.Count < 2) return null;
+                a = t.Q.ToArray();
+            }
+            long last = a[a.Length - 1];
+            long age = DateTime.UtcNow.ToFileTimeUtc() - last;
+            // Stopped presenting (loading / paused). An age that makes no sense means the stamps are not UTC FILETIME:
+            // skip the check rather than lose the FPS.
+            if (age > 15000000 && age < 36000000000L) return null;
+            const long Window = 10000000;   // 1 s, like RivaTuner's default averaging
+            int i = a.Length - 1;
+            while (i > 0 && last - a[i - 1] <= Window) i--;
+            int frames = a.Length - 1 - i;
+            if (frames < 2) i = 0;   // under ~2 FPS: use the whole 2 s kept
+            frames = a.Length - 1 - i;
+            long span = last - a[i];
+            if (frames < 1 || span <= 0) return null;
+            return frames * 1e7 / span;
+        }
+
         private void OnEvent(IntPtr r)
         {
             try
@@ -117,6 +158,23 @@ namespace MHelper
                 uint pid = (uint)Marshal.ReadInt32(r, 12);
                 lock (_lk)
                 {
+                    if (_timesWanted)
+                    {
+                        long ts = Marshal.ReadInt64(r, 16);
+                        Stamps t;
+                        if (!_times.TryGetValue(pid, out t))
+                        {
+                            if (_times.Count >= 64) _times.Clear();   // pids of closed programs
+                            t = new Stamps();
+                            _times[pid] = t;
+                        }
+                        if (ts >= t.Last)
+                        {
+                            t.Q.Enqueue(ts);
+                            t.Last = ts;
+                            while (t.Q.Count > 1 && (ts - t.Q.Peek() > KeepTicks || t.Q.Count > 4096)) t.Q.Dequeue();
+                        }
+                    }
                     foreach (Dictionary<uint, int> d in _consumers.Values)
                     {
                         int c;
@@ -189,7 +247,7 @@ namespace MHelper
 
                 _exitHandler = delegate { Stop(); };
                 AppDomain.CurrentDomain.ProcessExit += _exitHandler;
-                lock (_lk) { foreach (Dictionary<uint, int> d in _consumers.Values) d.Clear(); }
+                lock (_lk) { foreach (Dictionary<uint, int> d in _consumers.Values) d.Clear(); _times.Clear(); }
                 _running = true;
                 return true;
             }
@@ -263,9 +321,16 @@ namespace MHelper
         }
     }
 
-    // ---- Total CPU usage: PDH "% Processor Time" (busy time, like RivaTuner / Afterburner), GetSystemTimes fallback ----
-    // Not "% Processor Utility": that one is scaled by clock / base clock, so a boosting CPU reads ~2x its busy time
+    // ---- Total CPU usage: busy time, like RTSS / Afterburner ----
+    // Not "% Processor Utility" alone: it is scaled by clock / base clock, so a boosting CPU reads ~2x its busy time
     // (A18 9955HX in a game 12-16: Utility 85-97 % while the cores were ~40 % busy, Performance counter 213 %).
+    // "% Processor Time" (and GetSystemTimes, same idle accounting) is busy time, but it read 1-2 % on porkmanager's
+    // i7-12700H in a game while HWiNFO showed 14-15 % (#20). Suspected (not proven): Windows 11 22H2+ idle accounting,
+    // reported on HWiNFO / AIDA64 forums. So also Utility / Performance: clock-scaled usage with the clock scale taken
+    // back out, from another source. Healthy machines keep Time (A18 12-16: ratio 85-97 / 2.13 = 40-45 vs Time 35-44;
+    // 9800X3D here: bursts of Time 3.6 / Utility 8.6 never reach the switch). The ratio is shown only after it was far
+    // above Time for SwitchReads reads in a row, and Time comes back after as many reads that are not.
+    // Every value of the last read is kept for the hardware report.
     internal sealed class OvlCpuMeter
     {
         [DllImport("kernel32.dll")] private static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
@@ -275,14 +340,49 @@ namespace MHelper
         [DllImport("pdh.dll")] private static extern uint PdhCloseQuery(IntPtr q);
         [StructLayout(LayoutKind.Sequential)] private struct FMT { public uint status; public double v; }
         [DllImport("pdh.dll")] private static extern uint PdhGetFormattedCounterValue(IntPtr c, uint fmt, out uint type, out FMT val);
+        [DllImport("ntdll.dll")] private static extern int NtQuerySystemInformation(int cls, byte[] buf, int len, out int ret);
 
-        private IntPtr _q, _c, _pw;
-        private bool _pwOk;
+        /// <summary>Busy % of each logical processor over the time since the previous call (SystemProcessorPerformanceInformation:
+        /// idle, kernel incl. idle, user; 48 bytes each). Report only: the same idle accounting as Time, per thread like HWiNFO's rows.</summary>
+        internal static string PerCore(ref byte[] prev)
+        {
+            try
+            {
+                int n = Environment.ProcessorCount;
+                byte[] b = new byte[48 * n];
+                int got;
+                if (NtQuerySystemInformation(8, b, b.Length, out got) != 0) return "unavailable";
+                byte[] p = prev;
+                prev = b;
+                if (p == null || p.Length != b.Length) return "";
+                StringBuilder sb = new StringBuilder();
+                double sum = 0;
+                for (int i = 0; i < n; i++)
+                {
+                    long idle = BitConverter.ToInt64(b, i * 48) - BitConverter.ToInt64(p, i * 48);
+                    long tot = BitConverter.ToInt64(b, i * 48 + 8) - BitConverter.ToInt64(p, i * 48 + 8) + BitConverter.ToInt64(b, i * 48 + 16) - BitConverter.ToInt64(p, i * 48 + 16);
+                    double v = tot > 0 ? Math.Max(0, Math.Min(100, (tot - idle) * 100.0 / tot)) : 0;
+                    sum += v;
+                    sb.Append(i == 0 ? "" : " ").Append(((int)Math.Round(v)).ToString(System.Globalization.CultureInfo.InvariantCulture));
+                }
+                return string.Format(System.Globalization.CultureInfo.InvariantCulture, "mean {0:0.0} | {1}", sum / n, sb);
+            }
+            catch { return "unavailable"; }
+        }
+
+        private IntPtr _q, _c, _pw, _util, _perf;
+        private bool _pwOk, _ratioOk;
 
         /// <summary>CPU package power from Windows' built-in energy meter (RAPL, works on AMD and Intel), or null.</summary>
         public double? PowerW;
         private bool _pdhOk;
         private long _i0, _k0, _u0;
+        private const int SwitchReads = 5;
+        private int _streak;          // reads in a row that disagree with the source in use
+        private bool _useRatio;
+
+        /// <summary>Last read of every source, for the hardware report ("" before the first read).</summary>
+        public static volatile string LastDiag = "";
 
         public OvlCpuMeter()
         {
@@ -294,6 +394,8 @@ namespace MHelper
                     {
                         _pdhOk = true;
                         _pwOk = PdhAddEnglishCounterW(_q, @"\Energy Meter(RAPL_Package0_PKG)\Power", IntPtr.Zero, out _pw) == 0;
+                        _ratioOk = PdhAddEnglishCounterW(_q, @"\Processor Information(_Total)\% Processor Utility", IntPtr.Zero, out _util) == 0
+                            && PdhAddEnglishCounterW(_q, @"\Processor Information(_Total)\% Processor Performance", IntPtr.Zero, out _perf) == 0;
                         PdhCollectQueryData(_q);
                     }
                     else { PdhCloseQuery(_q); _q = IntPtr.Zero; }
@@ -303,34 +405,60 @@ namespace MHelper
             GetSystemTimes(out _i0, out _k0, out _u0);
         }
 
+        private static double? Get(IntPtr c, bool noCap)
+        {
+            uint ty; FMT f;
+            if (c == IntPtr.Zero) return null;
+            uint rc = PdhGetFormattedCounterValue(c, 0x200 | (noCap ? 0x8000u : 0u), out ty, out f);   // DOUBLE (| NOCAP100)
+            if (rc == 0 && (f.status == 0 || f.status == 1) && !double.IsNaN(f.v) && !double.IsInfinity(f.v)) return f.v;
+            return null;
+        }
+
+        /// <summary>Which value Read() returns: Time, unless it stayed far below Utility / Performance (see the class note).</summary>
+        internal double? Pick(double? time, double? util, double? perf, double? sysTimes, out string source)
+        {
+            double? ratio = util.HasValue && perf.HasValue && perf.Value >= 5 ? util.Value * 100.0 / perf.Value : (double?)null;
+            double? busy = time ?? sysTimes;
+            bool timeLow = ratio.HasValue && (!busy.HasValue || ratio.Value >= busy.Value * 2 + 5);
+            if (!ratio.HasValue) { _useRatio = false; _streak = 0; }
+            else if (timeLow != _useRatio) { if (++_streak >= SwitchReads || !busy.HasValue) { _useRatio = timeLow; _streak = 0; } }
+            else _streak = 0;
+            source = _useRatio ? "Utility/Performance" : time.HasValue ? "Time" : "GetSystemTimes";
+            return _useRatio ? ratio : busy;
+        }
+
         public double? Read()
         {
-            double? v = null;
+            double? time = null, util = null, perf = null;
             if (_pdhOk)
             {
                 try
                 {
                     PdhCollectQueryData(_q);
-                    uint ty; FMT f;
-                    uint rc = PdhGetFormattedCounterValue(_c, 0x200, out ty, out f);
-                    if (rc == 0 && (f.status == 0 || f.status == 1) && !double.IsNaN(f.v)) v = f.v;
+                    time = Get(_c, false);
+                    if (_ratioOk) { util = Get(_util, true); perf = Get(_perf, true); }
                     PowerW = null;
-                    if (_pwOk && PdhGetFormattedCounterValue(_pw, 0x200, out ty, out f) == 0 && (f.status == 0 || f.status == 1) && f.v > 0 && f.v < 1000000)
-                        PowerW = f.v / 1000.0;   // milliwatts
+                    double? pw = _pwOk ? Get(_pw, true) : null;
+                    if (pw.HasValue && pw.Value > 0 && pw.Value < 1000000) PowerW = pw.Value / 1000.0;   // milliwatts
                 }
                 catch { }
             }
             long i1, k1, u1;
             GetSystemTimes(out i1, out k1, out u1);
-            if (v == null)
-            {
-                double tot = (k1 - _k0) + (u1 - _u0), idle = i1 - _i0;
-                if (tot > 0) v = (tot - idle) * 100.0 / tot;
-            }
+            double? sys = null;
+            double tot = (k1 - _k0) + (u1 - _u0), idle = i1 - _i0;
+            if (tot > 0) sys = (tot - idle) * 100.0 / tot;
             _i0 = i1; _k0 = k1; _u0 = u1;
+            string src;
+            double? v = Pick(time, util, perf, sys, out src);
+            LastDiag = string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                "Time {0} | Utility {1} | Performance {2} | GetSystemTimes {3} -> {4} ({5})",
+                F(time), F(util), F(perf), F(sys), F(v), src);
             if (v == null) return null;
             return Math.Max(0.0, Math.Min(100.0, v.Value));
         }
+
+        private static string F(double? v) { return v.HasValue ? v.Value.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) : "-"; }
 
         public void Close()
         {
@@ -472,6 +600,11 @@ namespace MHelper
     }
 
     // ---- Graphics API of a process from its loaded modules, cached per pid ----
+    // A loaded DLL is not proof of use: overlays, capture tools and drivers load d3d12.dll / vulkan-1.dll / d3d9.dll into
+    // games that never draw with them (porkmanager #20: STALKER Anomaly, DX11, showed "DX12"; RTSS said Direct3D11).
+    // D3D12Core.dll is loaded only when a D3D12 device is created (checked 12-18 on Windows 11 with RTSS injected:
+    // LoadLibrary("d3d12.dll") alone does not load it; a DX11 app with a swap chain loads neither). Unclear cases
+    // return "" and the overlay shows "FPS": a wrong label is worse than none.
     internal sealed class OvlApiDetector
     {
         [DllImport("kernel32.dll")] private static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
@@ -483,50 +616,71 @@ namespace MHelper
         private readonly Dictionary<uint, Entry> _cache = new Dictionary<uint, Entry>();
         private int _cacheAt;
 
-        public string Get(uint pid)
+        // Before Windows 11 / the Agility SDK, d3d12.dll held the whole runtime and there is no D3D12Core.dll.
+        private static readonly bool HasD3D12Core = File.Exists(Path.Combine(Environment.SystemDirectory, "D3D12Core.dll"));
+
+        /// <summary>Last game seen by the overlay in this process (for the hardware report): name, modules, API chosen.</summary>
+        public static volatile string LastDiag = "";
+
+        public string Get(uint pid, string name)
         {
             // Windows reuses process ids: forget results after 30 s (same as GameWatcher).
             int nowTick = Environment.TickCount;
             if (_cache.Count == 0 || unchecked(nowTick - _cacheAt) > 30000) { _cache.Clear(); _cacheAt = nowTick; }
             Entry e;
             DateTime now = DateTime.UtcNow;
-            if (_cache.TryGetValue(pid, out e) && (e.Api.Length > 0 || now < e.Next)) return e.Api;
-            string api = Detect(pid);
+            if (_cache.TryGetValue(pid, out e) && now < e.Next) return e.Api;
+            string mods;
+            string api = Detect(pid, out mods);
             if (_cache.Count > 64) _cache.Clear();
-            _cache[pid] = new Entry { Api = api, Next = now.AddSeconds(4) };   // empty result is retried (modules load late / access denied)
+            // Modules load late (a launcher, a renderer picked after the menu): look again every 10 s, every 4 s while unknown.
+            _cache[pid] = new Entry { Api = api, Next = now.AddSeconds(api.Length > 0 ? 10 : 4) };
+            if (mods != null) LastDiag = string.Format("{0} (pid {1}): {2} -> {3}", name.Length > 0 ? name : "?", pid, mods.Length > 0 ? mods : "no graphics DLL seen", api.Length > 0 ? api : "FPS (unclear)");
             return api;
         }
 
-        private static string Detect(uint pid)
+        /// <summary>The API label from the graphics DLLs a process has loaded (lower-case base names).</summary>
+        internal static string Decide(ICollection<string> m, bool hasCoreDll)
         {
+            bool d12 = hasCoreDll ? m.Contains("d3d12core.dll") : m.Contains("d3d12.dll");
+            bool d11 = m.Contains("d3d11.dll"), on12 = m.Contains("d3d11on12.dll");
+            bool vk = m.Contains("vulkan-1.dll"), d9 = m.Contains("d3d9.dll"), gl = m.Contains("opengl32.dll");
+            if (d12 && (!d11 || on12) && !vk) return "DX12";   // 11on12 = a DX12 game drawing some parts with D3D11
+            if (vk && !d12) return "Vulkan";                    // also DXVK (its own d3d11.dll on Vulkan), as RTSS shows it
+            if (d11 && !d12) return "DX11";
+            if (d12 || d11) return "";                          // D3D12 device next to D3D11 / Vulkan: can't tell which draws
+            if (d9) return "DX9";
+            if (gl) return "OpenGL";
+            return "";
+        }
+
+        private static string Detect(uint pid, out string mods)
+        {
+            mods = null;
             IntPtr h = IntPtr.Zero;
             try
             {
                 h = OpenProcess(0x0410, false, pid);   // QUERY_INFORMATION | VM_READ
                 if (h == IntPtr.Zero) return "";
-                IntPtr[] mods = new IntPtr[1024];
+                IntPtr[] list = new IntPtr[1024];
                 int needed;
-                if (!EnumProcessModulesEx(h, mods, mods.Length * IntPtr.Size, out needed, 0x03)) return "";   // LIST_MODULES_ALL
-                int n = Math.Min(mods.Length, needed / IntPtr.Size);
-                bool d12 = false, vk = false, d11 = false, d9 = false, gl = false;
+                if (!EnumProcessModulesEx(h, list, list.Length * IntPtr.Size, out needed, 0x03)) return "";   // LIST_MODULES_ALL
+                int n = Math.Min(list.Length, needed / IntPtr.Size);
+                HashSet<string> found = new HashSet<string>();
                 StringBuilder sb = new StringBuilder(260);
                 for (int i = 0; i < n; i++)
                 {
                     sb.Length = 0;
-                    if (GetModuleBaseNameW(h, mods[i], sb, 260) == 0) continue;
+                    if (GetModuleBaseNameW(h, list[i], sb, 260) == 0) continue;
                     string nm = sb.ToString().ToLowerInvariant();
-                    if (nm == "d3d12.dll") d12 = true;
-                    else if (nm == "vulkan-1.dll") vk = true;
-                    else if (nm == "d3d11.dll") d11 = true;
-                    else if (nm == "d3d9.dll") d9 = true;
-                    else if (nm == "opengl32.dll") gl = true;
+                    if (nm == "d3d12.dll" || nm == "d3d12core.dll" || nm == "d3d11.dll" || nm == "d3d11on12.dll" || nm == "vulkan-1.dll"
+                        || nm == "d3d9.dll" || nm == "opengl32.dll" || nm == "dxgi.dll")
+                        found.Add(nm);
                 }
-                if (d12) return "DX12";
-                if (vk) return "Vulkan";
-                if (d11) return "DX11";
-                if (d9) return "DX9";
-                if (gl) return "OpenGL";
-                return "";
+                List<string> sorted = new List<string>(found);
+                sorted.Sort(StringComparer.Ordinal);
+                mods = string.Join(" ", sorted.ToArray());
+                return Decide(found, HasD3D12Core);
             }
             catch { return ""; }
             finally { if (h != IntPtr.Zero) CloseHandle(h); }
@@ -570,6 +724,10 @@ namespace MHelper
         /// <summary>The in-game overlay shows a GPU item. Off: no NVML at all while gaming with only CPU / RAM / FPS rows.</summary>
         public bool GameGpu = true;
 
+        /// <summary>CPU sources at the last tick with a game in front (hardware report; the report is saved after alt-tab).</summary>
+        public static volatile string GameCpuDiag = "";
+        public static DateTime GameCpuAt;
+
         public bool Started { get { return _started; } }
         public string EtwError { get { return _etw.Error; } }
         public bool EtwRunning { get { return _etw.IsRunning; } }
@@ -580,8 +738,8 @@ namespace MHelper
             if (want == _wantFps) return;
             _wantFps = want;
             if (!_started) return;
-            if (want) { _etwId = _etw.Acquire(); _win.Clear(); }
-            else { _etw.Release(_etwId); _etwId = 0; _win.Clear(); }
+            if (want) { _etwId = _etw.Acquire(); _win.Clear(); _etw.TimesWanted = _etwId != 0; }
+            else { _etw.TimesWanted = false; _etw.Release(_etwId); _etwId = 0; _win.Clear(); }
         }
 
         public void Start()
@@ -591,6 +749,7 @@ namespace MHelper
             _cpu = new OvlCpuMeter();
             _win.Clear();
             _etwId = _wantFps ? _etw.Acquire() : 0;
+            _etw.TimesWanted = _etwId != 0;
             _sw = Stopwatch.StartNew();
             _last = 0;
         }
@@ -599,6 +758,7 @@ namespace MHelper
         {
             if (!_started) return;
             _started = false;
+            if (_etwId != 0) _etw.TimesWanted = false;
             _etw.Release(_etwId);
             _etwId = 0;
             if (_gpu.NvmlActive && _gpu.PowerState() == 1) _gpu.Shutdown();   // asleep: stays open for the next Start (closing would wake it)
@@ -690,11 +850,16 @@ namespace MHelper
             if (game != 0)
             {
                 s.GamePid = (int)game;
-                s.Fps = fps;
-                s.Api = _api.Get(game);
+                // Presents per tick only pick the game; the shown FPS comes from the present timestamps (see OvlEtwFps).
+                s.Fps = _etw.FpsOf(game) ?? fps;
+                s.Api = _api.Get(game, NameOf(game));
             }
 
-            if (_cpu != null) { s.CpuPercent = _cpu.Read(); s.CpuPowerW = _cpu.PowerW; }
+            if (_cpu != null)
+            {
+                s.CpuPercent = _cpu.Read(); s.CpuPowerW = _cpu.PowerW;
+                if (game != 0 && game == fg) { GameCpuDiag = OvlCpuMeter.LastDiag; GameCpuAt = DateTime.Now; }
+            }
 
             // GPU: only with a game in front (the in-game overlay draws nothing for a background presenter) or for the
             // desktop overlay, and only while the dGPU is awake (D0). A18 Hybrid 12-16: the idle card wakes by itself for
