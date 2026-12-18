@@ -390,7 +390,7 @@ namespace MHelper
                     cardRyzen.Controls.AddRange(new Control[] { btnP1, btnP2, btnP3, btnP4 });
 
                     cy += S(36);
-                    _chkCo = new CheckBox { Text = L.T("Sustained Watt Limit (PL1)"), ForeColor = TextPrimary, Location = new Point(cpad, cy), AutoSize = true, UseMnemonic = false };
+                    _chkCo = new DarkCheckBox { Text = L.T("Sustained Watt Limit (PL1)"), ForeColor = TextPrimary, Location = new Point(cpad, cy), AutoSize = true, UseMnemonic = false };
                     _lblCoVal = new Label { Text = "45 W", Font = UiFonts.Semibold90, ForeColor = AccentBlue, TextAlign = ContentAlignment.TopRight, Location = new Point(w - S(84), cy), Size = new Size(S(72), S(18)), UseMnemonic = false };
                     _sldCo = new ModernSlider(IntelMsrController.MinPl1W, IntelMsrController.MaxPl1W, 45, 1, AccentBlue)
                     {
@@ -407,7 +407,7 @@ namespace MHelper
                     cardRyzen.Controls.AddRange(new Control[] { _chkCo, _lblCoVal, _sldCo });
 
                     cy += S(48);
-                    _chkTdp = new CheckBox { Text = L.T("Turbo Burst Limit (PL2)"), ForeColor = TextPrimary, Location = new Point(cpad, cy), AutoSize = true, UseMnemonic = false };
+                    _chkTdp = new DarkCheckBox { Text = L.T("Turbo Burst Limit (PL2)"), ForeColor = TextPrimary, Location = new Point(cpad, cy), AutoSize = true, UseMnemonic = false };
                     _lblTdpVal = new Label { Text = "65 W", Font = UiFonts.Semibold90, ForeColor = AccentAmber, TextAlign = ContentAlignment.TopRight, Location = new Point(w - S(84), cy), Size = new Size(S(72), S(18)), UseMnemonic = false };
                     _sldTdp = new ModernSlider(IntelMsrController.MinPl2W, IntelMsrController.MaxPl2W, 65, 1, AccentAmber)
                     {
@@ -424,7 +424,7 @@ namespace MHelper
                     cardRyzen.Controls.AddRange(new Control[] { _chkTdp, _lblTdpVal, _sldTdp });
 
                     cy += S(48);
-                    _chkTemp = new CheckBox { Text = L.T("CPU Temp Limit (PROCHOT / TCC)"), ForeColor = TextPrimary, Location = new Point(cpad, cy), AutoSize = true, UseMnemonic = false };
+                    _chkTemp = new DarkCheckBox { Text = L.T("CPU Temp Limit (PROCHOT / TCC)"), ForeColor = TextPrimary, Location = new Point(cpad, cy), AutoSize = true, UseMnemonic = false };
                     _lblTempVal = new Label { Text = "85 °C", Font = UiFonts.Semibold90, ForeColor = AccentGreen, TextAlign = ContentAlignment.TopRight, Location = new Point(w - S(84), cy), Size = new Size(S(72), S(18)), UseMnemonic = false };
                     _sldTemp = new ModernSlider(IntelMsrController.MinTempC, IntelMsrController.MaxTempC, 85, 1, AccentGreen)
                     {
@@ -441,8 +441,8 @@ namespace MHelper
                     cardRyzen.Controls.AddRange(new Control[] { _chkTemp, _lblTempVal, _sldTemp });
 
                     cy += S(48);
-                    _chkUv = new CheckBox { Text = L.T("CPU Undervolt (experimental)"), ForeColor = TextPrimary, Location = new Point(cpad, cy), AutoSize = true, UseMnemonic = false };
-                    _chkUvLink = new CheckBox { Text = L.T("Cache same as core"), ForeColor = TextMuted, Font = UiFonts.Regular80, AutoSize = true, Checked = true, UseMnemonic = false };
+                    _chkUv = new DarkCheckBox { Text = L.T("CPU Undervolt (experimental)"), ForeColor = TextPrimary, Location = new Point(cpad, cy), AutoSize = true, UseMnemonic = false };
+                    _chkUvLink = new DarkCheckBox { Text = L.T("Cache same as core"), ForeColor = TextMuted, Font = UiFonts.Regular80, AutoSize = true, Checked = true, UseMnemonic = false };
                     _chkUvLink.Location = new Point(w - cpad - _chkUvLink.PreferredSize.Width, cy + S(2));
                     int uvLblW = Math.Max(S(46), S(8) + Math.Max(
                         TextRenderer.MeasureText(L.T("Core"), UiFonts.Regular80).Width,
@@ -513,7 +513,7 @@ namespace MHelper
                     cardRyzen.Controls.AddRange(new Control[] { btnP1, btnP2, btnP3, btnP4 });
 
                     cy += S(36);
-                    _chkCo = new CheckBox { Text = L.T("All-Core Undervolt (CO)"), ForeColor = TextPrimary, Location = new Point(cpad, cy), AutoSize = true, UseMnemonic = false };
+                    _chkCo = new DarkCheckBox { Text = L.T("All-Core Undervolt (CO)"), ForeColor = TextPrimary, Location = new Point(cpad, cy), AutoSize = true, UseMnemonic = false };
                     _lblCoVal = new Label { Text = "-25", Font = UiFonts.Semibold90, ForeColor = AccentBlue, TextAlign = ContentAlignment.TopRight, Location = new Point(w - S(84), cy), Size = new Size(S(72), S(18)), UseMnemonic = false };
                     _sldCo = new ModernSlider(RyzenSmuController.MinCo, RyzenSmuController.MaxCo, -25, 1, AccentBlue)
                     {
@@ -530,7 +530,7 @@ namespace MHelper
                     cardRyzen.Controls.AddRange(new Control[] { _chkCo, _lblCoVal, _sldCo });
 
                     cy += S(48);
-                    _chkTdp = new CheckBox { Text = L.T("TDP Watt Limit (STAPM / PPT)"), ForeColor = TextPrimary, Location = new Point(cpad, cy), AutoSize = true, UseMnemonic = false };
+                    _chkTdp = new DarkCheckBox { Text = L.T("TDP Watt Limit (STAPM / PPT)"), ForeColor = TextPrimary, Location = new Point(cpad, cy), AutoSize = true, UseMnemonic = false };
                     _lblTdpVal = new Label { Text = "35 W", Font = UiFonts.Semibold90, ForeColor = AccentAmber, TextAlign = ContentAlignment.TopRight, Location = new Point(w - S(84), cy), Size = new Size(S(72), S(18)), UseMnemonic = false };
                     _sldTdp = new ModernSlider(RyzenSmuController.MinTdpW, RyzenSmuController.MaxTdpW, 35, 1, AccentAmber)
                     {
@@ -547,7 +547,7 @@ namespace MHelper
                     cardRyzen.Controls.AddRange(new Control[] { _chkTdp, _lblTdpVal, _sldTdp });
 
                     cy += S(48);
-                    _chkTemp = new CheckBox { Text = L.T("CPU Temp Limit (Tctl / cHTC)"), ForeColor = TextPrimary, Location = new Point(cpad, cy), AutoSize = true, UseMnemonic = false };
+                    _chkTemp = new DarkCheckBox { Text = L.T("CPU Temp Limit (Tctl / cHTC)"), ForeColor = TextPrimary, Location = new Point(cpad, cy), AutoSize = true, UseMnemonic = false };
                     _lblTempVal = new Label { Text = "75 °C", Font = UiFonts.Semibold90, ForeColor = AccentGreen, TextAlign = ContentAlignment.TopRight, Location = new Point(w - S(84), cy), Size = new Size(S(72), S(18)), UseMnemonic = false };
                     _sldTemp = new ModernSlider(RyzenSmuController.MinTempC, RyzenSmuController.MaxTempC, 75, 1, AccentGreen)
                     {
@@ -565,7 +565,7 @@ namespace MHelper
                 }
 
                 cy += S(50);
-                _chkAutoApply = new CheckBox { Text = L.T("Auto-apply on startup / wake (60s guard)"), ForeColor = TextMuted, Location = new Point(cpad, cy + S(4)), AutoSize = true, UseMnemonic = false };
+                _chkAutoApply = new DarkCheckBox { Text = L.T("Auto-apply on startup / wake (60s guard)"), ForeColor = TextMuted, Location = new Point(cpad, cy + S(4)), AutoSize = true, UseMnemonic = false };
                 var btnApplyRyzen = CreateButton(_isIntelMode ? L.T("Apply Intel Tuning") : L.T("Apply Ryzen Tuning"), w - S(166), cy, S(154), S(28));
                 btnApplyRyzen.BackColor = AccentRed;
                 btnApplyRyzen.FlatAppearance.BorderColor = AccentRed;
@@ -2088,7 +2088,7 @@ namespace MHelper
             var lblGpu = new Label { Text = L.T("GPU fan"), ForeColor = AccentGreen, Font = UiFonts.Semibold85, Location = new Point(x, S(52)), AutoSize = true, UseMnemonic = false };
             _lblFanGpuVal = new Label { ForeColor = AccentGreen, Font = UiFonts.Semibold85, TextAlign = ContentAlignment.TopRight, Location = new Point(pw - x - S(260), S(52)), Size = new Size(S(260), S(18)), UseMnemonic = false };
             _sldFanGpu = new ModernSlider(0, FanMax, g0, 5, AccentGreen) { BackColor = BgCard, Enabled = canEdit, Location = new Point(x - S(4), S(70)), Size = new Size(iw + S(8), S(26)) };
-            _chkFanLock = new CheckBox { Text = L.T("Lock both fans to the same speed"), ForeColor = TextPrimary, Font = UiFonts.Regular80, Location = new Point(x, S(100)), AutoSize = true, Checked = locked, Enabled = canEdit, UseMnemonic = false };
+            _chkFanLock = new DarkCheckBox { Text = L.T("Lock both fans to the same speed"), ForeColor = TextPrimary, Font = UiFonts.Regular80, Location = new Point(x, S(100)), AutoSize = true, Checked = locked, Enabled = canEdit, UseMnemonic = false };
 
             _sldFanCpu.ValueChanged += delegate { OnSepSliderMoved(_sldFanCpu, _sldFanGpu); };
             _sldFanGpu.ValueChanged += delegate { OnSepSliderMoved(_sldFanGpu, _sldFanCpu); };
@@ -2125,8 +2125,8 @@ namespace MHelper
         private void BuildCurveLinkControls(bool canEdit)
         {
             int x = _fanInnerX;
-            _chkCurveLock = new CheckBox { Text = L.T("Same curve for both fans"), ForeColor = TextPrimary, Font = UiFonts.Regular80, Location = new Point(x, S(104)), AutoSize = true, Enabled = canEdit, Checked = _settings.GetExtraBool(FanLink.KeyCurveLock, false), UseMnemonic = false };
-            _chkFollowHot = new CheckBox { Text = L.T("Both fans follow the hotter chip"), ForeColor = TextPrimary, Font = UiFonts.Regular80, AutoSize = true, Enabled = canEdit, Checked = _settings.GetExtraBool(FanLink.KeyFollowHotter, false), UseMnemonic = false };
+            _chkCurveLock = new DarkCheckBox { Text = L.T("Same curve for both fans"), ForeColor = TextPrimary, Font = UiFonts.Regular80, Location = new Point(x, S(104)), AutoSize = true, Enabled = canEdit, Checked = _settings.GetExtraBool(FanLink.KeyCurveLock, false), UseMnemonic = false };
+            _chkFollowHot = new DarkCheckBox { Text = L.T("Both fans follow the hotter chip"), ForeColor = TextPrimary, Font = UiFonts.Regular80, AutoSize = true, Enabled = canEdit, Checked = _settings.GetExtraBool(FanLink.KeyFollowHotter, false), UseMnemonic = false };
             _chkFollowHot.Location = new Point(_pnlFanCurve.Width - x - _chkFollowHot.PreferredSize.Width, S(104));
             _toolTip.SetToolTip(_chkCurveLock, L.T("The GPU fan uses the same speeds as the CPU fan (each still reacts to its own chip's temperature)."));
             _toolTip.SetToolTip(_chkFollowHot,

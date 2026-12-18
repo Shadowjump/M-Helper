@@ -138,14 +138,14 @@ namespace MHelper
             _lblMem = Caption(L.T("Memory offset"), cpad, S(86));
             _memVal = ValueText(cpad, S(86), iw);
             _sMem = Slider(d.MemMin, d.MemMax, 0, 10, sx, S(106), sw);
-            _chkLimit = new CheckBox { Text = L.T("Max clock limit"), ForeColor = TextPrimary, Location = new Point(cpad, S(140)), AutoSize = true, UseMnemonic = false };
+            _chkLimit = new DarkCheckBox { Text = L.T("Max clock limit"), ForeColor = TextPrimary, Location = new Point(cpad, S(140)), AutoSize = true, UseMnemonic = false };
             _lblLimit = new Label
             {
                 Font = UiFonts.Regular85, ForeColor = TextPrimary, AutoSize = false, TextAlign = ContentAlignment.MiddleRight,
                 Location = new Point(cpad + iw - S(120), S(140)), Size = new Size(S(120), S(20)), UseMnemonic = false
             };
             _sLimit = Slider(GpuTuning.LimitMin, GpuTuning.LimitMax, 2000, 10, sx, S(162), sw);
-            _chkStartup = new CheckBox
+            _chkStartup = new DarkCheckBox
             {
                 Text = L.T("Apply on startup and after mode changes"), ForeColor = TextPrimary,
                 Location = new Point(cpad, S(204)), AutoSize = true, UseMnemonic = false

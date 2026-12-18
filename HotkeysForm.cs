@@ -411,7 +411,7 @@ namespace MHelper
 
         private CheckBox CreateCheck(string text, int x, int y)
         {
-            return new CheckBox { Text = text, ForeColor = TextPrimary, Location = new Point(x, y), AutoSize = true, UseMnemonic = false };
+            return new DarkCheckBox { Text = text, ForeColor = TextPrimary, Location = new Point(x, y), AutoSize = true, UseMnemonic = false };
         }
 
         private Panel CreateCard(int x, int y, int w, int h, string heading)

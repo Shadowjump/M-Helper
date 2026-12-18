@@ -150,7 +150,7 @@ namespace MHelper
             if (_cats.ShowHardwareSwitches)
             {
                 var cardHw = CreateCard(pad, y, w, S(116), L.T("HARDWARE SWITCHES"));
-                _chkWebcam = new CheckBox
+                _chkWebcam = new DarkCheckBox
                 {
                     Text = L.T("Webcam Hardware Power"),
                     ForeColor = TextPrimary,
@@ -167,7 +167,7 @@ namespace MHelper
                     RefreshStateAsync();
                 };
 
-                _chkFnWinSwap = new CheckBox
+                _chkFnWinSwap = new DarkCheckBox
                 {
                     Text = L.T("Swap Fn ↔ Windows Key"),
                     ForeColor = TextPrimary,
@@ -233,7 +233,7 @@ namespace MHelper
             {
                 var cardOled = CreateCard(pad, y, w, S(196), L.T("OLED CARE"));
                 int idleMin = Math.Max(1, Math.Min(60, _settings.GetExtraInt(OledCare.KeyIdleMinutes, OledCare.DefaultIdleMinutes)));
-                _chkPixelShift = new CheckBox
+                _chkPixelShift = new DarkCheckBox
                 {
                     Text = L.T("Pixel shift after"),
                     Font = Font,   // set now: PreferredSize below places the drop-down
@@ -304,7 +304,7 @@ namespace MHelper
                     Size = new Size(w - cpad * 2, S(32)),
                     UseMnemonic = false
                 };
-                _chkShiftScreen = new CheckBox
+                _chkShiftScreen = new DarkCheckBox
                 {
                     Text = L.T("Move the whole screen, taskbar too (experimental)"),
                     ForeColor = TextPrimary,

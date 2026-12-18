@@ -222,6 +222,28 @@ namespace MHelper
     }
 
     /// <summary>
+    /// CheckBox that stays readable when greyed out. WinForms ignores ForeColor on a disabled CheckBox and
+    /// derives the text colour from the background, which is near-black on our dark windows.
+    /// </summary>
+    internal sealed class DarkCheckBox : CheckBox
+    {
+        private static readonly Color DisabledText = Color.FromArgb(128, 135, 148);
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            if (Enabled || Text.Length == 0) return;
+
+            Size glyph = CheckBoxRenderer.GetGlyphSize(e.Graphics, System.Windows.Forms.VisualStyles.CheckBoxState.UncheckedDisabled);
+            var rest = new Rectangle(glyph.Width + 3, 0, Width - glyph.Width - 3, Height - 2);   // lines up with the enabled text
+            using (var bg = new SolidBrush(BackColor)) e.Graphics.FillRectangle(bg, glyph.Width + 1, 0, Width - glyph.Width - 1, Height);
+            TextFormatFlags flags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl;
+            if (!UseMnemonic) flags |= TextFormatFlags.NoPrefix;
+            TextRenderer.DrawText(e.Graphics, Text, Font, rest, DisabledText, flags);
+        }
+    }
+
+    /// <summary>
     /// Pre-cached dual-scale (100% / 150%) shared fonts so toggling text size
     /// or opening/closing sub-forms creates zero per-open GDI font handles.
     /// </summary>
@@ -1579,7 +1601,7 @@ namespace MHelper
             y += S(22);
 
             // --- FOOTER ---
-            _chkStartup = new CheckBox
+            _chkStartup = new DarkCheckBox
             {
                 Text = L.T("Run on Startup (no UAC)"),
                 ForeColor = TextMuted,
