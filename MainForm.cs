@@ -1015,6 +1015,7 @@ namespace MHelper
                 }
                 ScheduleReapplyFnWinSwap(2500);
                 ScheduleReapplyKeyboardRgb(2500);
+                if (_rgbLive != null) _rgbLive.Resend(6000);   // after the SteelSeries re-send above and its retries
                 ApplyGpuTuningAsync(2500);   // skipped while the GPU sleeps or GPU Curve Lab owns the clocks
             }
         }
@@ -1072,7 +1073,12 @@ namespace MHelper
                     for (int attempt = 0; attempt < 4 && !IsDisposed; attempt++)
                     {
                         string ignored;
-                        if (_rgb.Apply(cur.Mode, col, cur.BrightnessPct, cur.Speed, false, out ignored)) break;
+                        if (_rgb.Apply(cur.Mode, col, cur.BrightnessPct, cur.SpeedPct, false, out ignored))
+                        {
+                            KeyboardRgbLive live = _rgbLive;
+                            if (live != null) live.Resend(0);   // the saved lighting just replaced the live one
+                            break;
+                        }
                         Thread.Sleep(2000);
                     }
                 }
@@ -1462,7 +1468,7 @@ namespace MHelper
             _btnKeyboardRgb.Click += delegate
             {
                 if (!_settings.GetCategories().ShowKeyboardRgb) return;
-                OpenSubWindow(() => new KeyboardRgbForm(_rgb, _settings, null));
+                OpenSubWindow(() => new KeyboardRgbForm(_rgb, _settings, UpdateRgbLive, _rgbLive));
             };
 
             _btnExtra = CreateToggleButton(L.T("Extra"), pad + bw2 + S(8), y, bw2, S(32));
@@ -2276,7 +2282,7 @@ namespace MHelper
                 if (_modalOpen) { FocusActiveModal(); return; }
                 if (!_settings.GetCategories().ShowKeyboardRgb) return;
                 ShowPopup();
-                OpenSubWindow(() => new KeyboardRgbForm(_rgb, _settings, null));
+                OpenSubWindow(() => new KeyboardRgbForm(_rgb, _settings, UpdateRgbLive, _rgbLive));
             });
             menu.Items.Add(_miFansPower);
             _miHotkeys = CreateTrayItem(L.T("Hotkeys..."), delegate
@@ -2901,14 +2907,15 @@ namespace MHelper
             KeyboardRgbSettings cur = _settings.GetRgbSettings();
             Color col = Color.FromArgb((cur.ColorRgb >> 16) & 0xFF, (cur.ColorRgb >> 8) & 0xFF, cur.ColorRgb & 0xFF);
             string hwErr;
-            bool ok = _rgb.Apply(KeyboardRgbMode.Off, col, cur.BrightnessPct, cur.Speed, true, out hwErr);
+            bool ok = _rgb.Apply(KeyboardRgbMode.Off, col, cur.BrightnessPct, cur.SpeedPct, true, out hwErr);
             if (!ok)
             {
                 SetStatus(L.F("Keyboard RGB error: {0}", hwErr), true);
                 return;
             }
 
-            _settings.UpdateRgbPreferences(KeyboardRgbMode.Off, cur.ColorRgb, cur.BrightnessPct, cur.Speed);
+            _settings.UpdateRgbPreferences(KeyboardRgbMode.Off, cur.ColorRgb, cur.BrightnessPct, cur.SpeedPct);
+            UpdateRgbLive();
             if (!_rgb.SavesToFlash) _settings.SetRgbSteelSeriesReapply(true); // keep it off after a restart / sleep too
             string saveErr;
             _settings.Save(out saveErr);

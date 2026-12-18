@@ -15,6 +15,7 @@ namespace MHelper
         private int _lastAc = -1;              // -1 unknown, 0 battery, 1 plugged in
         private int _modeWatchBusy;
         private FanFollowHotter _fanFollow;
+        private KeyboardRgbLive _rgbLive;
         private bool _powerModeDeferred;       // a battery / plugged-in mode was skipped while a game held the settings
 
         internal const string KeyAutoEnabled = "Auto.Enabled";
@@ -28,6 +29,7 @@ namespace MHelper
             _modeWatch = new System.Windows.Forms.Timer { Interval = 3000 };
             _modeWatch.Tick += delegate { PollShiftMode(); };
             if (_acpi != null) _fanFollow = new FanFollowHotter(_acpi, _settings);
+            if (_rgb != null && _rgb.IsSupported) _rgbLive = new KeyboardRgbLive(_rgb, _acpi, _settings);
             InitGameMode();
             UpdatePowerFeatures();   // also starts the overlay (if its category is on)
 
@@ -41,6 +43,7 @@ namespace MHelper
         private void UpdatePowerFeatures()
         {
             UpdateFanFollow();
+            UpdateRgbLive();
             UpdateGameMode();
             if (_modeWatch == null) return;
             UpdateOverlay();
@@ -55,6 +58,13 @@ namespace MHelper
             if (_modeWatch != null) { _modeWatch.Stop(); _modeWatch.Dispose(); _modeWatch = null; }
             DisposeOverlay();
             if (_fanFollow != null) { try { _fanFollow.Dispose(); } catch { } _fanFollow = null; }
+            if (_rgbLive != null) { try { _rgbLive.Dispose(); } catch { } _rgbLive = null; }
+        }
+
+        /// <summary>Starts / stops keyboard lighting that follows load or temperature, to match the settings.</summary>
+        private void UpdateRgbLive()
+        {
+            if (_rgbLive != null) { try { _rgbLive.Update(); } catch { } }
         }
 
         /// <summary>Starts / stops "both fans follow the hotter chip" to match the settings.</summary>

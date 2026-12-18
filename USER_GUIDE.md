@@ -133,7 +133,15 @@ On Intel laptops the same card shows **Intel CPU Tuning** instead. It uses the s
 
 Click **Keyboard RGB** on the main popup to configure MSI Mystic Light USB keyboards on demand (uses zero background memory when closed):
 - **Modes:** `Off`, `Static`, `Breath`, `Cycle`, or `Wave`.
-- **Colors & Sliders:** Pick from 8 quick presets or open **Custom Color...**, adjust brightness (`0%–100%`), and pick animation speed (`Slow` / `Medium` / `Fast`).
+- **Colors & Sliders:** Pick from 8 quick presets or open **Custom Color...**, adjust brightness (`0%–100%`), and set the Breath / Cycle / Wave speed (`0%` slowest – `100%` fastest).
+- **Follow the PC:** The **FOLLOW THE PC** card lets the lighting react while M-Helper runs. Each line picks what it follows: **Fixed** (the default), CPU load, GPU load, the higher of the two, CPU temperature, GPU temperature, or the hotter of the two. Its own settings appear once you pick something other than Fixed.
+  - **Effect follows** – switches to the **Busy effect** (Static, Breath, Cycle or Wave) once the load or temperature passes **Switch at**, and back to your effect when it drops a little below that again.
+  - **Speed follows** – Breath, Cycle and Wave run at the Speed slider's value when idle and at **Fastest** at full load. Set Fastest below the Speed slider to slow down under load instead.
+  - **Brightness follows** – the lighting runs at the Brightness slider's value when idle and at **Brightest** at full load. Set Brightest lower to dim under load instead.
+  - **Colour follows** – the colour moves along **Colours**, left at idle, right at full load. The default is blue, orange, red. Click a colour to change it, right-click to remove it, **+** to add one (2 to 6), or pick a preset: **Blue, orange, red** or **Blue, green, red**. The bar shows the blend, with a mark at the current colour. Wave and Cycle then run in that one colour.
+  - **Temperature range** – shown when something follows a temperature: at the low end and below, everything is at its idle end; at the high end and above, at its full end. Default `40 °C` to `90 °C`.
+  - The status line shows the readings being followed and what the keyboard shows, e.g. `Now GPU 63°C: Wave, speed 70%`.
+  - Temperatures come from the laptop's EC, like the fan curves; GPU load from Windows' GPU counters (does not wake a sleeping NVIDIA GPU). The keyboard is updated at most every 4 seconds, and only when something actually changes. These live changes are **not saved to the keyboard's flash**: after a restart, or if M-Helper is closed, the keyboard shows the effect, colour and sliders set above.
 - **Wave / Cycle colours:** By default Wave and Cycle run through the rainbow. Click **+** to use your own colours instead (up to 6). Click a colour to change it, right-click it to remove it, or click **Rainbow** to go back. With one colour, Wave runs a single-colour band across the keyboard.
 - **Per-key keyboards:** The effect covers the whole keyboard. Different colours for individual keys aren't supported yet.
 - **Quick Off:** Right-click the M-Helper tray icon and click **Keyboard RGB: Off** at any time.

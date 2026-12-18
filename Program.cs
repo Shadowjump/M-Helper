@@ -166,7 +166,7 @@ namespace MHelper
             writer.WriteLine("  M-Helper.exe --battery <50-100>                 Set EC battery charge limit");
             writer.WriteLine("  M-Helper.exe --mode <eco|balanced|extreme>");
             writer.WriteLine("  M-Helper.exe --coolerboost <on|off>");
-            writer.WriteLine("  M-Helper.exe --rgb <off|static|breath|cycle|wave> [--color=#RRGGBB] [--brightness=0..100] [--speed=slow|medium|fast]");
+            writer.WriteLine("  M-Helper.exe --rgb <off|static|breath|cycle|wave> [--color=#RRGGBB] [--brightness=0..100] [--speed=slow|medium|fast|0..100]");
             writer.WriteLine("  M-Helper.exe --ryzen [--co=-30..0] [--tdp=15..115] [--temp=65..95]");
             writer.WriteLine("  M-Helper.exe --intel [--pl1=15..175] [--pl2=15..200] [--temp=65..105] [--uv=-125..0] [--uv-cache=-125..0]");
         }
@@ -457,7 +457,7 @@ namespace MHelper
 
             Color color = Color.FromArgb(0xE1, 0x1D, 0x48);
             int brightness = 100;
-            KeyboardRgbSpeed speed = KeyboardRgbSpeed.Medium;
+            int speed = KeyboardRgbController.DefaultSpeedPct;
 
             for (int i = 2; i < args.Length; i++)
             {
@@ -483,14 +483,19 @@ namespace MHelper
                 }
                 else if (a.StartsWith("--speed=", StringComparison.OrdinalIgnoreCase))
                 {
-                    switch (a.Substring(8).ToLowerInvariant())
+                    string sv = a.Substring(8).ToLowerInvariant();
+                    switch (sv)
                     {
-                        case "slow": speed = KeyboardRgbSpeed.Slow; break;
-                        case "medium": case "med": speed = KeyboardRgbSpeed.Medium; break;
-                        case "fast": speed = KeyboardRgbSpeed.Fast; break;
+                        case "slow": speed = 0; break;
+                        case "medium": case "med": speed = 50; break;
+                        case "fast": speed = 100; break;
                         default:
-                            Console.Error.WriteLine("ERROR: --speed must be: slow | medium | fast");
-                            return 2;
+                            if (!int.TryParse(sv, NumberStyles.Integer, CultureInfo.InvariantCulture, out speed) || speed < 0 || speed > 100)
+                            {
+                                Console.Error.WriteLine("ERROR: --speed must be slow | medium | fast or an integer between 0 and 100.");
+                                return 2;
+                            }
+                            break;
                     }
                 }
                 else
