@@ -807,5 +807,6 @@
   "Run on startup is not available in portable mode (Settings).": "ポータブルモードではスタートアップ時に実行を使えません (設定)。",
   "Portable mode: Run on startup still starts the Program Files copy, with its own settings. Turn Run on startup off.": "ポータブルモード: スタートアップ時に実行は引き続き Program Files のコピー (独自の設定) を起動します。スタートアップ時に実行をオフにしてください。",
   "Fan curve: {0}": "ファンカーブ: {0}",
-  "Backlight level: Medium": "中"
+  "Backlight level: Medium": "中",
+  "Not stored by the keyboard: M-Helper re-sends it at startup and after sleep.": "キーボードには保存されません。M-Helper が起動時とスリープ復帰後に再送信します。"
 }

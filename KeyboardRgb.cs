@@ -79,7 +79,7 @@ namespace MHelper.Hardware
         /// <summary>Breathing / Cycle / Wave run inside the keyboard (Mystic Light only).</summary>
         public bool SupportsEffects { get { return Kind == KeyboardRgbKind.MysticLight; } }
         /// <summary>The keyboard keeps the lighting itself. False = M-Helper has to send it again after a restart or sleep.</summary>
-        public bool SavesToFlash { get { return Kind == KeyboardRgbKind.MysticLight; } }
+        public bool SavesToFlash { get { return Kind == KeyboardRgbKind.MysticLight && !IsSingleZonePid(ProductId); } }
 
         // SteelSeries only: per-channel scale in percent (the LEDs are not white-balanced; 255,255,255 looks bluish).
         private int _wbR = 100, _wbG = 100, _wbB = 100;

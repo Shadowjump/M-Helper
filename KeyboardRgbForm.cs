@@ -105,6 +105,8 @@ namespace MHelper
                 // Effects saved for another keyboard: this one can only show a fixed colour.
                 if (_mode != KeyboardRgbMode.Off && _mode != KeyboardRgbMode.Static) _mode = KeyboardRgbMode.Static;
             }
+            // Wave saved for another keyboard (e.g. a settings file moved over): MS-1562/1563/1564 have no Wave.
+            if (_rgb != null && _rgb.IsSupported && !_rgb.SupportsWave && _mode == KeyboardRgbMode.Wave) _mode = KeyboardRgbMode.Cycle;
 
             AutoScaleMode = AutoScaleMode.None;
             _dpi = UiDpi.GetScale(this);
@@ -547,7 +549,9 @@ namespace MHelper
                     ? L.T("Connect an MSI Mystic Light USB keyboard to control lighting.")
                     : _steelSeries
                         ? L.T("Close SteelSeries GG first (it overrides this). Re-applied at startup and after sleep.")
-                        : L.T("Saves to keyboard flash automatically (0% background CPU; Fn+F8 also works)."),
+                        : !_rgb.SavesToFlash
+                            ? L.T("Not stored by the keyboard: M-Helper re-sends it at startup and after sleep.")
+                            : L.T("Saves to keyboard flash automatically (0% background CPU; Fn+F8 also works)."),
                 Font = UiFonts.Regular80,
                 ForeColor = supported ? TextMuted : AccentAmber,
                 Location = new Point(pad, y),
@@ -695,7 +699,7 @@ namespace MHelper
             RefreshUi();
             _settings.UpdateRgbPreferences(_mode, _color.ToArgb() & 0xFFFFFF, _brightness, _speed);
             // The keyboard keeps nothing: from the first apply on, M-Helper sends the lighting again at startup / resume.
-            if (_steelSeries) _settings.SetRgbSteelSeriesReapply(true);
+            if (!_rgb.SavesToFlash) _settings.SetRgbSteelSeriesReapply(true);
             string saveErr;
             bool saved = _settings.Save(out saveErr);
 
@@ -706,7 +710,7 @@ namespace MHelper
             }
 
             string done;
-            if (_steelSeries)
+            if (!_rgb.SavesToFlash)
                 done = _mode == KeyboardRgbMode.Off
                     ? L.T("Keyboard lighting turned OFF.")
                     : L.F("Applied {0} at {1}% brightness.", ModeName(_mode), _brightness);

@@ -807,5 +807,6 @@
   "Run on startup is not available in portable mode (Settings).": "Autostart nie działa w trybie przenośnym (Ustawienia).",
   "Portable mode: Run on startup still starts the Program Files copy, with its own settings. Turn Run on startup off.": "Tryb przenośny: autostart nadal uruchamia kopię z Program Files, z jej własnymi ustawieniami. Wyłącz autostart.",
   "Fan curve: {0}": "Krzywa wentylatorów: {0}",
-  "Backlight level: Medium": "Średnio"
+  "Backlight level: Medium": "Średnio",
+  "Not stored by the keyboard: M-Helper re-sends it at startup and after sleep.": "Klawiatura tego nie zapamiętuje: M-Helper wysyła to ponownie przy starcie i po uśpieniu."
 }

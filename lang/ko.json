@@ -807,5 +807,6 @@
   "Run on startup is not available in portable mode (Settings).": "포터블 모드에서는 시작 시 실행을 사용할 수 없습니다 (설정).",
   "Portable mode: Run on startup still starts the Program Files copy, with its own settings. Turn Run on startup off.": "포터블 모드: 시작 시 실행이 여전히 자체 설정을 가진 Program Files 사본을 시작합니다. 시작 시 실행을 끄세요.",
   "Fan curve: {0}": "팬 곡선: {0}",
-  "Backlight level: Medium": "보통"
+  "Backlight level: Medium": "보통",
+  "Not stored by the keyboard: M-Helper re-sends it at startup and after sleep.": "키보드에 저장되지 않음: M-Helper가 시작 시와 절전 후에 다시 보냅니다."
 }

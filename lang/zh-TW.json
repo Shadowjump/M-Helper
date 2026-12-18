@@ -807,5 +807,6 @@
   "Run on startup is not available in portable mode (Settings).": "可攜模式下無法使用開機時執行（設定）。",
   "Portable mode: Run on startup still starts the Program Files copy, with its own settings. Turn Run on startup off.": "可攜模式：開機時執行仍會啟動 Program Files 中的副本（使用其自己的設定）。請關閉開機時執行。",
   "Fan curve: {0}": "風扇曲線：{0}",
-  "Backlight level: Medium": "中"
+  "Backlight level: Medium": "中",
+  "Not stored by the keyboard: M-Helper re-sends it at startup and after sleep.": "鍵盤不會儲存：M-Helper 會在啟動時和睡眠喚醒後重新傳送。"
 }

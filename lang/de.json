@@ -807,5 +807,6 @@
   "Run on startup is not available in portable mode (Settings).": "Autostart ist im portablen Modus nicht verfügbar (Einstellungen).",
   "Portable mode: Run on startup still starts the Program Files copy, with its own settings. Turn Run on startup off.": "Portabler Modus: Autostart startet weiter die Kopie in Program Files, mit eigenen Einstellungen. Schalte Autostart aus.",
   "Fan curve: {0}": "Lüfterkurve: {0}",
-  "Backlight level: Medium": "Mittel"
+  "Backlight level: Medium": "Mittel",
+  "Not stored by the keyboard: M-Helper re-sends it at startup and after sleep.": "Nicht in der Tastatur gespeichert: M-Helper sendet sie bei Start und nach Ruhezustand neu."
 }

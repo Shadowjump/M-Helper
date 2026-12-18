@@ -1066,16 +1066,23 @@ namespace MHelper
                     if (IsDisposed || !_settings.GetCategories().ShowKeyboardRgb) return;
                     KeyboardRgbSettings cur = _settings.GetRgbSettings();
                     if (!cur.SteelSeriesReapply) return;
-                    // Effects saved for another keyboard do not exist here: leave the keyboard alone.
-                    if (cur.Mode != KeyboardRgbMode.Off && cur.Mode != KeyboardRgbMode.Static) return;
+                    // Effects this keyboard does not have (saved for another one): leave the keyboard alone.
+                    // MS-1562/1563/1564 run Breathing / Cycle themselves (no Wave).
+                    if (cur.Mode != KeyboardRgbMode.Off && cur.Mode != KeyboardRgbMode.Static &&
+                        !(_rgb.SupportsEffects && (cur.Mode != KeyboardRgbMode.Wave || _rgb.SupportsWave))) return;
                     Color col = Color.FromArgb((cur.ColorRgb >> 16) & 0xFF, (cur.ColorRgb >> 8) & 0xFF, cur.ColorRgb & 0xFF);
-                    _rgb.SetWhiteBalance(cur.WhiteR, cur.WhiteG, cur.WhiteB);
-                    _rgb.SetKeyColors(cur.KeyColors);
+                    Color[] fx = RgbEffectColors(cur);
+                    if (_rgb.Kind == KeyboardRgbKind.SteelSeriesKlc)
+                    {
+                        _rgb.SetWhiteBalance(cur.WhiteR, cur.WhiteG, cur.WhiteB);
+                        _rgb.SetKeyColors(cur.KeyColors);
+                    }
                     // After resume the USB interface can take a few seconds to come back: try a few times.
                     for (int attempt = 0; attempt < 4 && !IsDisposed; attempt++)
                     {
                         string ignored;
-                        if (_rgb.Apply(cur.Mode, col, cur.BrightnessPct, cur.Speed, false, out ignored)) break;
+                        // Same packet as the keyboard window's Apply (it passes the effect colours too).
+                        if (_rgb.Apply(cur.Mode, col, cur.BrightnessPct, cur.Speed, false, fx, out ignored)) break;
                         Thread.Sleep(2000);
                     }
                 }
@@ -2992,6 +2999,14 @@ namespace MHelper
             RefreshHardwareStateAsync(false);
         }
 
+        private static Color[] RgbEffectColors(KeyboardRgbSettings cur)
+        {
+            if (cur.EffectColors == null || cur.EffectColors.Length == 0) return null;
+            var fx = new Color[cur.EffectColors.Length];
+            for (int i = 0; i < fx.Length; i++) fx[i] = Color.FromArgb((cur.EffectColors[i] >> 16) & 0xFF, (cur.EffectColors[i] >> 8) & 0xFF, cur.EffectColors[i] & 0xFF);
+            return fx;
+        }
+
         // Static -> Breathing -> Cycle -> Wave (if the keyboard has it) -> Off -> Static, like MSI's own effect key.
         private void NextKeyboardEffect(bool osd)
         {
@@ -3010,11 +3025,13 @@ namespace MHelper
             if (!_rgb.SupportsEffects) next = cur.Mode == KeyboardRgbMode.Off ? KeyboardRgbMode.Static : KeyboardRgbMode.Off;
             int bright = cur.BrightnessPct > 0 ? cur.BrightnessPct : 100;
             Color col = Color.FromArgb((cur.ColorRgb >> 16) & 0xFF, (cur.ColorRgb >> 8) & 0xFF, cur.ColorRgb & 0xFF);
-            Color[] fx = null;
-            if (cur.EffectColors != null && cur.EffectColors.Length > 0)
+            Color[] fx = RgbEffectColors(cur);
+            // SteelSeries: the saved white balance and painted keys, as the keyboard window sends them (without this a
+            // hotkey press before that window was opened sent 100/100/100 and no painted keys).
+            if (_rgb.Kind == KeyboardRgbKind.SteelSeriesKlc)
             {
-                fx = new Color[cur.EffectColors.Length];
-                for (int i = 0; i < fx.Length; i++) fx[i] = Color.FromArgb((cur.EffectColors[i] >> 16) & 0xFF, (cur.EffectColors[i] >> 8) & 0xFF, cur.EffectColors[i] & 0xFF);
+                _rgb.SetWhiteBalance(cur.WhiteR, cur.WhiteG, cur.WhiteB);
+                _rgb.SetKeyColors(cur.KeyColors);
             }
             string hwErr;
             if (!_rgb.Apply(next, col, bright, cur.Speed, true, fx, out hwErr))
@@ -3024,6 +3041,7 @@ namespace MHelper
                 return;
             }
             _settings.UpdateRgbPreferences(next, cur.ColorRgb, bright, cur.Speed);
+            if (!_rgb.SavesToFlash) _settings.SetRgbSteelSeriesReapply(true);   // keep the new state after a restart / sleep
             string saveErr;
             _settings.Save(out saveErr);
             string name;
