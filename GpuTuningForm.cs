@@ -259,8 +259,8 @@ namespace MHelper
                     if (_labBusy) return;
                     _btnLab.Enabled = true;
                     _btnLab.Text = exe != null ? L.T("Open GPU Curve Lab") : L.T("Download GPU Curve Lab");
-                    _lblLab.ForeColor = st.Mv > 0 ? TextPrimary : TextMuted;
-                    _lblLab.Text = exe != null || st.Mv > 0 ? CurveLabLink.StateText(st)
+                    _lblLab.ForeColor = st.Applied ? TextPrimary : TextMuted;
+                    _lblLab.Text = exe != null || st.Applied ? CurveLabLink.StateText(st)
                         : L.T("Not found. GPU Curve Lab finds the lowest stable voltage for each GPU clock and applies it (less heat and fan noise).");
                 });
             });
@@ -317,7 +317,7 @@ namespace MHelper
         {
             int ip = S(12), tw = w - ip * 2 - S(4);
             string title = L.T("GPU Curve Lab is controlling this GPU");
-            string body = L.T("M-Helper's GPU offsets, clock limit and \"Apply on startup\" are paused here, so they can't wipe the lab's undervolt curve. Your saved values are kept.")
+            string body = L.T("M-Helper's GPU offsets, clock limit and \"Apply on startup\" are paused here, so they can't wipe the lab's settings. Your saved values are kept.")
                           + "\n\n" + detail;
             var p = new Panel { Location = new Point(x, y), BackColor = BgCard };
             var lt = new Label { Text = title, Font = UiFonts.Semibold84, ForeColor = AccentAmber, Location = new Point(ip + S(4), S(10)), Size = new Size(tw, S(20)), UseMnemonic = false };

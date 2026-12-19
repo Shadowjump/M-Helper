@@ -51,9 +51,10 @@ namespace MHelper
 
         // GPU Curve Lab (a separate app) edits the GPU's voltage/frequency curve. The offsets written here go through a
         // call that wipes that curve, so while the lab is in use M-Helper leaves the GPU clocks alone: Apply,
-        // SetClockLimit and ApplySaved all refuse. "In use" = a curve was applied from the lab (its Reset to stock ends
-        // that) or one of its scans is running. Read-only contract with the lab:
-        //   %ProgramData%\GpuCurveLab\gpu-curve.txt  lines "mv=", "mhz=" (mv > 0 = a lab curve is applied)
+        // SetClockLimit and ApplySaved all refuse. "In use" = a curve or a memory clock was applied from the lab (its Reset
+        // to stock ends both) or one of its scans is running. Read-only contract with the lab:
+        //   %ProgramData%\GpuCurveLab\gpu-curve.txt  lines "mv=", "mhz=" (mv > 0 = a lab curve is applied) and "memmhz="
+        //                                            (not 0 = a lab memory offset is applied, with or without a curve)
         //   mutex Global\GpuCurveLab.Scan             held while a scan runs
         public static bool CurveLabInUse(out string detail)
         {
@@ -93,21 +94,19 @@ namespace MHelper
                     catch (IOException) { if (attempt >= 4) break; System.Threading.Thread.Sleep(50); }
                 }
                 if (text == null) { detail = L.T("GPU Curve Lab is saving its settings."); return true; }
-                int mv = 0, mhz = 0;
-                foreach (string line in text.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries))
-                {
-                    int i = line.IndexOf('=');
-                    if (i <= 0) continue;
-                    string k = line.Substring(0, i).Trim(), v = line.Substring(i + 1).Trim();
-                    if (k == "mv") int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out mv);
-                    else if (k == "mhz") int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out mhz);
-                }
-                if (mv <= 0) return false;
-                detail = L.F("GPU Curve Lab has a curve applied ({0} MHz at {1} mV). Press \"Reset to stock\" there to use M-Helper's GPU tuning again.", mhz, mv);
-                return true;
+                detail = CurveLabDetail(CurveLabLink.Parse(text));
+                return detail != null;
             }
             catch (UnauthorizedAccessException) { detail = L.T("GPU Curve Lab is saving its settings."); return true; }
             catch { return false; }
+        }
+
+        /// <summary>What the lab has applied, as a sentence for the user; null = nothing (curve and memory on stock).</summary>
+        private static string CurveLabDetail(CurveLabState s)
+        {
+            if (s.Mv > 0) return L.F("GPU Curve Lab has a curve applied ({0} MHz at {1} mV). Press \"Reset to stock\" there to use M-Helper's GPU tuning again.", s.Mhz, s.Mv);
+            if (s.MemMhz != 0) return L.F("GPU Curve Lab has a memory clock applied ({0}{1} MHz). Press \"Reset to stock\" there to use M-Helper's GPU tuning again.", s.MemMhz > 0 ? "+" : "", s.MemMhz);
+            return null;
         }
 
         /// <summary>The full sentence shown to the user when the lab is in use; null when it is not.</summary>

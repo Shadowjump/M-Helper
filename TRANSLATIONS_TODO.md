@@ -49,6 +49,7 @@ To finish one: add `"<English>": "<translation>"` to each of the 13 files in `la
 | `Download failed: {0}` | card | {0} = one of the lower-case reasons below |
 | `Could not start GPU Curve Lab: {0}` | card | {0} = Windows error text |
 | `No lab curve applied. The GPU runs its stock curve.` | card, `CurveLabLink.StateText` |  |
+| `Lab memory clock: {0}{1} MHz` | card, `CurveLabLink.StateText` | Only a memory clock applied, no curve. {0} = "+" or nothing, {1} = offset. |
 | `Lab curve: {0} MHz at {1} mV` | card | {0} = clock, {1} = voltage |
 | `memory {0}{1} MHz` | card, after a · | {0} = + or empty, {1} = offset |
 | `reapplied at startup` | card, after a · |  |
@@ -137,9 +138,10 @@ To finish one: add `"<English>": "<translation>"` to each of the 13 files in `la
 |---|---|---|
 | `GPU Curve Lab is running a scan.` | `GpuTuning.cs`, `CurveLabInUse` | Second sentence of the notice in the GPU tuning window. "GPU Curve Lab" is a separate app's name: do not translate it. |
 | `GPU Curve Lab has a curve applied ({0} MHz at {1} mV). Press "Reset to stock" there to use M-Helper's GPU tuning again.` | `GpuTuning.cs`, `CurveLabInUse` | Same place. {0} = clock, {1} = voltage. "Reset to stock" is a button in GPU Curve Lab (English-only app): keep it in English, in quotes. |
+| `GPU Curve Lab has a memory clock applied ({0}{1} MHz). Press "Reset to stock" there to use M-Helper's GPU tuning again.` | `GpuTuning.cs`, `CurveLabDetail` | Same place. {0} = "+" or nothing, {1} = memory offset. |
 | `M-Helper's GPU tuning is off while GPU Curve Lab controls the GPU.` | `GpuTuning.cs`, `CurveLabNotice` | First sentence of that notice; also the error returned by Apply / clock limit. |
 | `GPU Curve Lab is controlling this GPU` | `GpuTuningForm.cs`, `LabBanner` | Amber title of the box at the top of the GPU tuning window. Short. |
-| `M-Helper's GPU offsets, clock limit and "Apply on startup" are paused here, so they can't wipe the lab's undervolt curve. Your saved values are kept.` | `GpuTuningForm.cs`, `LabBanner` | Body of that box. "Apply on startup" = the checkbox below it: use the same words as that checkbox's translation. |
+| `M-Helper's GPU offsets, clock limit and "Apply on startup" are paused here, so they can't wipe the lab's settings. Your saved values are kept.` | `GpuTuningForm.cs`, `LabBanner` | Body of that box. "Apply on startup" = the checkbox below it: use the same words as that checkbox's translation. |
 | `Locked while GPU Curve Lab controls the GPU (see above).` | `GpuTuningForm.cs` | Status line under the buttons while the box is shown. |
 
 ## Open (added 2026-12-12, MUX mode from the EC)

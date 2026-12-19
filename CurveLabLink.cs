@@ -22,11 +22,13 @@ using MHelper.Hardware;
 
 namespace MHelper
 {
-    /// <summary>What the lab saved after its last Apply (gpu-curve.txt). Mv = 0: no lab curve applied.</summary>
+    /// <summary>What the lab saved after its last Apply (gpu-curve.txt). Mv = 0: no lab curve applied; MemMhz can be set
+    /// without one (memory overclock only).</summary>
     internal sealed class CurveLabState
     {
         public int Mv, Mhz, MemMhz;
         public bool Auto;   // the lab reapplies it at startup / wake
+        public bool Applied { get { return Mv > 0 || MemMhz != 0; } }
     }
 
     internal sealed class CurveLabRelease
@@ -56,28 +58,32 @@ namespace MHelper
 
         public static CurveLabState ReadState()
         {
-            var s = new CurveLabState();
             try
             {
                 string f = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), @"GpuCurveLab\gpu-curve.txt");
-                if (!File.Exists(f)) return s;
-                string text;
+                if (!File.Exists(f)) return new CurveLabState();
                 using (var fs = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-                using (var sr = new StreamReader(fs)) text = sr.ReadToEnd();
-                foreach (string line in text.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries))
-                {
-                    int i = line.IndexOf('=');
-                    if (i <= 0) continue;
-                    string k = line.Substring(0, i).Trim(), v = line.Substring(i + 1).Trim();
-                    bool b;
-                    if (k == "mv") int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out s.Mv);
-                    else if (k == "mhz") int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out s.Mhz);
-                    else if (k == "memmhz") int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out s.MemMhz);
-                    else if (k == "auto" && bool.TryParse(v, out b)) s.Auto = b;
-                }
-                if (s.Mv < 0) s.Mv = 0;
+                using (var sr = new StreamReader(fs)) return Parse(sr.ReadToEnd());
             }
-            catch { }
+            catch { return new CurveLabState(); }
+        }
+
+        /// <summary>The text of gpu-curve.txt; also what GpuTuning.CurveLabInUse decides by.</summary>
+        public static CurveLabState Parse(string text)
+        {
+            var s = new CurveLabState();
+            foreach (string line in text.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                int i = line.IndexOf('=');
+                if (i <= 0) continue;
+                string k = line.Substring(0, i).Trim(), v = line.Substring(i + 1).Trim();
+                bool b;
+                if (k == "mv") int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out s.Mv);
+                else if (k == "mhz") int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out s.Mhz);
+                else if (k == "memmhz") int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out s.MemMhz);
+                else if (k == "auto" && bool.TryParse(v, out b)) s.Auto = b;
+            }
+            if (s.Mv < 0) s.Mv = 0;
             return s;
         }
 
@@ -85,9 +91,10 @@ namespace MHelper
         /// only, not read back from the GPU (after a restart with "reapplied" off, the GPU is back on stock).</summary>
         public static string StateText(CurveLabState s)
         {
-            if (s == null || s.Mv <= 0) return L.T("No lab curve applied. The GPU runs its stock curve.");
-            string t = L.F("Lab curve: {0} MHz at {1} mV", s.Mhz, s.Mv);
-            if (s.MemMhz != 0) t += " · " + L.F("memory {0}{1} MHz", s.MemMhz > 0 ? "+" : "", s.MemMhz);
+            if (s == null || !s.Applied) return L.T("No lab curve applied. The GPU runs its stock curve.");
+            string plus = s.MemMhz > 0 ? "+" : "";
+            string t = s.Mv > 0 ? L.F("Lab curve: {0} MHz at {1} mV", s.Mhz, s.Mv) : L.F("Lab memory clock: {0}{1} MHz", plus, s.MemMhz);
+            if (s.Mv > 0 && s.MemMhz != 0) t += " · " + L.F("memory {0}{1} MHz", plus, s.MemMhz);
             t += " · " + (s.Auto ? L.T("reapplied at startup") : L.T("not reapplied at startup"));
             return t;
         }
