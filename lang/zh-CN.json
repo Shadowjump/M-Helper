@@ -821,5 +821,13 @@
   "Lightbar set to {0}% brightness.": "灯条亮度已设为 {0}%。",
   "Lightbar error: {0}": "灯条错误：{0}",
   "Applied to lightbar, but settings save failed: {0}": "已应用到灯条，但保存设置失败：{0}",
-  "No supported SteelSeries ALC lightbar detected.": "未检测到受支持的 SteelSeries ALC 灯条。"
+  "No supported SteelSeries ALC lightbar detected.": "未检测到受支持的 SteelSeries ALC 灯条。",
+  "TOUCHPAD LIGHT": "触控板灯",
+  "Keep the touchpad light matched to the keyboard colour and brightness.": "让触控板灯与键盘的颜色和亮度保持一致。",
+  "Touchpad light set to independent colour.": "触控板灯已改为独立颜色。",
+  "Touchpad light matched to keyboard.": "触控板灯已与键盘保持一致。",
+  "Touchpad light turned OFF.": "触控板灯已关闭。",
+  "Touchpad light set to {0}% brightness.": "触控板灯亮度已设为 {0}%。",
+  "Touchpad light error: {0}": "触控板灯错误：{0}",
+  "Applied to touchpad light, but settings save failed: {0}": "已应用到触控板灯，但保存设置失败：{0}"
 }

@@ -821,5 +821,13 @@
   "Lightbar set to {0}% brightness.": "ライトバーの明るさを {0}% に設定しました。",
   "Lightbar error: {0}": "ライトバー エラー: {0}",
   "Applied to lightbar, but settings save failed: {0}": "ライトバーに適用しましたが、設定を保存できませんでした: {0}",
-  "No supported SteelSeries ALC lightbar detected.": "対応する SteelSeries ALC ライトバーが検出されません。"
+  "No supported SteelSeries ALC lightbar detected.": "対応する SteelSeries ALC ライトバーが検出されません。",
+  "TOUCHPAD LIGHT": "タッチパッドライト",
+  "Keep the touchpad light matched to the keyboard colour and brightness.": "タッチパッドライトをキーボードの色と明るさに合わせます。",
+  "Touchpad light set to independent colour.": "タッチパッドライトを独立した色にしました。",
+  "Touchpad light matched to keyboard.": "タッチパッドライトをキーボードに合わせました。",
+  "Touchpad light turned OFF.": "タッチパッドライトをオフにしました。",
+  "Touchpad light set to {0}% brightness.": "タッチパッドライトの明るさを {0}% に設定しました。",
+  "Touchpad light error: {0}": "タッチパッドライト エラー: {0}",
+  "Applied to touchpad light, but settings save failed: {0}": "タッチパッドライトに適用しましたが、設定を保存できませんでした: {0}"
 }

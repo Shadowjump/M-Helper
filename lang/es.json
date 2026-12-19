@@ -821,5 +821,13 @@
   "Lightbar set to {0}% brightness.": "Barra de luz al {0}% de brillo.",
   "Lightbar error: {0}": "Error de la barra de luz: {0}",
   "Applied to lightbar, but settings save failed: {0}": "Aplicado a la barra de luz, pero no se pudieron guardar los ajustes: {0}",
-  "No supported SteelSeries ALC lightbar detected.": "No se detectó ninguna barra de luz SteelSeries ALC compatible."
+  "No supported SteelSeries ALC lightbar detected.": "No se detectó ninguna barra de luz SteelSeries ALC compatible.",
+  "TOUCHPAD LIGHT": "LUZ DEL TOUCHPAD",
+  "Keep the touchpad light matched to the keyboard colour and brightness.": "La luz del touchpad sigue el color y el brillo del teclado.",
+  "Touchpad light set to independent colour.": "La luz del touchpad ahora tiene su propio color.",
+  "Touchpad light matched to keyboard.": "Luz del touchpad igualada al teclado.",
+  "Touchpad light turned OFF.": "Luz del touchpad APAGADA.",
+  "Touchpad light set to {0}% brightness.": "Luz del touchpad al {0}% de brillo.",
+  "Touchpad light error: {0}": "Error de la luz del touchpad: {0}",
+  "Applied to touchpad light, but settings save failed: {0}": "Aplicado a la luz del touchpad, pero no se pudieron guardar los ajustes: {0}"
 }

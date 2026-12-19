@@ -821,5 +821,13 @@
   "Lightbar set to {0}% brightness.": "Φωτεινότητα μπάρας φωτισμού: {0}%.",
   "Lightbar error: {0}": "Σφάλμα μπάρας φωτισμού: {0}",
   "Applied to lightbar, but settings save failed: {0}": "Εφαρμόστηκε στην μπάρα φωτισμού, αλλά η αποθήκευση των ρυθμίσεων απέτυχε: {0}",
-  "No supported SteelSeries ALC lightbar detected.": "Δεν εντοπίστηκε υποστηριζόμενη μπάρα φωτισμού SteelSeries ALC."
+  "No supported SteelSeries ALC lightbar detected.": "Δεν εντοπίστηκε υποστηριζόμενη μπάρα φωτισμού SteelSeries ALC.",
+  "TOUCHPAD LIGHT": "ΦΩΤΙΣΜΟΣ TOUCHPAD",
+  "Keep the touchpad light matched to the keyboard colour and brightness.": "Ο φωτισμός του touchpad ακολουθεί το χρώμα και τη φωτεινότητα του πληκτρολογίου.",
+  "Touchpad light set to independent colour.": "Ο φωτισμός του touchpad έχει πλέον δικό του χρώμα.",
+  "Touchpad light matched to keyboard.": "Ο φωτισμός του touchpad ακολουθεί το πληκτρολόγιο.",
+  "Touchpad light turned OFF.": "Ο φωτισμός του touchpad ΕΣΒΗΣΕ.",
+  "Touchpad light set to {0}% brightness.": "Φωτεινότητα φωτισμού touchpad: {0}%.",
+  "Touchpad light error: {0}": "Σφάλμα φωτισμού touchpad: {0}",
+  "Applied to touchpad light, but settings save failed: {0}": "Εφαρμόστηκε στον φωτισμό του touchpad, αλλά η αποθήκευση των ρυθμίσεων απέτυχε: {0}"
 }

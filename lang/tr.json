@@ -821,5 +821,13 @@
   "Lightbar set to {0}% brightness.": "Işık çubuğu parlaklığı %{0} olarak ayarlandı.",
   "Lightbar error: {0}": "Işık çubuğu hatası: {0}",
   "Applied to lightbar, but settings save failed: {0}": "Işık çubuğuna uygulandı, ancak ayarlar kaydedilemedi: {0}",
-  "No supported SteelSeries ALC lightbar detected.": "Desteklenen SteelSeries ALC ışık çubuğu algılanmadı."
+  "No supported SteelSeries ALC lightbar detected.": "Desteklenen SteelSeries ALC ışık çubuğu algılanmadı.",
+  "TOUCHPAD LIGHT": "TOUCHPAD IŞIĞI",
+  "Keep the touchpad light matched to the keyboard colour and brightness.": "Touchpad ışığı klavyenin rengini ve parlaklığını izler.",
+  "Touchpad light set to independent colour.": "Touchpad ışığının artık kendi rengi var.",
+  "Touchpad light matched to keyboard.": "Touchpad ışığı klavyeyle eşleştirildi.",
+  "Touchpad light turned OFF.": "Touchpad ışığı KAPATILDI.",
+  "Touchpad light set to {0}% brightness.": "Touchpad ışığı parlaklığı %{0} olarak ayarlandı.",
+  "Touchpad light error: {0}": "Touchpad ışığı hatası: {0}",
+  "Applied to touchpad light, but settings save failed: {0}": "Touchpad ışığına uygulandı, ancak ayarlar kaydedilemedi: {0}"
 }

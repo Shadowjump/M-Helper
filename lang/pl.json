@@ -821,5 +821,13 @@
   "Lightbar set to {0}% brightness.": "Jasność paska świetlnego ustawiona na {0}%.",
   "Lightbar error: {0}": "Błąd paska świetlnego: {0}",
   "Applied to lightbar, but settings save failed: {0}": "Zastosowano na pasku świetlnym, ale zapis ustawień się nie powiódł: {0}",
-  "No supported SteelSeries ALC lightbar detected.": "Nie wykryto obsługiwanego paska świetlnego SteelSeries ALC."
+  "No supported SteelSeries ALC lightbar detected.": "Nie wykryto obsługiwanego paska świetlnego SteelSeries ALC.",
+  "TOUCHPAD LIGHT": "PODŚWIETLENIE TOUCHPADA",
+  "Keep the touchpad light matched to the keyboard colour and brightness.": "Podświetlenie touchpada ma ten sam kolor i jasność co klawiatura.",
+  "Touchpad light set to independent colour.": "Podświetlenie touchpada ma teraz własny kolor.",
+  "Touchpad light matched to keyboard.": "Podświetlenie touchpada dopasowane do klawiatury.",
+  "Touchpad light turned OFF.": "Podświetlenie touchpada WYŁĄCZONE.",
+  "Touchpad light set to {0}% brightness.": "Jasność podświetlenia touchpada ustawiona na {0}%.",
+  "Touchpad light error: {0}": "Błąd podświetlenia touchpada: {0}",
+  "Applied to touchpad light, but settings save failed: {0}": "Zastosowano na podświetleniu touchpada, ale zapis ustawień się nie powiódł: {0}"
 }

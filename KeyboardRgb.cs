@@ -83,7 +83,7 @@ namespace MHelper.Hardware
         /// <summary>The keyboard keeps the lighting itself. False = M-Helper has to send it again after a restart or sleep.</summary>
         public bool SavesToFlash { get { return Kind == KeyboardRgbKind.MysticLight && !IsSingleZonePid(ProductId); } }
 
-        // Optional SteelSeries ALC front lightbar (1038:114B Matrix Lightbar on the Raider GE68HX).
+        // Optional SteelSeries ALC front lightbar (1038:114B Matrix Lightbar on the Raider GE68HX) or touchpad light (1038:1169).
         public bool HasLightbar { get; private set; }
         public ushort LightbarVendorId { get; private set; }
         public ushort LightbarProductId { get; private set; }
@@ -385,13 +385,15 @@ namespace MHelper.Hardware
             try { return FindKlcPath(out pid); } catch { return null; }
         }
 
-        // ---------------- SteelSeries ALC lightbar (1038:114B) ----------------
+        // ---------------- SteelSeries ALC lightbar (1038:114B) and touchpad light (1038:1169) ----------------
         // Same 524-byte Feature SET_REPORT (525 with leading 0x00 report ID on Windows):
-        // [0]=0x0C [1]=0 [2]=headerCount [3]=0, then 4-byte entries {index, R, G, B} with unused slots set to 0xFF.
+        // [0]=0x0C [1]=0 [2]=headerCount [3]=0, then 4-byte entries {index, R, G, B} with unused slots set to 0xFF (114B) or all 0x00 (1169).
         // - 1038:114B (Raider GE68HX / GE78HX Matrix Lightbar): verified on hardware — headerCount 0x35 (53 LEDs,
         //   0x00..0x34); 0x36 is rejected by firmware, 0x30 leaves the rightmost 5 segments untouched.
         // - 1038:1161 (Raider 18 HX / A18 HX lightbar): per mainline Linux hid-steelseries.c headerCount 0x06, 4 zones
         //   (0x00..0x03). Not run on hardware yet, so not listed below: test builds only.
+        // - 1038:1169 (Titan 18 HX Dragon Edition touchpad light): from a SteelSeries GG capture, headerCount 0x06, 6 entries.
+        //   0..4 = touchpad; 5 = a second light, not identified. Confirmed on that laptop (#4).
         private sealed class AlcSpec
         {
             public readonly ushort Pid;
@@ -399,18 +401,26 @@ namespace MHelper.Hardware
             public readonly int LedCount;
             public readonly double Gamma, ScaleR, ScaleG, ScaleB;
             public readonly string Label;
-            public AlcSpec(ushort pid, byte headerCount, int ledCount, double gamma, double scaleR, double scaleG, double scaleB, string label)
+            public readonly byte Filler;        // index byte of the unused slots
+            public AlcSpec(ushort pid, byte headerCount, int ledCount, double gamma, double scaleR, double scaleG, double scaleB, string label, byte filler)
             {
+                Filler = filler;
                 Pid = pid; HeaderCount = headerCount; LedCount = ledCount;
                 Gamma = gamma; ScaleR = scaleR; ScaleG = scaleG; ScaleB = scaleB;
                 Label = label;
             }
         }
 
+        public const ushort TouchpadLightPid = 0x1169;
+        /// <summary>The "lightbar" found is the Titan 18 touchpad light.</summary>
+        public bool LightbarIsTouchpad { get { return HasLightbar && LightbarProductId == TouchpadLightPid; } }
+
         private static readonly AlcSpec[] KnownAlcSpecs =
         {
             // Calibrated on MSI Raider GE68HX 13VF: linear PWM strip with brighter Green/Red than Blue.
-            new AlcSpec(0x114B, 0x35, 53, 1.5, 0.58, 0.45, 1.00, "SteelSeries Matrix Lightbar")
+            new AlcSpec(0x114B, 0x35, 53, 1.5, 0.58, 0.45, 1.00, "SteelSeries Matrix Lightbar", 0xFF),
+            // Colours not calibrated (no white balance known).
+            new AlcSpec(TouchpadLightPid, 0x06, 6, 1.5, 1.00, 1.00, 1.00, "SteelSeries touchpad light", 0x00)
         };
 
         private static string FindAlcPath(out AlcSpec matched)
@@ -450,13 +460,13 @@ namespace MHelper.Hardware
         }
 
         /// <summary>SteelSeries ALC lightbar 525-byte feature report: all LEDs set to one colour. Pure (no hardware access).</summary>
-        public static byte[] BuildAlcReport(byte headerCount, int ledCount, byte r, byte g, byte b)
+        public static byte[] BuildAlcReport(byte headerCount, int ledCount, byte r, byte g, byte b, byte filler)
         {
             var buf = new byte[KlcFeatureLen];
             buf[0] = 0x00;
             buf[1] = 0x0C; buf[2] = 0x00; buf[3] = headerCount; buf[4] = 0x00;
             int maxSlots = (KlcFeatureLen - 5) / 4;
-            for (int i = 0; i < maxSlots; i++) buf[5 + i * 4] = 0xFF;
+            for (int i = 0; i < maxSlots; i++) buf[5 + i * 4] = filler;
             int n = Math.Max(0, Math.Min(ledCount, maxSlots));
             for (int i = 0; i < n; i++)
             {
@@ -499,7 +509,7 @@ namespace MHelper.Hardware
             byte r = 0, g = 0, b = 0;
             if (on && bright > 0)
                 MapAlcColor(color, bright / 100.0, _lightbarSpec, out r, out g, out b);
-            byte[] buf = BuildAlcReport(_lightbarSpec.HeaderCount, _lightbarSpec.LedCount, r, g, b);
+            byte[] buf = BuildAlcReport(_lightbarSpec.HeaderCount, _lightbarSpec.LedCount, r, g, b, _lightbarSpec.Filler);
             return RunHidSessionOnPath(_lightbarPath, L.T("No supported SteelSeries ALC lightbar detected."),
                 h => HidD_SetFeature(h, buf, buf.Length), out error);
         }

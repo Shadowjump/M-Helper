@@ -78,6 +78,7 @@ namespace MHelper
 
         // SteelSeries ALC front lightbar (1038:114B; optional, stores nothing).
         private readonly bool _hasLightbar;
+        private readonly bool _barIsTouchpad;    // 1038:1169: same card, touchpad wording
         private bool _barOn;
         private bool _barSync;
         private bool _barReapply;
@@ -125,6 +126,7 @@ namespace MHelper
             if (_rgb != null && _rgb.IsSupported && !_rgb.SupportsWave && _mode == KeyboardRgbMode.Wave) _mode = KeyboardRgbMode.Cycle;
 
             _hasLightbar = _rgb != null && _rgb.HasLightbar;
+            _barIsTouchpad = _hasLightbar && _rgb.LightbarIsTouchpad;
             if (_hasLightbar)
             {
                 _barOn = init.LightbarOn;
@@ -573,7 +575,7 @@ namespace MHelper
             {
                 bool wideBar = fullW >= S(600);
                 int barH = wideBar ? S(112) : S(146);
-                var cardBar = CreateCard(pad, y, fullW, barH, L.T("FRONT LIGHTBAR"));
+                var cardBar = CreateCard(pad, y, fullW, barH, _barIsTouchpad ? L.T("TOUCHPAD LIGHT") : L.T("FRONT LIGHTBAR"));
 
                 _lblBarState = new Label
                 {
@@ -593,7 +595,7 @@ namespace MHelper
                 _btnBarOff.Click += delegate { ApplyLightbarState(false, false, _barColor, _barBrightness); };
                 _btnBarStatic.Click += delegate { ApplyLightbarState(true, false, _barColor, _barBrightness > 0 ? _barBrightness : 100); };
                 _btnBarSync.Click += delegate { ToggleLightbarSync(); };
-                _tips.SetToolTip(_btnBarSync, L.T("Keep the front lightbar matched to the keyboard colour and brightness."));
+                _tips.SetToolTip(_btnBarSync, _barIsTouchpad ? L.T("Keep the touchpad light matched to the keyboard colour and brightness.") : L.T("Keep the front lightbar matched to the keyboard colour and brightness."));
                 cardBar.Controls.AddRange(new Control[] { _btnBarOff, _btnBarStatic, _btnBarSync });
 
                 for (int i = 0; i < PresetColors.Length; i++)
@@ -901,7 +903,7 @@ namespace MHelper
                 string saveErr;
                 _settings.Save(out saveErr);
                 RefreshUi();
-                SetStatus(L.T("Lightbar set to independent colour."), false);
+                SetStatus(_barIsTouchpad ? L.T("Touchpad light set to independent colour.") : L.T("Lightbar set to independent colour."), false);
                 return;
             }
 
@@ -919,7 +921,7 @@ namespace MHelper
             if (!_rgb.ApplyLightbar(newOn, color, newBrightness, out hwErr))
             {
                 RefreshUi();
-                SetStatus(L.F("Lightbar error: {0}", hwErr), true);
+                SetStatus(_barIsTouchpad ? L.F("Touchpad light error: {0}", hwErr) : L.F("Lightbar error: {0}", hwErr), true);
                 return;
             }
 
@@ -937,16 +939,16 @@ namespace MHelper
             string saveErr;
             if (!_settings.Save(out saveErr))
             {
-                SetStatus(L.F("Applied to lightbar, but settings save failed: {0}", saveErr), true);
+                SetStatus(_barIsTouchpad ? L.F("Applied to touchpad light, but settings save failed: {0}", saveErr) : L.F("Applied to lightbar, but settings save failed: {0}", saveErr), true);
                 return;
             }
 
             if (_barSync)
-                SetStatus(L.T("Lightbar matched to keyboard."), false);
+                SetStatus(_barIsTouchpad ? L.T("Touchpad light matched to keyboard.") : L.T("Lightbar matched to keyboard."), false);
             else if (!_barOn)
-                SetStatus(L.T("Lightbar turned OFF."), false);
+                SetStatus(_barIsTouchpad ? L.T("Touchpad light turned OFF.") : L.T("Lightbar turned OFF."), false);
             else
-                SetStatus(L.F("Lightbar set to {0}% brightness.", _barBrightness), false);
+                SetStatus(_barIsTouchpad ? L.F("Touchpad light set to {0}% brightness.", _barBrightness) : L.F("Lightbar set to {0}% brightness.", _barBrightness), false);
         }
 
         private void RefreshUi()

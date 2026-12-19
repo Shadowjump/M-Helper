@@ -821,5 +821,13 @@
   "Lightbar set to {0}% brightness.": "Barre lumineuse réglée sur {0}% de luminosité.",
   "Lightbar error: {0}": "Erreur de la barre lumineuse : {0}",
   "Applied to lightbar, but settings save failed: {0}": "Appliqué à la barre lumineuse, mais échec de l’enregistrement : {0}",
-  "No supported SteelSeries ALC lightbar detected.": "Aucune barre lumineuse SteelSeries ALC compatible détectée."
+  "No supported SteelSeries ALC lightbar detected.": "Aucune barre lumineuse SteelSeries ALC compatible détectée.",
+  "TOUCHPAD LIGHT": "ÉCLAIRAGE DU PAVÉ TACTILE",
+  "Keep the touchpad light matched to the keyboard colour and brightness.": "L’éclairage du pavé tactile suit la couleur et la luminosité du clavier.",
+  "Touchpad light set to independent colour.": "L’éclairage du pavé tactile a maintenant sa propre couleur.",
+  "Touchpad light matched to keyboard.": "Éclairage du pavé tactile aligné sur le clavier.",
+  "Touchpad light turned OFF.": "Éclairage du pavé tactile ÉTEINT.",
+  "Touchpad light set to {0}% brightness.": "Éclairage du pavé tactile réglé sur {0}% de luminosité.",
+  "Touchpad light error: {0}": "Erreur de l’éclairage du pavé tactile : {0}",
+  "Applied to touchpad light, but settings save failed: {0}": "Appliqué à l’éclairage du pavé tactile, mais échec de l’enregistrement : {0}"
 }

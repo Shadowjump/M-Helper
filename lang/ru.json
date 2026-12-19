@@ -821,5 +821,13 @@
   "Lightbar set to {0}% brightness.": "Яркость световой полосы: {0}%.",
   "Lightbar error: {0}": "Ошибка световой полосы: {0}",
   "Applied to lightbar, but settings save failed: {0}": "Применено к световой полосе, но настройки не сохранились: {0}",
-  "No supported SteelSeries ALC lightbar detected.": "Поддерживаемая световая полоса SteelSeries ALC не обнаружена."
+  "No supported SteelSeries ALC lightbar detected.": "Поддерживаемая световая полоса SteelSeries ALC не обнаружена.",
+  "TOUCHPAD LIGHT": "ПОДСВЕТКА ТАЧПАДА",
+  "Keep the touchpad light matched to the keyboard colour and brightness.": "Подсветка тачпада повторяет цвет и яркость клавиатуры.",
+  "Touchpad light set to independent colour.": "У подсветки тачпада теперь свой цвет.",
+  "Touchpad light matched to keyboard.": "Подсветка тачпада повторяет клавиатуру.",
+  "Touchpad light turned OFF.": "Подсветка тачпада ВЫКЛЮЧЕНА.",
+  "Touchpad light set to {0}% brightness.": "Яркость подсветки тачпада: {0}%.",
+  "Touchpad light error: {0}": "Ошибка подсветки тачпада: {0}",
+  "Applied to touchpad light, but settings save failed: {0}": "Применено к подсветке тачпада, но настройки не сохранились: {0}"
 }

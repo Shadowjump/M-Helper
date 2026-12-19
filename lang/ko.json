@@ -821,5 +821,13 @@
   "Lightbar set to {0}% brightness.": "라이트바 밝기를 {0}%로 설정했습니다.",
   "Lightbar error: {0}": "라이트바 오류: {0}",
   "Applied to lightbar, but settings save failed: {0}": "라이트바에 적용했지만 설정을 저장하지 못했습니다: {0}",
-  "No supported SteelSeries ALC lightbar detected.": "지원되는 SteelSeries ALC 라이트바가 감지되지 않았습니다."
+  "No supported SteelSeries ALC lightbar detected.": "지원되는 SteelSeries ALC 라이트바가 감지되지 않았습니다.",
+  "TOUCHPAD LIGHT": "터치패드 조명",
+  "Keep the touchpad light matched to the keyboard colour and brightness.": "터치패드 조명을 키보드 색과 밝기에 맞춥니다.",
+  "Touchpad light set to independent colour.": "터치패드 조명에 별도 색을 사용합니다.",
+  "Touchpad light matched to keyboard.": "터치패드 조명을 키보드에 맞췄습니다.",
+  "Touchpad light turned OFF.": "터치패드 조명을 껐습니다.",
+  "Touchpad light set to {0}% brightness.": "터치패드 조명 밝기를 {0}%로 설정했습니다.",
+  "Touchpad light error: {0}": "터치패드 조명 오류: {0}",
+  "Applied to touchpad light, but settings save failed: {0}": "터치패드 조명에 적용했지만 설정을 저장하지 못했습니다: {0}"
 }
