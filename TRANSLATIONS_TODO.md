@@ -6,63 +6,6 @@ English in every language (missing keys fall back to English). The key is the En
 To finish one: add `"<English>": "<translation>"` to each of the 13 files in `lang/`, then run
 `tools/validate.py` (in `D:\AI Cloud Drive\Claude\Random\m-helper-i18n\tools`) and delete the row here.
 
-## Open (not released yet: keyboard RGB speed slider, lighting that follows load / temperature)
-
-| Key (English) | Where | Context |
-|---|---|---|
-| `Effect follows:` | `KeyboardRgbForm.cs`, label | Left of the drop-down that picks what switches the effect. |
-| `Busy effect:` | `KeyboardRgbForm.cs`, label | Effect used while the PC is busy or hot. |
-| `Switch at:` | `KeyboardRgbForm.cs`, label | Slider: where the busy effect starts. |
-| `Speed follows:` | `KeyboardRgbForm.cs`, label | Left of the drop-down that picks what the effect speed follows. |
-| `Fastest:` | `KeyboardRgbForm.cs`, label | Slider: speed at full load. |
-| `Brightness follows:` | `KeyboardRgbForm.cs`, label | Left of the drop-down that picks what the brightness follows. |
-| `Brightest:` | `KeyboardRgbForm.cs`, label | Slider: brightness at full load. |
-| `Colour follows:` | `KeyboardRgbForm.cs`, label | Left of the drop-down that picks what the colour follows. |
-| `Colours:` | `KeyboardRgbForm.cs`, label | The 2-6 colours the colour moves along. |
-| `Presets:` | `KeyboardRgbForm.cs`, label | Two buttons that set the colours. |
-| `Temperature range:` | `KeyboardRgbForm.cs`, label | Two drop-downs (°C) with "to" between them. |
-| `to` | `KeyboardRgbForm.cs`, label | Between the two temperatures: "40 °C to 90 °C". |
-| `FOLLOW THE PC` | `KeyboardRgbForm.cs`, card heading | Upper case like the other card headings. |
-| `Fixed` | `KeyboardRgbForm.cs`, drop-down item | Does not change on its own. |
-| `CPU load` | `KeyboardRgbForm.cs`, drop-down item |  |
-| `GPU load` | `KeyboardRgbForm.cs`, drop-down item |  |
-| `CPU or GPU load (higher)` | `KeyboardRgbForm.cs`, drop-down item | Whichever of the two is busier. |
-| `CPU temperature` | `KeyboardRgbForm.cs`, drop-down item |  |
-| `GPU temperature` | `KeyboardRgbForm.cs`, drop-down item |  |
-| `CPU or GPU temperature (hotter)` | `KeyboardRgbForm.cs`, drop-down item | Whichever of the two is hotter. |
-| `Blue, orange, red` | `KeyboardRgbForm.cs`, button | Colour preset. |
-| `Blue, green, red` | `KeyboardRgbForm.cs`, button | Colour preset. |
-| `Breathing, Cycle and Wave speed. 0% is the slowest, 100% the fastest.` | `KeyboardRgbForm.cs`, tooltip | Speed slider. |
-| `Switch to the busy effect when the PC gets busy or hot, and back when it calms down.` | `KeyboardRgbForm.cs`, tooltip |  |
-| `Where the busy effect starts: a share of the load, or of the temperature range below.\nIt goes back a little lower, so it does not flicker at the edge.` | `KeyboardRgbForm.cs`, tooltip | \n = line break |
-| `Breathing, Cycle and Wave go from the Speed slider (idle) to Fastest (full load or the top of the temperature range).\nM-Helper must be running; the keyboard keeps the slider speed after a restart.` | `KeyboardRgbForm.cs`, tooltip | \n = line break |
-| `Speed at full load. Below the Speed slider, the effect slows down as the PC gets busy.` | `KeyboardRgbForm.cs`, tooltip |  |
-| `The lighting goes from the Brightness slider (idle) to Brightest (full load or the top of the temperature range).\nM-Helper must be running; the keyboard keeps the slider brightness after a restart.` | `KeyboardRgbForm.cs`, tooltip | \n = line break |
-| `Brightness at full load. Below the Brightness slider, the lighting dims as the PC gets busy.` | `KeyboardRgbForm.cs`, tooltip |  |
-| `Static, Breathing, Wave and Cycle take a colour along the colours below, left at idle, right at full load or the top of the temperature range.\nWave and Cycle run in that one colour. M-Helper must be running.` | `KeyboardRgbForm.cs`, tooltip | \n = line break |
-| `Click to change this colour, right-click to remove it. Left is idle, right is full.` | `KeyboardRgbForm.cs`, tooltip | A follow colour. |
-| `Add a colour at the hot end (up to {0}).` | `KeyboardRgbForm.cs`, tooltip | {0} = 6 |
-| `The colours the keyboard runs through; the mark shows where it is now.` | `KeyboardRgbForm.cs`, tooltip | The colour bar. |
-| `At this temperature and below, anything following a temperature is at its idle end.` | `KeyboardRgbForm.cs`, tooltip | Low temperature drop-down. |
-| `At this temperature and above, anything following a temperature is at its full end.` | `KeyboardRgbForm.cs`, tooltip | High temperature drop-down. |
-| `Keep at least {0} colours.` | `KeyboardRgbForm.cs`, status | {0} = 2 |
-| `Lighting is fixed.` | `KeyboardRgbForm.cs`, status | Every drop-down set back to Fixed. |
-| `Lighting follows the PC once it is on.` | `KeyboardRgbForm.cs`, status | A sensor was picked while the lighting is off. |
-| `The busy effect is the effect already on: pick another one to switch to.` | `KeyboardRgbForm.cs`, status |  |
-| `Speed follows the PC in Breathing, Cycle and Wave.` | `KeyboardRgbForm.cs`, status | A speed sensor was picked while the effect is Static. |
-| `Lighting follows the PC while M-Helper runs (not saved to the keyboard).` | `KeyboardRgbForm.cs`, status |  |
-| `Now {0}: {1}` | `KeyboardRgbForm.cs`, status | Live readout. {0} = readings ("GPU 63°C, CPU load 41%"), {1} = what the keyboard shows ("Wave, speed 70%"). |
-| `Now {0}` | `KeyboardRgbForm.cs`, status | Same, when only the colour follows. |
-| `Following the PC: waiting for the first reading...` | `KeyboardRgbForm.cs`, status |  |
-| `speed {0}%` | `KeyboardRgbForm.cs`, status | Lower case, inside "Now". |
-| `brightness {0}%` | `KeyboardRgbForm.cs`, status | Same |
-| `CPU load {0}%` | `KeyboardRgbLive.cs`, status | Reading, inside "Now". |
-| `GPU load {0}%` | `KeyboardRgbForm.cs`, status | Same |
-| `load {0}%` | `KeyboardRgbForm.cs`, status | Same: the higher of CPU and GPU load |
-| `CPU {0} °C` | `KeyboardRgbForm.cs`, status | Same |
-| `GPU {0} °C` | `KeyboardRgbForm.cs`, status | Same |
-| `hottest {0} °C` | `KeyboardRgbForm.cs`, status | Same: the hotter of CPU and GPU |
-
 ## Open (not released yet: desktop overlay, RAM row)
 
 | Key (English) | Where | Context |
