@@ -281,7 +281,8 @@ namespace MHelper
         /// <summary>
         /// basePct at level 0, topPct at level 1 (topPct below basePct runs downwards), in StepPct steps from basePct;
         /// topPct itself within half a step of it. Hysteresis: prev (the last value, -1 = none) is kept until the exact
-        /// value is 3/4 of a step away, so a load hovering at a step edge sends nothing; both ends are always reached.
+        /// value is 1 1/4 steps away, so a load that wanders by a few % sends nothing; both ends are reached within a
+        /// quarter step of them.
         /// </summary>
         internal static int LiveValue(int basePct, int topPct, double level, int prev)
         {
@@ -292,7 +293,9 @@ namespace MHelper
             int lo = Math.Min(b, t), hi = Math.Max(b, t);
             if (l >= 1.0) return t;
             if (l <= 0.0) return b;
-            if (prev >= lo && prev <= hi && Math.Abs(exact - prev) < StepPct * 0.75) return prev;
+            if (Math.Abs(t - exact) <= StepPct / 4.0) return t;
+            if (Math.Abs(b - exact) <= StepPct / 4.0) return b;
+            if (prev >= lo && prev <= hi && Math.Abs(exact - prev) < StepPct * 1.25) return prev;
             if (Math.Abs(t - exact) < StepPct / 2.0) return t;
             int steps = (int)Math.Round(Math.Abs(t - b) * l / StepPct, MidpointRounding.AwayFromZero);
             int v = b + Math.Sign(t - b) * steps * StepPct;
@@ -316,9 +319,9 @@ namespace MHelper
         /// </summary>
         internal static int ColorStep(double level, int prev)
         {
-            if (level >= 1.0) return ColorSteps;
-            if (level <= 0.0) return 0;
-            double exact = level * ColorSteps;
+            double exact = Math.Max(0.0, Math.Min(1.0, level)) * ColorSteps;
+            if (exact >= ColorSteps - 0.5) return ColorSteps;
+            if (exact <= 0.5) return 0;
             if (prev >= 0 && prev <= ColorSteps && Math.Abs(exact - prev) < 1.25) return prev;
             return (int)Math.Round(exact);
         }
