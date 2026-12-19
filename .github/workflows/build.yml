@@ -83,9 +83,9 @@ jobs:
           # GPU Curve Lab (separate app, same author, github.com/Shadowjump/GpuCurveLab): a pinned release, checked by
           # size + SHA-256, in a GpuCurveLab subfolder. M-Helper's updater never extracts subfolders, so updates leave
           # it alone; the lab updates itself from there. Bump all three values together for a new lab release.
-          $labVer = "v0.3.6"
-          $labSize = 313344
-          $labSha = "78F76E8EC4AAA14C6389DE4CEAA81F3B034E9F8911BC8F9AAD2D2AE0F52112F7"
+          $labVer = "v0.3.7"
+          $labSize = 321024
+          $labSha = "127109CFBE2706E8D7163903B0BE0BD641BEBB3337458B89BBF9598940E46715"
           New-Item -ItemType Directory -Path .\dist\M-Helper\GpuCurveLab -Force | Out-Null
           $lab = ".\dist\M-Helper\GpuCurveLab\GpuCurveLab.exe"
           [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
