@@ -1064,6 +1064,7 @@ namespace MHelper
                 }
                 ScheduleReapplyFnWinSwap(2500);
                 ScheduleReapplyKeyboardRgb(2500);
+                if (_rgbLive != null) _rgbLive.Resend(6000);   // after the SteelSeries re-send above and its retries
                 ApplyGpuTuningAsync(2500);   // skipped while the GPU sleeps or GPU Curve Lab owns the clocks
             }
         }
@@ -1132,7 +1133,8 @@ namespace MHelper
                         {
                             string ignored;
                             // Same packet as the keyboard window's Apply (it passes the effect colours too).
-                            if (_rgb.Apply(cur.Mode, col, cur.BrightnessPct, cur.Speed, false, fx, out ignored)) break;
+                            if (_rgb.Apply(cur.Mode, col, cur.BrightnessPct, cur.SpeedPct, false, fx, out ignored))
+                                break;
                             Thread.Sleep(2000);
                         }
                     }
@@ -1149,6 +1151,8 @@ namespace MHelper
                             Thread.Sleep(2000);
                         }
                     }
+                    KeyboardRgbLive live = _rgbLive;
+                    if (live != null) live.Resend(0);   // the saved lighting just replaced the live one
                 }
                 catch { }
             });
@@ -2972,7 +2976,7 @@ namespace MHelper
             if (UseEcKeyboardBacklight && _acpi.ReadKbdBacklightLevel().HasValue)
                 OpenSubWindow(() => new KeyboardBacklightForm(_acpi));
             else
-                OpenSubWindow(() => new KeyboardRgbForm(_rgb, _settings, null));
+                OpenSubWindow(() => new KeyboardRgbForm(_rgb, _settings, UpdateRgbLive, _rgbLive));
         }
 
         private bool MicLedVerifiedModel()
@@ -3100,13 +3104,14 @@ namespace MHelper
                 _rgb.SetKeyColors(cur.KeyColors);
             }
             string hwErr;
-            if (!_rgb.Apply(next, col, bright, cur.Speed, true, fx, out hwErr))
+            if (!_rgb.Apply(next, col, bright, cur.SpeedPct, true, fx, out hwErr))
             {
                 SetStatus(L.F("Keyboard RGB error: {0}", hwErr), true);
                 ShowOsd(osd, L.T("Keyboard RGB error"), AccentAmber);
                 return;
             }
-            _settings.UpdateRgbPreferences(next, cur.ColorRgb, bright, cur.Speed);
+            _settings.UpdateRgbPreferences(next, cur.ColorRgb, bright, cur.SpeedPct);
+            UpdateRgbLive();   // lighting that follows the PC starts / stops with the new effect
             if (!_rgb.SavesToFlash) _settings.SetRgbSteelSeriesReapply(true);   // keep the new state after a restart / sleep
             if (_rgb.HasLightbar && cur.LightbarReapply && cur.LightbarSync)    // a matched lightbar goes off and on with it
             {
@@ -3138,14 +3143,15 @@ namespace MHelper
             KeyboardRgbSettings cur = _settings.GetRgbSettings();
             Color col = Color.FromArgb((cur.ColorRgb >> 16) & 0xFF, (cur.ColorRgb >> 8) & 0xFF, cur.ColorRgb & 0xFF);
             string hwErr;
-            bool ok = _rgb.Apply(KeyboardRgbMode.Off, col, cur.BrightnessPct, cur.Speed, true, out hwErr);
+            bool ok = _rgb.Apply(KeyboardRgbMode.Off, col, cur.BrightnessPct, cur.SpeedPct, true, out hwErr);
             if (!ok)
             {
                 SetStatus(L.F("Keyboard RGB error: {0}", hwErr), true);
                 return;
             }
 
-            _settings.UpdateRgbPreferences(KeyboardRgbMode.Off, cur.ColorRgb, cur.BrightnessPct, cur.Speed);
+            _settings.UpdateRgbPreferences(KeyboardRgbMode.Off, cur.ColorRgb, cur.BrightnessPct, cur.SpeedPct);
+            UpdateRgbLive();
             if (!_rgb.SavesToFlash) _settings.SetRgbSteelSeriesReapply(true); // keep it off after a restart / sleep too
             if (_rgb.HasLightbar && cur.LightbarReapply)
             {

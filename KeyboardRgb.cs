@@ -20,13 +20,6 @@ namespace MHelper.Hardware
         Wave = 4
     }
 
-    public enum KeyboardRgbSpeed
-    {
-        Slow = 0,
-        Medium = 1,
-        Fast = 2
-    }
-
     public enum KeyboardRgbKind
     {
         None = 0,
@@ -785,13 +778,45 @@ namespace MHelper.Hardware
             payload[offset + 3] = b;
         }
 
-        public bool Apply(KeyboardRgbMode mode, Color color, int brightnessPct, KeyboardRgbSpeed speed, bool saveToFlash, out string error)
+        public const int DefaultSpeedPct = 50;
+
+        /// <summary>The speed the keyboard really runs at for speedPct: the one-zone keyboards (MS-1562/1563/1564) have three steps.</summary>
+        public int EffectiveSpeedPct(int speedPct)
         {
-            return Apply(mode, color, brightnessPct, speed, saveToFlash, null, out error);
+            return IsSingleZoneProtocol ? SingleZoneSpeed(speedPct) * 50 : speedPct;
         }
 
+        private static int SingleZoneSpeed(int speedPct)
+        {
+            return Math.Max(0, Math.Min(2, (int)Math.Round(speedPct / 50.0)));
+        }
+
+        /// <summary>
+        /// Effect period in keyboard ticks for a speed of 0 % (slowest) .. 100 % (fastest). The ends are the former
+        /// Slow and Fast presets; the scale between them is geometric, so 50 % is close to the former Medium.
+        /// </summary>
+        public static ushort EffectTicks(KeyboardRgbMode mode, int speedPct)
+        {
+            double slow, fast;
+            switch (mode)
+            {
+                case KeyboardRgbMode.Breathing: slow = 600; fast = 120; break;
+                case KeyboardRgbMode.Cycle: slow = 800; fast = 200; break;
+                case KeyboardRgbMode.Wave: slow = 600; fast = 140; break;
+                default: return 100;
+            }
+            double t = Math.Max(0, Math.Min(100, speedPct)) / 100.0;
+            return (ushort)Math.Round(slow * Math.Pow(fast / slow, t));
+        }
+
+        public bool Apply(KeyboardRgbMode mode, Color color, int brightnessPct, int speedPct, bool saveToFlash, out string error)
+        {
+            return Apply(mode, color, brightnessPct, speedPct, saveToFlash, null, out error);
+        }
+
+        /// <param name="speedPct">Breathing / Cycle / Wave speed, 0 (slowest) .. 100 (fastest).</param>
         /// <param name="effectColors">Wave / Cycle colours; null or empty = rainbow. One colour = that colour fading to dark and back.</param>
-        public bool Apply(KeyboardRgbMode mode, Color color, int brightnessPct, KeyboardRgbSpeed speed, bool saveToFlash, Color[] effectColors, out string error)
+        public bool Apply(KeyboardRgbMode mode, Color color, int brightnessPct, int speedPct, bool saveToFlash, Color[] effectColors, out string error)
         {
             int bright = Math.Max(0, Math.Min(100, brightnessPct));
             if (mode == KeyboardRgbMode.Off || bright <= 0)
@@ -803,27 +828,12 @@ namespace MHelper.Hardware
                 return ApplyKlc(mode, color, bright, out error);
             if (IsSingleZoneProtocol)
             {
-                byte[] pkt = BuildSingleZonePacket(mode, color, bright, speed, effectColors);
+                byte[] pkt = BuildSingleZonePacket(mode, color, bright, speedPct, effectColors);
                 LastSingleZonePacket = BitConverter.ToString(pkt, 0, 27).Replace('-', ' ');
                 return RunHidSession(h => HidD_SetFeature(h, pkt, pkt.Length), out error);
             }
 
-            ushort ticks;
-            switch (mode)
-            {
-                case KeyboardRgbMode.Breathing:
-                    ticks = speed == KeyboardRgbSpeed.Slow ? (ushort)600 : (speed == KeyboardRgbSpeed.Fast ? (ushort)120 : (ushort)300);
-                    break;
-                case KeyboardRgbMode.Cycle:
-                    ticks = speed == KeyboardRgbSpeed.Slow ? (ushort)800 : (speed == KeyboardRgbSpeed.Fast ? (ushort)200 : (ushort)450);
-                    break;
-                case KeyboardRgbMode.Wave:
-                    ticks = speed == KeyboardRgbSpeed.Slow ? (ushort)600 : (speed == KeyboardRgbSpeed.Fast ? (ushort)140 : (ushort)300);
-                    break;
-                default:
-                    ticks = 100;
-                    break;
-            }
+            ushort ticks = EffectTicks(mode, speedPct);
 
             byte[] payload = new byte[48];
             payload[0] = (byte)mode;
@@ -910,7 +920,7 @@ namespace MHelper.Hardware
             }, out error);
         }
 
-        internal static byte[] BuildSingleZonePacket(KeyboardRgbMode mode, Color color, int brightPct, KeyboardRgbSpeed speed, Color[] effectColors)
+        internal static byte[] BuildSingleZonePacket(KeyboardRgbMode mode, Color color, int brightPct, int speedPct, Color[] effectColors)
         {
             byte[] p = new byte[ReportSize];
             p[0] = ReportIdWrite;
@@ -926,7 +936,7 @@ namespace MHelper.Hardware
                 case KeyboardRgbMode.Wave: p[2] = 5; break;
                 default: p[2] = 1; break;
             }
-            p[3] = (byte)Math.Max(0, Math.Min(2, (int)speed));
+            p[3] = (byte)SingleZoneSpeed(speedPct);   // 0 slow, 1 medium, 2 fast
             p[4] = (byte)Math.Max(1, Math.Min(10, (int)Math.Round(brightPct / 10.0)));
 
             Color[] cols;

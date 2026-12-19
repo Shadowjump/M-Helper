@@ -58,12 +58,35 @@ namespace MHelper.Hardware
         public bool CrashGuardTriggered;
     }
 
+    /// <summary>What a live keyboard lighting setting follows. None = fixed.</summary>
+    public enum KeyboardRgbSensor
+    {
+        None = 0,
+        CpuLoad = 1,
+        GpuLoad = 2,
+        MaxLoad = 3,   // the higher of CPU and GPU load
+        CpuTemp = 4,
+        GpuTemp = 5,
+        MaxTemp = 6    // the hotter of CPU and GPU
+    }
+
     public sealed class KeyboardRgbSettings
     {
         public KeyboardRgbMode Mode;
         public int ColorRgb;
         public int BrightnessPct;
-        public KeyboardRgbSpeed Speed;
+        public int SpeedPct;                    // Breathing / Cycle / Wave speed, 0 (slowest) .. 100 (fastest)
+        public KeyboardRgbSensor SpeedSource;   // speeds the effect up from SpeedPct towards 100 % (load or temperature)
+        public KeyboardRgbSensor ColorSource;   // the colour runs along FollowColors with load or temperature
+        public KeyboardRgbSensor BrightnessSource;   // brightens from BrightnessPct towards BrightnessMaxPct
+        public int SpeedMaxPct = 100;           // speed at full load / TempHighC (below SpeedPct: slows down instead)
+        public int BrightnessMaxPct = 100;      // brightness at full load / TempHighC (below BrightnessPct: dims instead)
+        public int TempLowC = AppSettings.DefaultRgbTempLowC;    // temperature at which a follower is at its idle end
+        public int TempHighC = AppSettings.DefaultRgbTempHighC;  // temperature at which it is at its full end
+        public int[] FollowColors;              // 0xRRGGBB, idle to full, 2..MaxRgbFollowColors
+        public KeyboardRgbSensor EffectSource;  // switches Mode to BusyMode at EffectSwitchPct of the range
+        public KeyboardRgbMode BusyMode = KeyboardRgbMode.Wave;
+        public int EffectSwitchPct = AppSettings.DefaultRgbEffectSwitchPct;
         public int[] EffectColors;   // Wave / Cycle colours (0xRRGGBB); empty = rainbow
         // SteelSeries per-key keyboards only (nothing is stored in the keyboard):
         public int WhiteR = 100, WhiteG = 100, WhiteB = 100;   // white balance, percent per channel (10..100)
@@ -173,7 +196,17 @@ namespace MHelper.Hardware
         private KeyboardRgbMode _rgbMode = KeyboardRgbMode.Static;
         private int _rgbColor = 0xE11D48;
         private int _rgbBrightness = 100;
-        private KeyboardRgbSpeed _rgbSpeed = KeyboardRgbSpeed.Medium;
+        private int _rgbSpeedPct = KeyboardRgbController.DefaultSpeedPct;
+        private KeyboardRgbSensor _rgbSpeedSource = KeyboardRgbSensor.None;
+        private KeyboardRgbSensor _rgbColorSource = KeyboardRgbSensor.None;
+        private KeyboardRgbSensor _rgbBrightnessSource = KeyboardRgbSensor.None;
+        private int _rgbSpeedMaxPct = 100, _rgbBrightnessMaxPct = 100;
+        private int _rgbTempLowC = DefaultRgbTempLowC, _rgbTempHighC = DefaultRgbTempHighC;
+        private int[] _rgbFollowColors = (int[])DefaultRgbFollowColors.Clone();
+        private KeyboardRgbSensor _rgbEffectSource = KeyboardRgbSensor.None;
+        private KeyboardRgbMode _rgbBusyMode = KeyboardRgbMode.Wave;
+        private int _rgbEffectSwitchPct = DefaultRgbEffectSwitchPct;
+        private bool _rgbSpeedPctRead;   // load only: RgbSpeedPct was in the file, so an older RgbSpeed is ignored
         private int[] _rgbEffectColors = new int[0];
         private int _rgbWhiteR = 100, _rgbWhiteG = 100, _rgbWhiteB = 100;
         private bool _rgbSteelSeriesReapply;
@@ -724,7 +757,18 @@ namespace MHelper.Hardware
                     Mode = _rgbMode,
                     ColorRgb = _rgbColor,
                     BrightnessPct = _rgbBrightness,
-                    Speed = _rgbSpeed,
+                    SpeedPct = _rgbSpeedPct,
+                    SpeedSource = _rgbSpeedSource,
+                    ColorSource = _rgbColorSource,
+                    BrightnessSource = _rgbBrightnessSource,
+                    SpeedMaxPct = _rgbSpeedMaxPct,
+                    BrightnessMaxPct = _rgbBrightnessMaxPct,
+                    TempLowC = _rgbTempLowC,
+                    TempHighC = _rgbTempHighC,
+                    FollowColors = (int[])_rgbFollowColors.Clone(),
+                    EffectSource = _rgbEffectSource,
+                    BusyMode = _rgbBusyMode,
+                    EffectSwitchPct = _rgbEffectSwitchPct,
                     EffectColors = (int[])_rgbEffectColors.Clone(),
                     WhiteR = _rgbWhiteR,
                     WhiteG = _rgbWhiteG,
@@ -740,15 +784,92 @@ namespace MHelper.Hardware
             }
         }
 
-        public void UpdateRgbPreferences(KeyboardRgbMode mode, int colorRgb, int brightnessPct, KeyboardRgbSpeed speed)
+        public void UpdateRgbPreferences(KeyboardRgbMode mode, int colorRgb, int brightnessPct, int speedPct)
         {
             lock (_gate)
             {
                 _rgbMode = (KeyboardRgbMode)Math.Max(0, Math.Min(4, (int)mode));
                 _rgbColor = colorRgb & 0xFFFFFF;
                 _rgbBrightness = Math.Max(0, Math.Min(100, brightnessPct));
-                _rgbSpeed = (KeyboardRgbSpeed)Math.Max(0, Math.Min(2, (int)speed));
+                _rgbSpeedPct = Math.Max(0, Math.Min(100, speedPct));
             }
+        }
+
+        public void UpdateRgbSources(KeyboardRgbSensor speedSource, KeyboardRgbSensor colorSource, KeyboardRgbSensor brightnessSource)
+        {
+            lock (_gate)
+            {
+                _rgbSpeedSource = ClampSensor(speedSource);
+                _rgbBrightnessSource = ClampSensor(brightnessSource);
+                _rgbColorSource = ClampSensor(colorSource);
+            }
+        }
+
+        public const int DefaultRgbTempLowC = 40, DefaultRgbTempHighC = 90;
+        public const int DefaultRgbEffectSwitchPct = 60, MinRgbEffectSwitchPct = 10, MaxRgbEffectSwitchPct = 90;
+
+        /// <summary>The effect used while busy: a sensor (None = fixed), the effect, and the switch point (% of the range).</summary>
+        public void UpdateRgbEffectFollow(KeyboardRgbSensor source, KeyboardRgbMode busyMode, int switchPct)
+        {
+            lock (_gate)
+            {
+                _rgbEffectSource = ClampSensor(source);
+                _rgbBusyMode = ClampBusyMode(busyMode);
+                _rgbEffectSwitchPct = ClampSwitchPct(switchPct);
+            }
+        }
+
+        private static KeyboardRgbMode ClampBusyMode(KeyboardRgbMode m)
+        {
+            return m >= KeyboardRgbMode.Static && m <= KeyboardRgbMode.Wave ? m : KeyboardRgbMode.Wave;
+        }
+
+        private static int ClampSwitchPct(int v)
+        {
+            return Math.Max(MinRgbEffectSwitchPct, Math.Min(MaxRgbEffectSwitchPct, v));
+        }
+        public const int MinRgbTempC = 20, MaxRgbTempC = 100, MinRgbTempSpanC = 10;
+        public const int MinRgbFollowColors = 2, MaxRgbFollowColors = 6;
+        public static readonly int[] DefaultRgbFollowColors = { 0x0050FF, 0xFF7800, 0xFF0000 };
+
+        /// <summary>The ends of speed / brightness at full load, the temperature range and the follow colours.</summary>
+        public void UpdateRgbFollow(int speedMaxPct, int brightnessMaxPct, int tempLowC, int tempHighC, int[] followColors)
+        {
+            lock (_gate)
+            {
+                _rgbSpeedMaxPct = Math.Max(0, Math.Min(100, speedMaxPct));
+                _rgbBrightnessMaxPct = Math.Max(1, Math.Min(100, brightnessMaxPct));
+                ClampTempRange(tempLowC, tempHighC, out _rgbTempLowC, out _rgbTempHighC);
+                _rgbFollowColors = ClampFollowColors(followColors);
+            }
+        }
+
+        public static void ClampTempRange(int low, int high, out int clampedLow, out int clampedHigh)
+        {
+            // On the window's 5 °C grid, so the drop-downs show exactly what is used.
+            low = (int)Math.Round(low / 5.0, MidpointRounding.AwayFromZero) * 5;
+            high = (int)Math.Round(high / 5.0, MidpointRounding.AwayFromZero) * 5;
+            clampedLow = Math.Max(MinRgbTempC, Math.Min(MaxRgbTempC - MinRgbTempSpanC, low));
+            clampedHigh = Math.Max(clampedLow + MinRgbTempSpanC, Math.Min(MaxRgbTempC, high));
+        }
+
+        private static int[] ClampFollowColors(int[] colors)
+        {
+            var list = new List<int>();
+            if (colors != null)
+                foreach (int c in colors)
+                    if (list.Count < MaxRgbFollowColors) list.Add(c & 0xFFFFFF);
+            return list.Count >= MinRgbFollowColors ? list.ToArray() : (int[])DefaultRgbFollowColors.Clone();
+        }
+
+        private static KeyboardRgbSensor ClampSensor(KeyboardRgbSensor v)
+        {
+            return (KeyboardRgbSensor)Math.Max(0, Math.Min((int)KeyboardRgbSensor.MaxTemp, (int)v));
+        }
+
+        public static bool IsTempSensor(KeyboardRgbSensor v)
+        {
+            return v == KeyboardRgbSensor.CpuTemp || v == KeyboardRgbSensor.GpuTemp || v == KeyboardRgbSensor.MaxTemp;
         }
 
         public void UpdateRgbWhiteBalance(int redPct, int greenPct, int bluePct)
@@ -1235,6 +1356,7 @@ namespace MHelper.Hardware
                     ParseKey(s, k, v);
                 }
                 s._loadedFromFile = true;
+                ClampTempRange(s._rgbTempLowC, s._rgbTempHighC, out s._rgbTempLowC, out s._rgbTempHighC);
 
                 if (!s._categories.ShowRyzenTuning)
                 {
@@ -1362,9 +1484,48 @@ namespace MHelper.Hardware
                         s._rgbBrightness = Math.Max(0, Math.Min(100, iv));
                     break;
                 case "RgbSpeed":
-                    if (TryParseIniInt(v, out iv))
-                        s._rgbSpeed = (KeyboardRgbSpeed)Math.Max(0, Math.Min(2, iv));
+                    // Older files: 0 Slow, 1 Medium, 2 Fast. RgbSpeedPct wins when both are present.
+                    if (!s._rgbSpeedPctRead && TryParseIniInt(v, out iv))
+                        s._rgbSpeedPct = Math.Max(0, Math.Min(2, iv)) * 50;
                     break;
+                case "RgbSpeedPct":
+                    if (TryParseIniInt(v, out iv))
+                    {
+                        s._rgbSpeedPct = Math.Max(0, Math.Min(100, iv));
+                        s._rgbSpeedPctRead = true;
+                    }
+                    break;
+                case "RgbSpeedSource":
+                    if (TryParseIniInt(v, out iv))
+                        s._rgbSpeedSource = ClampSensor((KeyboardRgbSensor)iv);
+                    break;
+                case "RgbBrightnessSource":
+                    if (TryParseIniInt(v, out iv))
+                        s._rgbBrightnessSource = ClampSensor((KeyboardRgbSensor)iv);
+                    break;
+                case "RgbColorSource":
+                    if (TryParseIniInt(v, out iv))
+                        s._rgbColorSource = ClampSensor((KeyboardRgbSensor)iv);
+                    break;
+                case "RgbSpeedMaxPct": if (TryParseIniInt(v, out iv)) s._rgbSpeedMaxPct = Math.Max(0, Math.Min(100, iv)); break;
+                case "RgbBrightnessMaxPct": if (TryParseIniInt(v, out iv)) s._rgbBrightnessMaxPct = Math.Max(1, Math.Min(100, iv)); break;
+                case "RgbTempLowC": if (TryParseIniInt(v, out iv)) s._rgbTempLowC = iv; break;
+                case "RgbTempHighC": if (TryParseIniInt(v, out iv)) s._rgbTempHighC = iv; break;
+                case "RgbEffectSource": if (TryParseIniInt(v, out iv)) s._rgbEffectSource = ClampSensor((KeyboardRgbSensor)iv); break;
+                case "RgbBusyMode": if (TryParseIniInt(v, out iv)) s._rgbBusyMode = ClampBusyMode((KeyboardRgbMode)iv); break;
+                case "RgbEffectSwitchPct": if (TryParseIniInt(v, out iv)) s._rgbEffectSwitchPct = ClampSwitchPct(iv); break;
+                case "RgbFollowColors":
+                {
+                    var list = new List<int>();
+                    foreach (string part in v.Split(','))
+                    {
+                        int c;
+                        if (int.TryParse(part.Trim().TrimStart('#'), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out c))
+                            list.Add(c);
+                    }
+                    s._rgbFollowColors = ClampFollowColors(list.ToArray());
+                    break;
+                }
                 case "RgbWhiteR": if (TryParseIniInt(v, out iv)) s._rgbWhiteR = KeyboardRgbController.ClampWhiteBalance(iv); break;
                 case "RgbWhiteG": if (TryParseIniInt(v, out iv)) s._rgbWhiteG = KeyboardRgbController.ClampWhiteBalance(iv); break;
                 case "RgbWhiteB": if (TryParseIniInt(v, out iv)) s._rgbWhiteB = KeyboardRgbController.ClampWhiteBalance(iv); break;
@@ -1480,7 +1641,22 @@ namespace MHelper.Hardware
             sb.AppendLine("RgbMode=" + IniInt((int)_rgbMode));
             sb.AppendLine("RgbColor=" + _rgbColor.ToString("X6", CultureInfo.InvariantCulture));
             sb.AppendLine("RgbBrightness=" + IniInt(_rgbBrightness));
-            sb.AppendLine("RgbSpeed=" + IniInt((int)_rgbSpeed));
+            sb.AppendLine("RgbSpeedPct=" + IniInt(_rgbSpeedPct));
+            sb.AppendLine("RgbSpeedSource=" + IniInt((int)_rgbSpeedSource));
+            sb.AppendLine("RgbColorSource=" + IniInt((int)_rgbColorSource));
+            sb.AppendLine("RgbBrightnessSource=" + IniInt((int)_rgbBrightnessSource));
+            sb.AppendLine("RgbSpeedMaxPct=" + IniInt(_rgbSpeedMaxPct));
+            sb.AppendLine("RgbBrightnessMaxPct=" + IniInt(_rgbBrightnessMaxPct));
+            sb.AppendLine("RgbTempLowC=" + IniInt(_rgbTempLowC));
+            sb.AppendLine("RgbTempHighC=" + IniInt(_rgbTempHighC));
+            sb.AppendLine("RgbEffectSource=" + IniInt((int)_rgbEffectSource));
+            sb.AppendLine("RgbBusyMode=" + IniInt((int)_rgbBusyMode));
+            sb.AppendLine("RgbEffectSwitchPct=" + IniInt(_rgbEffectSwitchPct));
+            {
+                var parts = new List<string>();
+                foreach (int c in _rgbFollowColors) parts.Add(c.ToString("X6", CultureInfo.InvariantCulture));
+                sb.AppendLine("RgbFollowColors=" + string.Join(",", parts.ToArray()));
+            }
             {
                 var parts = new List<string>();
                 foreach (int c in _rgbEffectColors) parts.Add(c.ToString("X6", CultureInfo.InvariantCulture));

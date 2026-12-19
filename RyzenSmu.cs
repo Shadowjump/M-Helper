@@ -225,7 +225,9 @@ namespace MHelper.Hardware
 
                             // Strix Point (Ryzen AI 300): Family 26 Model 32 / 36 (0x20 / 0x24), the exact models the
                             // signed RyzenSMU.bin maps to CPU_StrixPoint. Krackan / Strix Halo stay locked.
-                            if (fam == 26 && (mod == 32 || mod == 36))
+                            // Only on the Stealth A16 AI+: the 75 W cap and the power table offsets come from that laptop,
+                            // and another model with this CPU could have a lower limit of its own.
+                            if (fam == 26 && (mod == 32 || mod == 36) && IsStrixBoard(MsiUpdates.LocalBiosVersion()))
                             {
                                 reason = GuardKind.None;
                                 return RyzenCpuKind.StrixPoint;
@@ -256,6 +258,12 @@ namespace MHelper.Hardware
 
             reason = GuardKind.NoCpu;
             return RyzenCpuKind.Unsupported;
+        }
+
+        /// <summary>Laptops the Ryzen AI 300 tuning was tested on: Stealth A16 AI+ (MS-15FL, BIOS E15FL...).</summary>
+        internal static bool IsStrixBoard(string bios)
+        {
+            return bios != null && bios.Trim().StartsWith("E15FL", StringComparison.OrdinalIgnoreCase);
         }
 
         public static string GetInstalledPawnIoVersion()
