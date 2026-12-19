@@ -1,7 +1,7 @@
 # M-Helper
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-[![Release](https://img.shields.io/badge/Release-v1.0.43-E11D48)](https://github.com/Shadowjump/M-Helper/releases/latest)
+[![Release](https://img.shields.io/badge/Release-v1.0.44-E11D48)](https://github.com/Shadowjump/M-Helper/releases/latest)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D4)](https://github.com/Shadowjump/M-Helper)
 [![HVCI Compatible](https://img.shields.io/badge/HVCI%20%2F%20Core%20Isolation-Compatible-10B981)](SECURITY.md)
 
@@ -66,7 +66,7 @@ M-Helper follows your Windows display language. To pick another one, open `⚙ S
 ## Features
 
 - **In-Game + Desktop Overlay (RivaTuner-style)**
-  - Outlined text inside the game window: CPU temp / watts / usage, GPU temp / watts / VRAM, FPS + graphics API (DX12 / DX11 / Vulkan / OpenGL).
+  - Outlined text inside the game window: CPU temp / watts / usage, GPU temp / watts / VRAM, FPS + graphics API (DX12 / DX11 / DX9 / Vulkan / OpenGL).
   - Show / hide with a hotkey you pick (click the hotkey button, press your combo).
   - Three fonts (Default, Orbitron, Tomorrow) with a live preview; crisp letters with a smooth black outline.
   - FPS from Windows' own DXGI kernel events (ETW), with no injection into games. CPU watts from Windows' built-in RAPL energy meter. The NVIDIA GPU is only read while it has been awake for a few seconds, so a sleeping GPU stays asleep.
@@ -232,7 +232,7 @@ Thank you to everyone who tries M-Helper on their own laptop and reports back:
 - **[airmax34](https://github.com/airmax34)** (Alpha 17): GPU mode display and MUX research ([#8](https://github.com/Shadowjump/M-Helper/issues/8))
 - **[Dinesh-Saripalli](https://github.com/Dinesh-Saripalli)** (Raider GE68HX): code for the GE68HX mic LED ([#10](https://github.com/Shadowjump/M-Helper/pull/10)), SteelSeries `113A` keyboard ([#11](https://github.com/Shadowjump/M-Helper/pull/11)) and the front lightbar ([#12](https://github.com/Shadowjump/M-Helper/pull/12)), plus their hardware report ([#9](https://github.com/Shadowjump/M-Helper/issues/9))
 - **[nirvanhaa](https://github.com/nirvanhaa)** (Katana 15 HX): GPU switch report and test ([#22](https://github.com/Shadowjump/M-Helper/issues/22))
-- **[porkmanager](https://github.com/porkmanager)** (Katana GF66): single-colour keyboard backlight, portable mode and the fan curve command ([#16](https://github.com/Shadowjump/M-Helper/issues/16), [#17](https://github.com/Shadowjump/M-Helper/issues/17), [#18](https://github.com/Shadowjump/M-Helper/issues/18))
+- **[porkmanager](https://github.com/porkmanager)** (Katana GF66): single-colour keyboard backlight, portable mode, the fan curve command and in-game overlay fixes ([#16](https://github.com/Shadowjump/M-Helper/issues/16), [#17](https://github.com/Shadowjump/M-Helper/issues/17), [#18](https://github.com/Shadowjump/M-Helper/issues/18), [#20](https://github.com/Shadowjump/M-Helper/issues/20))
 - **[pixelhackZ](https://github.com/pixelhackZ)** (u/hydroiam, Vector 16 HX AI): GPU mode switching, undervolt and GPU Curve Lab feedback
 - **[u/TechUnsupport](https://www.reddit.com/user/TechUnsupport/)** (Prestige 16 AI+): Fn/Win key swap, large text, touchpad scrolling and OLED pixel shift
 - **[u/Adorable_Forever5037](https://www.reddit.com/user/Adorable_Forever5037/)** (Vector 16 HX AI): fan control feedback
