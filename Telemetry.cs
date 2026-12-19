@@ -26,10 +26,13 @@ namespace MHelper
     }
 
     // ---- Real-time ETW on Microsoft-Windows-DxgKrnl, Present_Info (id 184): presents per process ----
+    // Also Microsoft-Windows-D3D9, Present start (id 1): only a program that draws with Direct3D 9 raises it.
     internal sealed class OvlEtwFps
     {
         private const string SessionName = "MHelperFpsSession";
         private static readonly Guid DxgKrnl = new Guid("802EC45A-1E99-4B83-9920-87C98277BA9D");
+        private static readonly Guid D3D9 = new Guid("783ACA0A-790E-4D7F-8451-AA850511C6B9");
+        private const int D3D9Data1 = 0x783ACA0A;   // first 4 bytes of the provider id in an event record
         private const int TotalSize = 120 + 1024 + 1024, NameOff = 120;
 
         [DllImport("advapi32.dll", CharSet = CharSet.Unicode)]
@@ -82,7 +85,8 @@ namespace MHelper
         private ulong _session;
         private ulong _trace;
         private Thread _thread;
-        private IntPtr _logfile, _nameW, _filterEv, _filterDesc, _filterParams;
+        private IntPtr _logfile, _nameW;
+        private readonly List<IntPtr> _filters = new List<IntPtr>();   // event filters handed to EnableTraceEx2, freed in Cleanup
         private bool _running;
         private EventHandler _exitHandler;
 
@@ -116,12 +120,48 @@ namespace MHelper
         private volatile bool _timesWanted;
         private sealed class Stamps { public readonly Queue<long> Q = new Queue<long>(); public long Last; }
         private readonly Dictionary<uint, Stamps> _times = new Dictionary<uint, Stamps>();
+        private readonly Dictionary<uint, Stamps> _times9 = new Dictionary<uint, Stamps>();   // Direct3D 9 presents only
+        private volatile bool _d3d9On;
         private const long KeepTicks = 20000000;   // 2 s
 
         public bool TimesWanted
         {
             get { return _timesWanted; }
-            set { lock (_lk) { _timesWanted = value; if (!value) _times.Clear(); } }
+            set { lock (_lk) { _timesWanted = value; if (!value) { _times.Clear(); _times9.Clear(); } } }
+        }
+
+        /// <summary>
+        /// Whether the process draws its frames with Direct3D 9: at least half of its presents in the last 2 s came from the
+        /// D3D9 runtime. Null when that can't be told (provider not available, no frames).
+        /// </summary>
+        public bool? DrawsWithD3D9(uint pid)
+        {
+            if (!_d3d9On) return null;
+            lock (_lk)
+            {
+                Stamps all, d9;
+                if (!_times.TryGetValue(pid, out all) || all.Q.Count < 2) return null;
+                if (!_times9.TryGetValue(pid, out d9)) return false;
+                long from = all.Last - KeepTicks;
+                int n = 0;
+                foreach (long ts in d9.Q) if (ts >= from) n++;
+                return n * 2 >= all.Q.Count;
+            }
+        }
+
+        private static void AddStamp(Dictionary<uint, Stamps> times, uint pid, long ts)
+        {
+            Stamps t;
+            if (!times.TryGetValue(pid, out t))
+            {
+                if (times.Count >= 64) times.Clear();   // pids of closed programs
+                t = new Stamps();
+                times[pid] = t;
+            }
+            if (ts < t.Last) return;
+            t.Q.Enqueue(ts);
+            t.Last = ts;
+            while (t.Q.Count > 1 && (ts - t.Q.Peek() > KeepTicks || t.Q.Count > 4096)) t.Q.Dequeue();
         }
 
         /// <summary>FPS of a process from its present timestamps over the last ~1 s (null: too few, or none for 1.5 s).</summary>
@@ -154,27 +194,17 @@ namespace MHelper
         {
             try
             {
-                if ((ushort)Marshal.ReadInt16(r, 40) != 184) return;
+                int id = (ushort)Marshal.ReadInt16(r, 40);
                 uint pid = (uint)Marshal.ReadInt32(r, 12);
+                if (id == 1 && Marshal.ReadInt32(r, 24) == D3D9Data1)
+                {
+                    lock (_lk) { if (_timesWanted) AddStamp(_times9, pid, Marshal.ReadInt64(r, 16)); }
+                    return;
+                }
+                if (id != 184) return;
                 lock (_lk)
                 {
-                    if (_timesWanted)
-                    {
-                        long ts = Marshal.ReadInt64(r, 16);
-                        Stamps t;
-                        if (!_times.TryGetValue(pid, out t))
-                        {
-                            if (_times.Count >= 64) _times.Clear();   // pids of closed programs
-                            t = new Stamps();
-                            _times[pid] = t;
-                        }
-                        if (ts >= t.Last)
-                        {
-                            t.Q.Enqueue(ts);
-                            t.Last = ts;
-                            while (t.Q.Count > 1 && (ts - t.Q.Peek() > KeepTicks || t.Q.Count > 4096)) t.Q.Dequeue();
-                        }
-                    }
+                    if (_timesWanted) AddStamp(_times, pid, Marshal.ReadInt64(r, 16));
                     foreach (Dictionary<uint, int> d in _consumers.Values)
                     {
                         int c;
@@ -184,6 +214,25 @@ namespace MHelper
                 }
             }
             catch { }
+        }
+
+        // One provider, one event id.
+        private uint EnableProvider(Guid provider, ulong keyword, short eventId)
+        {
+            IntPtr ev = Marshal.AllocHGlobal(6), desc = Marshal.AllocHGlobal(16), prm = Marshal.AllocHGlobal(48);
+            _filters.Add(ev); _filters.Add(desc); _filters.Add(prm);
+            Marshal.WriteByte(ev, 0, 1);
+            Marshal.WriteByte(ev, 1, 0);
+            Marshal.WriteInt16(ev, 2, 1);
+            Marshal.WriteInt16(ev, 4, eventId);
+            Marshal.WriteInt64(desc, 0, ev.ToInt64());
+            Marshal.WriteInt32(desc, 8, 6);
+            Marshal.WriteInt32(desc, 12, unchecked((int)0x80000200));
+            for (int i = 0; i < 48; i += 8) Marshal.WriteInt64(prm, i, 0);
+            Marshal.WriteInt32(prm, 0, 2);
+            Marshal.WriteInt64(prm, 32, desc.ToInt64());
+            Marshal.WriteInt32(prm, 40, 1);
+            return EnableTraceEx2(_session, ref provider, 1, 4, keyword, 0, 0, prm);
         }
 
         public bool Start()
@@ -209,25 +258,9 @@ namespace MHelper
                 finally { Marshal.FreeHGlobal(props); }
                 if (rc != 0) { Error = rc == 5 ? L.F("ETW session failed ({0}): run as administrator", rc) : L.F("ETW session failed ({0})", rc); return false; }
 
-                // event-id filter: only id 184
-                _filterEv = Marshal.AllocHGlobal(6);
-                Marshal.WriteByte(_filterEv, 0, 1);
-                Marshal.WriteByte(_filterEv, 1, 0);
-                Marshal.WriteInt16(_filterEv, 2, 1);
-                Marshal.WriteInt16(_filterEv, 4, 184);
-                _filterDesc = Marshal.AllocHGlobal(16);
-                Marshal.WriteInt64(_filterDesc, 0, _filterEv.ToInt64());
-                Marshal.WriteInt32(_filterDesc, 8, 6);
-                Marshal.WriteInt32(_filterDesc, 12, unchecked((int)0x80000200));
-                _filterParams = Marshal.AllocHGlobal(48);
-                for (int i = 0; i < 48; i += 8) Marshal.WriteInt64(_filterParams, i, 0);
-                Marshal.WriteInt32(_filterParams, 0, 2);
-                Marshal.WriteInt64(_filterParams, 32, _filterDesc.ToInt64());
-                Marshal.WriteInt32(_filterParams, 40, 1);
-
-                Guid g = DxgKrnl;
-                rc = EnableTraceEx2(_session, ref g, 1, 4, 0x8000000UL, 0, 0, _filterParams);
+                rc = EnableProvider(DxgKrnl, 0x8000000UL, 184);
                 if (rc != 0) { Error = L.F("ETW enable failed ({0})", rc); Cleanup(false); return false; }
+                _d3d9On = EnableProvider(D3D9, 0x2UL, 1) == 0;   // only for the API label: the FPS works without it
 
                 _cb = new EventRecordCallback(OnEvent);
                 _logfile = Marshal.AllocHGlobal(448);   // EVENT_TRACE_LOGFILEW x64
@@ -247,7 +280,7 @@ namespace MHelper
 
                 _exitHandler = delegate { Stop(); };
                 AppDomain.CurrentDomain.ProcessExit += _exitHandler;
-                lock (_lk) { foreach (Dictionary<uint, int> d in _consumers.Values) d.Clear(); _times.Clear(); }
+                lock (_lk) { foreach (Dictionary<uint, int> d in _consumers.Values) d.Clear(); _times.Clear(); _times9.Clear(); }
                 _running = true;
                 return true;
             }
@@ -290,6 +323,7 @@ namespace MHelper
         private void Cleanup(bool joinThread)
         {
             _running = false;
+            _d3d9On = false;
             if (_exitHandler != null)
             {
                 try { AppDomain.CurrentDomain.ProcessExit -= _exitHandler; } catch { }
@@ -311,8 +345,9 @@ namespace MHelper
             _trace = 0;
             _session = 0;
             // A thread that never left ProcessTrace may still read these: leak them rather than free memory in use.
-            if (stopped) { Free(ref _logfile); Free(ref _nameW); Free(ref _filterEv); Free(ref _filterDesc); Free(ref _filterParams); }
-            else { _logfile = _nameW = _filterEv = _filterDesc = _filterParams = IntPtr.Zero; }
+            if (stopped) { Free(ref _logfile); Free(ref _nameW); foreach (IntPtr f in _filters) Marshal.FreeHGlobal(f); }
+            else { _logfile = _nameW = IntPtr.Zero; }
+            _filters.Clear();
         }
 
         private static void Free(ref IntPtr p)
@@ -605,6 +640,8 @@ namespace MHelper
     // D3D12Core.dll is loaded only when a D3D12 device is created (checked 12-18 on Windows 11 with RTSS injected:
     // LoadLibrary("d3d12.dll") alone does not load it; a DX11 app with a swap chain loads neither). Unclear cases
     // return "" and the overlay shows "FPS": a wrong label is worse than none.
+    // D3D12Core.dll can also sit in a DX9 game (porkmanager #20: the same game in its DX9 mode showed "DX12"), so DX9 is
+    // decided by who sends the frames (OvlEtwFps.DrawsWithD3D9), not by the DLLs. DXVK's own d3d9.dll sends no such event.
     internal sealed class OvlApiDetector
     {
         [DllImport("kernel32.dll")] private static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
@@ -612,7 +649,7 @@ namespace MHelper
         [DllImport("psapi.dll", SetLastError = true)] private static extern bool EnumProcessModulesEx(IntPtr h, IntPtr[] mods, int cb, out int needed, uint filter);
         [DllImport("psapi.dll", CharSet = CharSet.Unicode)] private static extern uint GetModuleBaseNameW(IntPtr h, IntPtr mod, StringBuilder sb, uint size);
 
-        private sealed class Entry { public string Api; public DateTime Next; }
+        private sealed class Entry { public string Api; public bool? D3D9; public DateTime Next; }
         private readonly Dictionary<uint, Entry> _cache = new Dictionary<uint, Entry>();
         private int _cacheAt;
 
@@ -622,20 +659,23 @@ namespace MHelper
         /// <summary>Last game seen by the overlay in this process (for the hardware report): name, modules, API chosen.</summary>
         public static volatile string LastDiag = "";
 
-        public string Get(uint pid, string name)
+        /// <param name="d3d9">The frames come from Direct3D 9 (null = can't tell, see OvlEtwFps.DrawsWithD3D9).</param>
+        public string Get(uint pid, string name, bool? d3d9)
         {
             // Windows reuses process ids: forget results after 30 s (same as GameWatcher).
             int nowTick = Environment.TickCount;
             if (_cache.Count == 0 || unchecked(nowTick - _cacheAt) > 30000) { _cache.Clear(); _cacheAt = nowTick; }
             Entry e;
             DateTime now = DateTime.UtcNow;
-            if (_cache.TryGetValue(pid, out e) && now < e.Next) return e.Api;
+            if (_cache.TryGetValue(pid, out e) && now < e.Next && e.D3D9 == d3d9) return e.Api;
             string mods;
             string api = Detect(pid, out mods);
+            if (d3d9 == true) api = "DX9";
+            else if (d3d9 == null && api == "DX12" && mods != null && mods.IndexOf("d3d9.dll", StringComparison.Ordinal) >= 0) api = "";
             if (_cache.Count > 64) _cache.Clear();
             // Modules load late (a launcher, a renderer picked after the menu): look again every 10 s, every 4 s while unknown.
-            _cache[pid] = new Entry { Api = api, Next = now.AddSeconds(api.Length > 0 ? 10 : 4) };
-            if (mods != null) LastDiag = string.Format("{0} (pid {1}): {2} -> {3}", name.Length > 0 ? name : "?", pid, mods.Length > 0 ? mods : "no graphics DLL seen", api.Length > 0 ? api : "FPS (unclear)");
+            _cache[pid] = new Entry { Api = api, D3D9 = d3d9, Next = now.AddSeconds(api.Length > 0 ? 10 : 4) };
+            if (mods != null) LastDiag = string.Format("{0} (pid {1}): {2}, D3D9 frames {3} -> {4}", name.Length > 0 ? name : "?", pid, mods.Length > 0 ? mods : "no graphics DLL seen", d3d9 == null ? "unknown" : d3d9.Value ? "yes" : "no", api.Length > 0 ? api : "FPS (unclear)");
             return api;
         }
 
@@ -852,7 +892,7 @@ namespace MHelper
                 s.GamePid = (int)game;
                 // Presents per tick only pick the game; the shown FPS comes from the present timestamps (see OvlEtwFps).
                 s.Fps = _etw.FpsOf(game) ?? fps;
-                s.Api = _api.Get(game, NameOf(game));
+                s.Api = _api.Get(game, NameOf(game), _etw.DrawsWithD3D9(game));
             }
 
             if (_cpu != null)
