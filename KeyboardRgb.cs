@@ -393,7 +393,7 @@ namespace MHelper.Hardware
         // - 1038:1161 (Raider 18 HX / A18 HX lightbar): per mainline Linux hid-steelseries.c headerCount 0x06, 4 zones
         //   (0x00..0x03). Not run on hardware yet, so not listed below: test builds only.
         // - 1038:1169 (Titan 18 HX Dragon Edition touchpad light): from a SteelSeries GG capture, headerCount 0x06, 6 entries.
-        //   0..4 = touchpad; 5 = a second light, not identified. Confirmed on that laptop (#4).
+        //   0..4 = touchpad; 5 = the logo on the lid. Confirmed on that laptop (#4).
         private sealed class AlcSpec
         {
             public readonly ushort Pid;
