@@ -111,7 +111,6 @@ namespace MHelper
             if (_smu != null && Volatile.Read(ref _switchPending) == 0) _smu.StopLimitWatch("stopped: performance mode changed");
             ApplyGpuTuningAsync(2000);
             if (!_settings.PerModeEnabled || GameHoldsSettings) return;   // a game profile owns the settings right now
-            if (_smu != null) _smu.StopLimitWatch("performance mode changed");   // the new mode's profile re-applies its own
 
             bool fanWasOn = _settings.GetCustomFanSettings().Enabled;
             RyzenSnapshotSettings was = _settings.GetSnapshot();

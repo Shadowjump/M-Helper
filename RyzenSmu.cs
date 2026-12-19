@@ -592,11 +592,12 @@ namespace MHelper.Hardware
         }
 
         /// <summary>
-        /// AMD's maximum operating temperature (Tjmax): 100 C on the mobile HX parts, 95 C on desktop AM5. Unticking the
+        /// AMD's maximum operating temperature (Tjmax): 100 C on the mobile HX parts, 95 C on desktop AM5. Strix Point: 95 C,
+        /// the firmware's own limit in every power table from a Stealth A16 AI+ (100 would raise it). Unticking the
         /// temperature limit sends this, since the limit otherwise stays until a restart: a mode switch doesn't reset it and
         /// the firmware's own value can't be read (the SMN HTC register doesn't show it).
         /// </summary>
-        public int StockTempC { get { return _cpuKind == RyzenCpuKind.DesktopAm5 ? 95 : 100; } }
+        public int StockTempC { get { return _cpuKind == RyzenCpuKind.DesktopAm5 || _cpuKind == RyzenCpuKind.StrixPoint ? 95 : 100; } }
 
         public RyzenApplyResult ApplyTuning(int? coAllCore, int? tdpWatts, int? tempLimitC)
         {
@@ -825,6 +826,8 @@ namespace MHelper.Hardware
             log.Append(" | limits before: ").Append(FormatLimits(before)).Append(" | after: ").Append(FormatLimits(after));
             _lastStrixApply = log.ToString();
 
+            // The normal temperature (box unticked, Game mode end) needs no watch: the firmware puts back the same value.
+            if (tempAccepted && tempLimitC.Value >= StockTempC) tempAccepted = false;
             if (tdpAccepted || tempAccepted)
                 StartWatchLocked(tdpAccepted ? tdpWatts : null, tempAccepted ? tempLimitC : null, after ?? before);
 
@@ -835,7 +838,7 @@ namespace MHelper.Hardware
 
         // ---- Strix limit watch ----
         // On a Stealth A16 AI+ the stock limits came back within minutes of an accepted 35 W. After each accepted
-        // power / temp limit the PM table is read every few seconds; when a limit is HIGHER than the one asked
+        // power / temp limit the PM table is read every 250 ms; when a limit is HIGHER than the one asked
         // for, it is sent again. A lower limit (battery, Eco, firmware protection) is only logged, never raised.
         // CO is never re-sent. Every Strix apply replaces the watch; StopLimitWatch ends it.
         internal static int StrixWatchPeriodMs = 250;   // 1.0.16.2 used 5 s: the firmware puts 75 W back every few seconds, so 75 W ran up to 5 s each time
@@ -953,12 +956,9 @@ namespace MHelper.Hardware
             _watchLast = now;
 
             _watchGood++;
-            bool tdpHighNow = _watchTdp.HasValue && (now[0] > _watchTdp.Value + 0.6f || now[1] > _watchTdp.Value + 0.6f || now[2] > _watchTdp.Value + 0.6f);
-            bool tempHighNow = _watchTemp.HasValue && now[3] > _watchTemp.Value + 0.6f;
-            if (!tdpHighNow && !tempHighNow) _watchAtLimit++;
             bool tdpHigh = _watchTdp.HasValue && (now[0] > _watchTdp.Value + 0.6f || now[1] > _watchTdp.Value + 0.6f || now[2] > _watchTdp.Value + 0.6f);
             bool tempHigh = _watchTemp.HasValue && now[3] > _watchTemp.Value + 0.6f;
-            if (!tdpHigh && !tempHigh) return;
+            if (!tdpHigh && !tempHigh) { _watchAtLimit++; return; }
 
             if (!SmuSelfTestLocked(StrixMp1Msg, StrixMp1Rsp, StrixMp1Arg))
             {

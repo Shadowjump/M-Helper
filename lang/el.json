@@ -829,5 +829,10 @@
   "Touchpad light turned OFF.": "Ο φωτισμός του touchpad ΕΣΒΗΣΕ.",
   "Touchpad light set to {0}% brightness.": "Φωτεινότητα φωτισμού touchpad: {0}%.",
   "Touchpad light error: {0}": "Σφάλμα φωτισμού touchpad: {0}",
-  "Applied to touchpad light, but settings save failed: {0}": "Εφαρμόστηκε στον φωτισμό του touchpad, αλλά η αποθήκευση των ρυθμίσεων απέτυχε: {0}"
+  "Applied to touchpad light, but settings save failed: {0}": "Εφαρμόστηκε στον φωτισμό του touchpad, αλλά η αποθήκευση των ρυθμίσεων απέτυχε: {0}",
+  "Quiet 35W": "Ήσυχο 35W",
+  "Medium 55W": "Μέτριο 55W",
+  "Only -10 CO": "Μόνο -10 CO",
+  "Another tool is using the CPU interface, so nothing was changed. Try again.": "Ένα άλλο εργαλείο χρησιμοποιεί τη διεπαφή της CPU, οπότε δεν άλλαξε τίποτα. Δοκίμασε ξανά.",
+  "The CPU's tuning mailbox didn't pass the safety test, so nothing was changed.": "Η διεπαφή ρύθμισης της CPU δεν πέρασε τον έλεγχο ασφαλείας, οπότε δεν άλλαξε τίποτα."
 }

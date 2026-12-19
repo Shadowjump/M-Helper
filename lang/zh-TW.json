@@ -829,5 +829,10 @@
   "Touchpad light turned OFF.": "觸控板燈已關閉。",
   "Touchpad light set to {0}% brightness.": "觸控板燈亮度已設為 {0}%。",
   "Touchpad light error: {0}": "觸控板燈錯誤：{0}",
-  "Applied to touchpad light, but settings save failed: {0}": "已套用到觸控板燈，但儲存設定失敗：{0}"
+  "Applied to touchpad light, but settings save failed: {0}": "已套用到觸控板燈，但儲存設定失敗：{0}",
+  "Quiet 35W": "安靜 35W",
+  "Medium 55W": "中等 55W",
+  "Only -10 CO": "僅 -10 CO",
+  "Another tool is using the CPU interface, so nothing was changed. Try again.": "其他工具正在使用 CPU 介面，因此未做任何變更。請再試一次。",
+  "The CPU's tuning mailbox didn't pass the safety test, so nothing was changed.": "CPU 調校介面未通過安全測試，因此未做任何變更。"
 }

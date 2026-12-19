@@ -829,5 +829,10 @@
   "Touchpad light turned OFF.": "Éclairage du pavé tactile ÉTEINT.",
   "Touchpad light set to {0}% brightness.": "Éclairage du pavé tactile réglé sur {0}% de luminosité.",
   "Touchpad light error: {0}": "Erreur de l’éclairage du pavé tactile : {0}",
-  "Applied to touchpad light, but settings save failed: {0}": "Appliqué à l’éclairage du pavé tactile, mais échec de l’enregistrement : {0}"
+  "Applied to touchpad light, but settings save failed: {0}": "Appliqué à l’éclairage du pavé tactile, mais échec de l’enregistrement : {0}",
+  "Quiet 35W": "Calme 35W",
+  "Medium 55W": "Moyen 55W",
+  "Only -10 CO": "CO -10 seul",
+  "Another tool is using the CPU interface, so nothing was changed. Try again.": "Un autre outil utilise l’interface du CPU, rien n’a donc été modifié. Réessayez.",
+  "The CPU's tuning mailbox didn't pass the safety test, so nothing was changed.": "L’interface de réglage du CPU n’a pas réussi le test de sécurité, rien n’a donc été modifié."
 }

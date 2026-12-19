@@ -829,5 +829,10 @@
   "Touchpad light turned OFF.": "タッチパッドライトをオフにしました。",
   "Touchpad light set to {0}% brightness.": "タッチパッドライトの明るさを {0}% に設定しました。",
   "Touchpad light error: {0}": "タッチパッドライト エラー: {0}",
-  "Applied to touchpad light, but settings save failed: {0}": "タッチパッドライトに適用しましたが、設定を保存できませんでした: {0}"
+  "Applied to touchpad light, but settings save failed: {0}": "タッチパッドライトに適用しましたが、設定を保存できませんでした: {0}",
+  "Quiet 35W": "静音 35W",
+  "Medium 55W": "中間 55W",
+  "Only -10 CO": "-10 CO のみ",
+  "Another tool is using the CPU interface, so nothing was changed. Try again.": "別のツールが CPU インターフェイスを使用中のため、何も変更されていません。もう一度お試しください。",
+  "The CPU's tuning mailbox didn't pass the safety test, so nothing was changed.": "CPU の調整用インターフェイスが安全テストに合格しなかったため、何も変更されていません。"
 }

@@ -829,5 +829,10 @@
   "Touchpad light turned OFF.": "Подсветка тачпада ВЫКЛЮЧЕНА.",
   "Touchpad light set to {0}% brightness.": "Яркость подсветки тачпада: {0}%.",
   "Touchpad light error: {0}": "Ошибка подсветки тачпада: {0}",
-  "Applied to touchpad light, but settings save failed: {0}": "Применено к подсветке тачпада, но настройки не сохранились: {0}"
+  "Applied to touchpad light, but settings save failed: {0}": "Применено к подсветке тачпада, но настройки не сохранились: {0}",
+  "Quiet 35W": "Тихо 35W",
+  "Medium 55W": "Средне 55W",
+  "Only -10 CO": "Только -10 CO",
+  "Another tool is using the CPU interface, so nothing was changed. Try again.": "Другая программа использует интерфейс CPU, поэтому ничего не изменено. Попробуйте ещё раз.",
+  "The CPU's tuning mailbox didn't pass the safety test, so nothing was changed.": "Интерфейс настройки CPU не прошёл проверку безопасности, поэтому ничего не изменено."
 }

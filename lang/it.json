@@ -829,5 +829,10 @@
   "Touchpad light turned OFF.": "Luce del touchpad SPENTA.",
   "Touchpad light set to {0}% brightness.": "Luce del touchpad impostata al {0}% di luminosità.",
   "Touchpad light error: {0}": "Errore luce del touchpad: {0}",
-  "Applied to touchpad light, but settings save failed: {0}": "Applicato alla luce del touchpad, ma salvataggio delle impostazioni non riuscito: {0}"
+  "Applied to touchpad light, but settings save failed: {0}": "Applicato alla luce del touchpad, ma salvataggio delle impostazioni non riuscito: {0}",
+  "Quiet 35W": "Silenzio 35W",
+  "Medium 55W": "Medio 55W",
+  "Only -10 CO": "Solo -10 CO",
+  "Another tool is using the CPU interface, so nothing was changed. Try again.": "Un altro strumento sta usando l'interfaccia della CPU, quindi non è stato modificato nulla. Riprova.",
+  "The CPU's tuning mailbox didn't pass the safety test, so nothing was changed.": "L'interfaccia di regolazione della CPU non ha superato il test di sicurezza, quindi non è stato modificato nulla."
 }

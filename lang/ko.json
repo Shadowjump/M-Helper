@@ -829,5 +829,10 @@
   "Touchpad light turned OFF.": "터치패드 조명을 껐습니다.",
   "Touchpad light set to {0}% brightness.": "터치패드 조명 밝기를 {0}%로 설정했습니다.",
   "Touchpad light error: {0}": "터치패드 조명 오류: {0}",
-  "Applied to touchpad light, but settings save failed: {0}": "터치패드 조명에 적용했지만 설정을 저장하지 못했습니다: {0}"
+  "Applied to touchpad light, but settings save failed: {0}": "터치패드 조명에 적용했지만 설정을 저장하지 못했습니다: {0}",
+  "Quiet 35W": "저소음 35W",
+  "Medium 55W": "중간 55W",
+  "Only -10 CO": "CO -10만",
+  "Another tool is using the CPU interface, so nothing was changed. Try again.": "다른 도구가 CPU 인터페이스를 사용 중이어서 아무것도 변경되지 않았습니다. 다시 시도하세요.",
+  "The CPU's tuning mailbox didn't pass the safety test, so nothing was changed.": "CPU 조정 인터페이스가 안전 테스트를 통과하지 못해 아무것도 변경되지 않았습니다."
 }

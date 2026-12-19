@@ -829,5 +829,10 @@
   "Touchpad light turned OFF.": "Touchpad ışığı KAPATILDI.",
   "Touchpad light set to {0}% brightness.": "Touchpad ışığı parlaklığı %{0} olarak ayarlandı.",
   "Touchpad light error: {0}": "Touchpad ışığı hatası: {0}",
-  "Applied to touchpad light, but settings save failed: {0}": "Touchpad ışığına uygulandı, ancak ayarlar kaydedilemedi: {0}"
+  "Applied to touchpad light, but settings save failed: {0}": "Touchpad ışığına uygulandı, ancak ayarlar kaydedilemedi: {0}",
+  "Quiet 35W": "Sessiz 35W",
+  "Medium 55W": "Orta 55W",
+  "Only -10 CO": "Yalnız -10 CO",
+  "Another tool is using the CPU interface, so nothing was changed. Try again.": "Başka bir araç CPU arabirimini kullanıyor, bu yüzden hiçbir şey değiştirilmedi. Tekrar deneyin.",
+  "The CPU's tuning mailbox didn't pass the safety test, so nothing was changed.": "CPU'nun ayar arabirimi güvenlik testini geçemedi, bu yüzden hiçbir şey değiştirilmedi."
 }
