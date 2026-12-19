@@ -245,7 +245,8 @@ namespace MHelper
             for (int i = 0; i < OvlConfig.ItemCount; i++)
             {
                 int row = OvlConfig.RowOf(i);
-                int col = i < 3 ? i : (i < 6 ? i - 3 : (i == OvlConfig.ItemFps ? 0 : i - OvlConfig.ItemRamUsed));
+                int col = i < 3 ? (i + 2) % 3 :   // CPU boxes in the shown order: temperature, power, load
+                     (i < 6 ? i - 3 : (i == OvlConfig.ItemFps ? 0 : i - OvlConfig.ItemRamUsed));
                 int cx = cellX0 + col * cellW, cy = S(30) + ShownRow(row) * S(32) + S(2);
                 int item = i;
                 _chkItem[i] = CreateCheck(OvlConfig.ItemTitles[i], cx, cy + S(2));

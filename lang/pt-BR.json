@@ -808,5 +808,18 @@
   "Portable mode: Run on startup still starts the Program Files copy, with its own settings. Turn Run on startup off.": "Modo portátil: Executar ao iniciar ainda abre a cópia de Program Files, com suas próprias configurações. Desative Executar ao iniciar.",
   "Fan curve: {0}": "Curva das ventoinhas: {0}",
   "Backlight level: Medium": "Média",
-  "Not stored by the keyboard: M-Helper re-sends it at startup and after sleep.": "O teclado não guarda: o M-Helper reenvia ao iniciar e após a suspensão."
+  "Not stored by the keyboard: M-Helper re-sends it at startup and after sleep.": "O teclado não guarda: o M-Helper reenvia ao iniciar e após a suspensão.",
+  "FRONT LIGHTBAR": "BARRA DE LUZ FRONTAL",
+  "Match Keyboard": "Igual ao teclado",
+  "Keep the front lightbar matched to the keyboard colour and brightness.": "A barra de luz frontal acompanha a cor e o brilho do teclado.",
+  "Not set yet": "Ainda não configurada",
+  "Synced": "Sincronizada",
+  "Synced • Off": "Sincronizada • Apagada",
+  "Lightbar set to independent colour.": "A barra de luz agora tem cor própria.",
+  "Lightbar matched to keyboard.": "Barra de luz igualada ao teclado.",
+  "Lightbar turned OFF.": "Barra de luz DESLIGADA.",
+  "Lightbar set to {0}% brightness.": "Barra de luz definida em {0}% de brilho.",
+  "Lightbar error: {0}": "Erro na barra de luz: {0}",
+  "Applied to lightbar, but settings save failed: {0}": "Aplicado à barra de luz, mas falhou ao salvar as configurações: {0}",
+  "No supported SteelSeries ALC lightbar detected.": "Nenhuma barra de luz SteelSeries ALC compatível detectada."
 }

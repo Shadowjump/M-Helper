@@ -808,5 +808,18 @@
   "Portable mode: Run on startup still starts the Program Files copy, with its own settings. Turn Run on startup off.": "Modalità portatile: l'esecuzione all'avvio avvia ancora la copia in Program Files, con le sue impostazioni. Disattivala.",
   "Fan curve: {0}": "Curva ventole: {0}",
   "Backlight level: Medium": "Media",
-  "Not stored by the keyboard: M-Helper re-sends it at startup and after sleep.": "Non salvato dalla tastiera: M-Helper lo reinvia all'avvio e dopo la sospensione."
+  "Not stored by the keyboard: M-Helper re-sends it at startup and after sleep.": "Non salvato dalla tastiera: M-Helper lo reinvia all'avvio e dopo la sospensione.",
+  "FRONT LIGHTBAR": "BARRA LUMINOSA ANTERIORE",
+  "Match Keyboard": "Come la tastiera",
+  "Keep the front lightbar matched to the keyboard colour and brightness.": "La barra luminosa anteriore segue il colore e la luminosità della tastiera.",
+  "Not set yet": "Non ancora impostata",
+  "Synced": "Sincronizzata",
+  "Synced • Off": "Sincronizzata • Off",
+  "Lightbar set to independent colour.": "La barra luminosa ora ha un colore proprio.",
+  "Lightbar matched to keyboard.": "Barra luminosa abbinata alla tastiera.",
+  "Lightbar turned OFF.": "Barra luminosa SPENTA.",
+  "Lightbar set to {0}% brightness.": "Barra luminosa impostata al {0}% di luminosità.",
+  "Lightbar error: {0}": "Errore barra luminosa: {0}",
+  "Applied to lightbar, but settings save failed: {0}": "Applicato alla barra luminosa, ma salvataggio delle impostazioni non riuscito: {0}",
+  "No supported SteelSeries ALC lightbar detected.": "Nessuna barra luminosa SteelSeries ALC supportata rilevata."
 }

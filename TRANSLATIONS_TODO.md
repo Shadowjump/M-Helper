@@ -171,16 +171,3 @@ All in the Keyboard RGB window unless noted; shown only on laptops with a SteelS
 | `This keyboard supports only Off and Static.` | `KeyboardRgb.cs` | Error text shown inside `RGB error: {0}`. "Off" and "Static" are the button names. |
 | `This keyboard does not store lighting.` | `KeyboardRgb.cs` | Error text (not reachable from the UI today). |
 | `Keyboard RGB turned OFF.` | `MainForm.cs`, tray "Keyboard RGB: Off" | Main window status line. Same as the existing `Keyboard RGB turned OFF (saved to keyboard flash).` without the bracket. |
-| `FRONT LIGHTBAR` | `KeyboardRgbForm.cs` | Card heading (capitals like the other card headings); shown only on laptops with a SteelSeries ALC lightbar (`1038:114B` / `1038:1161`). |
-| `Match Keyboard` | `KeyboardRgbForm.cs` | Button in the Front Lightbar card: syncs lightbar colour and brightness with the keyboard. |
-| `Keep the front lightbar matched to the keyboard colour and brightness.` | `KeyboardRgbForm.cs` | Tooltip of the `Match Keyboard` button. |
-| `Not set yet` | `KeyboardRgbForm.cs` | Lightbar card status text before the user has controlled the lightbar from M-Helper. |
-| `Synced` | `KeyboardRgbForm.cs` | Lightbar card status text when matched to the keyboard. |
-| `Synced • Off` | `KeyboardRgbForm.cs` | Lightbar card status text when matched to the keyboard while the keyboard is off. |
-| `Lightbar set to independent colour.` | `KeyboardRgbForm.cs` | Status line after untoggling `Match Keyboard`. |
-| `Lightbar matched to keyboard.` | `KeyboardRgbForm.cs` | Status line after enabling `Match Keyboard`. |
-| `Lightbar turned OFF.` | `KeyboardRgbForm.cs` | Status line after turning the lightbar off. |
-| `Lightbar set to {0}% brightness.` | `KeyboardRgbForm.cs` | Status line after applying an independent lightbar colour. `{0}` = brightness percent. |
-| `Lightbar error: {0}` | `KeyboardRgbForm.cs` | Status line when a lightbar HID write fails. |
-| `Applied to lightbar, but settings save failed: {0}` | `KeyboardRgbForm.cs` | Status line when the lightbar updated but saving `m-helper.ini` failed. |
-| `No supported SteelSeries ALC lightbar detected.` | `KeyboardRgb.cs` | Error text when no ALC lightbar HID interface is present. |

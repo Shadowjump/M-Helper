@@ -808,5 +808,18 @@
   "Portable mode: Run on startup still starts the Program Files copy, with its own settings. Turn Run on startup off.": "포터블 모드: 시작 시 실행이 여전히 자체 설정을 가진 Program Files 사본을 시작합니다. 시작 시 실행을 끄세요.",
   "Fan curve: {0}": "팬 곡선: {0}",
   "Backlight level: Medium": "보통",
-  "Not stored by the keyboard: M-Helper re-sends it at startup and after sleep.": "키보드에 저장되지 않음: M-Helper가 시작 시와 절전 후에 다시 보냅니다."
+  "Not stored by the keyboard: M-Helper re-sends it at startup and after sleep.": "키보드에 저장되지 않음: M-Helper가 시작 시와 절전 후에 다시 보냅니다.",
+  "FRONT LIGHTBAR": "전면 라이트바",
+  "Match Keyboard": "키보드와 맞춤",
+  "Keep the front lightbar matched to the keyboard colour and brightness.": "전면 라이트바를 키보드 색과 밝기에 맞춥니다.",
+  "Not set yet": "아직 설정 안 됨",
+  "Synced": "동기화됨",
+  "Synced • Off": "동기화됨 • 꺼짐",
+  "Lightbar set to independent colour.": "라이트바에 별도 색을 사용합니다.",
+  "Lightbar matched to keyboard.": "라이트바를 키보드에 맞췄습니다.",
+  "Lightbar turned OFF.": "라이트바를 껐습니다.",
+  "Lightbar set to {0}% brightness.": "라이트바 밝기를 {0}%로 설정했습니다.",
+  "Lightbar error: {0}": "라이트바 오류: {0}",
+  "Applied to lightbar, but settings save failed: {0}": "라이트바에 적용했지만 설정을 저장하지 못했습니다: {0}",
+  "No supported SteelSeries ALC lightbar detected.": "지원되는 SteelSeries ALC 라이트바가 감지되지 않았습니다."
 }

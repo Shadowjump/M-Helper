@@ -808,5 +808,18 @@
   "Portable mode: Run on startup still starts the Program Files copy, with its own settings. Turn Run on startup off.": "Φορητή λειτουργία: η αυτόματη εκκίνηση ξεκινά ακόμα το αντίγραφο του Program Files, με δικές του ρυθμίσεις. Απενεργοποίησέ την.",
   "Fan curve: {0}": "Καμπύλη ανεμιστήρων: {0}",
   "Backlight level: Medium": "Μέτρια",
-  "Not stored by the keyboard: M-Helper re-sends it at startup and after sleep.": "Δεν αποθηκεύεται στο πληκτρολόγιο: το M-Helper το ξαναστέλνει στην εκκίνηση και μετά την αναστολή."
+  "Not stored by the keyboard: M-Helper re-sends it at startup and after sleep.": "Δεν αποθηκεύεται στο πληκτρολόγιο: το M-Helper το ξαναστέλνει στην εκκίνηση και μετά την αναστολή.",
+  "FRONT LIGHTBAR": "ΜΠΡΟΣΤΙΝΗ ΜΠΑΡΑ ΦΩΤΙΣΜΟΥ",
+  "Match Keyboard": "Όπως πληκτρολόγιο",
+  "Keep the front lightbar matched to the keyboard colour and brightness.": "Η μπροστινή μπάρα φωτισμού ακολουθεί το χρώμα και τη φωτεινότητα του πληκτρολογίου.",
+  "Not set yet": "Δεν έχει ρυθμιστεί ακόμα",
+  "Synced": "Συγχρονισμένο",
+  "Synced • Off": "Συγχρονισμένο • Σβηστό",
+  "Lightbar set to independent colour.": "Η μπάρα φωτισμού έχει πλέον δικό της χρώμα.",
+  "Lightbar matched to keyboard.": "Η μπάρα φωτισμού ακολουθεί το πληκτρολόγιο.",
+  "Lightbar turned OFF.": "Η μπάρα φωτισμού ΣΒΗΣΤΗΚΕ.",
+  "Lightbar set to {0}% brightness.": "Φωτεινότητα μπάρας φωτισμού: {0}%.",
+  "Lightbar error: {0}": "Σφάλμα μπάρας φωτισμού: {0}",
+  "Applied to lightbar, but settings save failed: {0}": "Εφαρμόστηκε στην μπάρα φωτισμού, αλλά η αποθήκευση των ρυθμίσεων απέτυχε: {0}",
+  "No supported SteelSeries ALC lightbar detected.": "Δεν εντοπίστηκε υποστηριζόμενη μπάρα φωτισμού SteelSeries ALC."
 }

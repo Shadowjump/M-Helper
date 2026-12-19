@@ -808,5 +808,18 @@
   "Portable mode: Run on startup still starts the Program Files copy, with its own settings. Turn Run on startup off.": "ポータブルモード: スタートアップ時に実行は引き続き Program Files のコピー (独自の設定) を起動します。スタートアップ時に実行をオフにしてください。",
   "Fan curve: {0}": "ファンカーブ: {0}",
   "Backlight level: Medium": "中",
-  "Not stored by the keyboard: M-Helper re-sends it at startup and after sleep.": "キーボードには保存されません。M-Helper が起動時とスリープ復帰後に再送信します。"
+  "Not stored by the keyboard: M-Helper re-sends it at startup and after sleep.": "キーボードには保存されません。M-Helper が起動時とスリープ復帰後に再送信します。",
+  "FRONT LIGHTBAR": "前面ライトバー",
+  "Match Keyboard": "キーボードに合わせる",
+  "Keep the front lightbar matched to the keyboard colour and brightness.": "前面ライトバーをキーボードの色と明るさに合わせます。",
+  "Not set yet": "未設定",
+  "Synced": "同期中",
+  "Synced • Off": "同期中 • オフ",
+  "Lightbar set to independent colour.": "ライトバーを独立した色にしました。",
+  "Lightbar matched to keyboard.": "ライトバーをキーボードに合わせました。",
+  "Lightbar turned OFF.": "ライトバーをオフにしました。",
+  "Lightbar set to {0}% brightness.": "ライトバーの明るさを {0}% に設定しました。",
+  "Lightbar error: {0}": "ライトバー エラー: {0}",
+  "Applied to lightbar, but settings save failed: {0}": "ライトバーに適用しましたが、設定を保存できませんでした: {0}",
+  "No supported SteelSeries ALC lightbar detected.": "対応する SteelSeries ALC ライトバーが検出されません。"
 }

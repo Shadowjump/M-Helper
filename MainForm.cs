@@ -3084,6 +3084,11 @@ namespace MHelper
             }
             _settings.UpdateRgbPreferences(next, cur.ColorRgb, bright, cur.Speed);
             if (!_rgb.SavesToFlash) _settings.SetRgbSteelSeriesReapply(true);   // keep the new state after a restart / sleep
+            if (_rgb.HasLightbar && cur.LightbarReapply && cur.LightbarSync)    // a matched lightbar goes off and on with it
+            {
+                string barErr;
+                _rgb.ApplyLightbar(next != KeyboardRgbMode.Off, col, bright, out barErr);
+            }
             string saveErr;
             _settings.Save(out saveErr);
             string name;

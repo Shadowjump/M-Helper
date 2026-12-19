@@ -808,5 +808,18 @@
   "Portable mode: Run on startup still starts the Program Files copy, with its own settings. Turn Run on startup off.": "Portabler Modus: Autostart startet weiter die Kopie in Program Files, mit eigenen Einstellungen. Schalte Autostart aus.",
   "Fan curve: {0}": "Lüfterkurve: {0}",
   "Backlight level: Medium": "Mittel",
-  "Not stored by the keyboard: M-Helper re-sends it at startup and after sleep.": "Nicht in der Tastatur gespeichert: M-Helper sendet sie bei Start und nach Ruhezustand neu."
+  "Not stored by the keyboard: M-Helper re-sends it at startup and after sleep.": "Nicht in der Tastatur gespeichert: M-Helper sendet sie bei Start und nach Ruhezustand neu.",
+  "FRONT LIGHTBAR": "FRONT-LICHTLEISTE",
+  "Match Keyboard": "Wie Tastatur",
+  "Keep the front lightbar matched to the keyboard colour and brightness.": "Die vordere Lichtleiste übernimmt Farbe und Helligkeit der Tastatur.",
+  "Not set yet": "Noch nicht eingestellt",
+  "Synced": "Synchron",
+  "Synced • Off": "Synchron • Aus",
+  "Lightbar set to independent colour.": "Lichtleiste hat jetzt eine eigene Farbe.",
+  "Lightbar matched to keyboard.": "Lichtleiste an die Tastatur angepasst.",
+  "Lightbar turned OFF.": "Lichtleiste AUS.",
+  "Lightbar set to {0}% brightness.": "Lichtleiste auf {0}% Helligkeit gesetzt.",
+  "Lightbar error: {0}": "Lichtleisten-Fehler: {0}",
+  "Applied to lightbar, but settings save failed: {0}": "Auf die Lichtleiste angewendet, aber Speichern der Einstellungen fehlgeschlagen: {0}",
+  "No supported SteelSeries ALC lightbar detected.": "Keine unterstützte SteelSeries-ALC-Lichtleiste erkannt."
 }

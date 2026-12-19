@@ -1227,9 +1227,10 @@ namespace MHelper
             List<List<OvlSeg>> rows = new List<List<OvlSeg>>();
 
             List<OvlSeg> r1 = new List<OvlSeg>();
-            if (c.On[0]) Item(r1, c, 0, s.CpuPercent.HasValue ? N0(s.CpuPercent.Value) : null, "%");
+            // Temperature, power, load: the first two line up with the GPU row (asked for on #4).
             if (c.On[1]) Item(r1, c, 1, cpuTemp.HasValue ? cpuTemp.Value.ToString(CultureInfo.InvariantCulture) : null, "°C");
             if (c.On[2]) Item(r1, c, 2, cpuPower.HasValue ? N0(cpuPower.Value) : null, "W");
+            if (c.On[0]) Item(r1, c, 0, s.CpuPercent.HasValue ? N0(s.CpuPercent.Value) : null, "%");
             AddRow(rows, r1, "CPU", c.RowColor[OvlConfig.RowCpu]);
 
             List<OvlSeg> r2 = new List<OvlSeg>();

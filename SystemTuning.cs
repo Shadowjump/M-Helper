@@ -69,7 +69,7 @@ namespace MHelper.Hardware
         public int WhiteR = 100, WhiteG = 100, WhiteB = 100;   // white balance, percent per channel (10..100)
         public bool SteelSeriesReapply;                        // set once the user applied lighting from M-Helper
         public Dictionary<byte, int> KeyColors;                // per-key colours (HID usage -> 0xRRGGBB) over the Static colour
-        // SteelSeries ALC front lightbar (1038:114B / 1038:1161; stores nothing):
+        // SteelSeries ALC front lightbar (1038:114B; stores nothing):
         public bool LightbarOn = true;
         public bool LightbarSync = true;                       // follow keyboard colour + brightness
         public int LightbarColorRgb = 0xE11D48;

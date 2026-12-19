@@ -682,7 +682,7 @@ namespace MHelper
             {
                 if (!rgb.HasLightbar)
                 {
-                    Console.Error.WriteLine("ERROR: No supported SteelSeries ALC lightbar detected (1038:114B / 1038:1161).");
+                    Console.Error.WriteLine("ERROR: No supported SteelSeries ALC lightbar detected (1038:114B).");
                     return 1;
                 }
                 string err;

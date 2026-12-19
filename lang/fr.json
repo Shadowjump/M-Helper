@@ -808,5 +808,18 @@
   "Portable mode: Run on startup still starts the Program Files copy, with its own settings. Turn Run on startup off.": "Mode portable : le lancement au démarrage lance toujours la copie de Program Files, avec ses propres paramètres. Désactivez-le.",
   "Fan curve: {0}": "Courbe des ventilateurs : {0}",
   "Backlight level: Medium": "Moyen",
-  "Not stored by the keyboard: M-Helper re-sends it at startup and after sleep.": "Non mémorisé par le clavier : M-Helper le renvoie au démarrage et après la veille."
+  "Not stored by the keyboard: M-Helper re-sends it at startup and after sleep.": "Non mémorisé par le clavier : M-Helper le renvoie au démarrage et après la veille.",
+  "FRONT LIGHTBAR": "BARRE LUMINEUSE AVANT",
+  "Match Keyboard": "Comme le clavier",
+  "Keep the front lightbar matched to the keyboard colour and brightness.": "La barre lumineuse avant suit la couleur et la luminosité du clavier.",
+  "Not set yet": "Pas encore réglée",
+  "Synced": "Synchronisée",
+  "Synced • Off": "Synchronisée • Éteinte",
+  "Lightbar set to independent colour.": "La barre lumineuse a maintenant sa propre couleur.",
+  "Lightbar matched to keyboard.": "Barre lumineuse alignée sur le clavier.",
+  "Lightbar turned OFF.": "Barre lumineuse ÉTEINTE.",
+  "Lightbar set to {0}% brightness.": "Barre lumineuse réglée sur {0}% de luminosité.",
+  "Lightbar error: {0}": "Erreur de la barre lumineuse : {0}",
+  "Applied to lightbar, but settings save failed: {0}": "Appliqué à la barre lumineuse, mais échec de l’enregistrement : {0}",
+  "No supported SteelSeries ALC lightbar detected.": "Aucune barre lumineuse SteelSeries ALC compatible détectée."
 }

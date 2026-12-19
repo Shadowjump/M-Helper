@@ -808,5 +808,18 @@
   "Portable mode: Run on startup still starts the Program Files copy, with its own settings. Turn Run on startup off.": "便携模式：开机启动仍会启动 Program Files 中的副本（使用其自己的设置）。请关闭开机启动。",
   "Fan curve: {0}": "风扇曲线：{0}",
   "Backlight level: Medium": "中",
-  "Not stored by the keyboard: M-Helper re-sends it at startup and after sleep.": "键盘不会保存：M-Helper 会在启动时和睡眠唤醒后重新发送。"
+  "Not stored by the keyboard: M-Helper re-sends it at startup and after sleep.": "键盘不会保存：M-Helper 会在启动时和睡眠唤醒后重新发送。",
+  "FRONT LIGHTBAR": "前部灯条",
+  "Match Keyboard": "与键盘一致",
+  "Keep the front lightbar matched to the keyboard colour and brightness.": "让前部灯条与键盘的颜色和亮度保持一致。",
+  "Not set yet": "尚未设置",
+  "Synced": "已同步",
+  "Synced • Off": "已同步 • 关",
+  "Lightbar set to independent colour.": "灯条已改为独立颜色。",
+  "Lightbar matched to keyboard.": "灯条已与键盘保持一致。",
+  "Lightbar turned OFF.": "灯条已关闭。",
+  "Lightbar set to {0}% brightness.": "灯条亮度已设为 {0}%。",
+  "Lightbar error: {0}": "灯条错误：{0}",
+  "Applied to lightbar, but settings save failed: {0}": "已应用到灯条，但保存设置失败：{0}",
+  "No supported SteelSeries ALC lightbar detected.": "未检测到受支持的 SteelSeries ALC 灯条。"
 }

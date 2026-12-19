@@ -76,7 +76,7 @@ namespace MHelper
         private Button _btnPaint;
         private KeyMapControl _keyMap;
 
-        // SteelSeries ALC front lightbar (1038:114B / 1038:1161; optional, stores nothing).
+        // SteelSeries ALC front lightbar (1038:114B; optional, stores nothing).
         private readonly bool _hasLightbar;
         private bool _barOn;
         private bool _barSync;

@@ -808,5 +808,18 @@
   "Portable mode: Run on startup still starts the Program Files copy, with its own settings. Turn Run on startup off.": "Taşınabilir mod: Açılışta başlat hâlâ kendi ayarlarıyla Program Files'taki kopyayı başlatıyor. Açılışta başlat'ı kapat.",
   "Fan curve: {0}": "Fan eğrisi: {0}",
   "Backlight level: Medium": "Orta",
-  "Not stored by the keyboard: M-Helper re-sends it at startup and after sleep.": "Klavyede saklanmaz: M-Helper başlangıçta ve uykudan sonra yeniden gönderir."
+  "Not stored by the keyboard: M-Helper re-sends it at startup and after sleep.": "Klavyede saklanmaz: M-Helper başlangıçta ve uykudan sonra yeniden gönderir.",
+  "FRONT LIGHTBAR": "ÖN IŞIK ÇUBUĞU",
+  "Match Keyboard": "Klavyeyle Aynı",
+  "Keep the front lightbar matched to the keyboard colour and brightness.": "Ön ışık çubuğu klavyenin rengini ve parlaklığını izler.",
+  "Not set yet": "Henüz ayarlanmadı",
+  "Synced": "Eşitlendi",
+  "Synced • Off": "Eşitlendi • Kapalı",
+  "Lightbar set to independent colour.": "Işık çubuğunun artık kendi rengi var.",
+  "Lightbar matched to keyboard.": "Işık çubuğu klavyeyle eşleştirildi.",
+  "Lightbar turned OFF.": "Işık çubuğu KAPATILDI.",
+  "Lightbar set to {0}% brightness.": "Işık çubuğu parlaklığı %{0} olarak ayarlandı.",
+  "Lightbar error: {0}": "Işık çubuğu hatası: {0}",
+  "Applied to lightbar, but settings save failed: {0}": "Işık çubuğuna uygulandı, ancak ayarlar kaydedilemedi: {0}",
+  "No supported SteelSeries ALC lightbar detected.": "Desteklenen SteelSeries ALC ışık çubuğu algılanmadı."
 }

@@ -83,7 +83,7 @@ namespace MHelper.Hardware
         /// <summary>The keyboard keeps the lighting itself. False = M-Helper has to send it again after a restart or sleep.</summary>
         public bool SavesToFlash { get { return Kind == KeyboardRgbKind.MysticLight && !IsSingleZonePid(ProductId); } }
 
-        // Optional SteelSeries ALC front lightbar (e.g. 1038:114B Matrix Lightbar on Raider GE68HX, 1038:1161 on Raider 18 HX).
+        // Optional SteelSeries ALC front lightbar (1038:114B Matrix Lightbar on the Raider GE68HX).
         public bool HasLightbar { get; private set; }
         public ushort LightbarVendorId { get; private set; }
         public ushort LightbarProductId { get; private set; }
@@ -385,13 +385,13 @@ namespace MHelper.Hardware
             try { return FindKlcPath(out pid); } catch { return null; }
         }
 
-        // ---------------- SteelSeries ALC lightbar (1038:114B, 1038:1161) ----------------
+        // ---------------- SteelSeries ALC lightbar (1038:114B) ----------------
         // Same 524-byte Feature SET_REPORT (525 with leading 0x00 report ID on Windows):
         // [0]=0x0C [1]=0 [2]=headerCount [3]=0, then 4-byte entries {index, R, G, B} with unused slots set to 0xFF.
         // - 1038:114B (Raider GE68HX / GE78HX Matrix Lightbar): verified on hardware — headerCount 0x35 (53 LEDs,
         //   0x00..0x34); 0x36 is rejected by firmware, 0x30 leaves the rightmost 5 segments untouched.
-        // - 1038:1161 (Raider 18 HX / A18 HX lightbar): per mainline Linux hid-steelseries.c — headerCount 0x06,
-        //   4 zones (0x00..0x03).
+        // - 1038:1161 (Raider 18 HX / A18 HX lightbar): per mainline Linux hid-steelseries.c headerCount 0x06, 4 zones
+        //   (0x00..0x03). Not run on hardware yet, so not listed below: test builds only.
         private sealed class AlcSpec
         {
             public readonly ushort Pid;
@@ -410,8 +410,7 @@ namespace MHelper.Hardware
         private static readonly AlcSpec[] KnownAlcSpecs =
         {
             // Calibrated on MSI Raider GE68HX 13VF: linear PWM strip with brighter Green/Red than Blue.
-            new AlcSpec(0x114B, 0x35, 53, 1.5, 0.58, 0.45, 1.00, "SteelSeries Matrix Lightbar"),
-            new AlcSpec(0x1161, 0x06, 4, 1.5, 1.00, 1.00, 1.00, "SteelSeries lightbar")
+            new AlcSpec(0x114B, 0x35, 53, 1.5, 0.58, 0.45, 1.00, "SteelSeries Matrix Lightbar")
         };
 
         private static string FindAlcPath(out AlcSpec matched)

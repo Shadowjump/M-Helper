@@ -49,7 +49,7 @@ No source files were copied from the projects below, but M-Helper's design and h
 5. **[OpenRGB](https://gitlab.com/CalcProgrammer1/OpenRGB)** (`MSIKeyboard1565Controller`, `GPL-2.0-or-later`), **[LightShow](https://github.com/nixfred/lightshow)** by **[nixfred](https://github.com/nixfred)** (`GPL-3.0`), and **[mystickeys](https://github.com/blue0x1/mystickeys)** by **[blue0x1](https://github.com/blue0x1)**
    - Protocol documentation for MSI Mystic Light USB HID laptop keyboards (`0DB0:1605` / `MS-1565` / `MS-1603` / `MS-1801`), including 64-byte Feature Report `0x02` zone-select (`0x01`), effect keyframes (`0x02`), flash commit (`0xA0`), and flash reload (`0xB0`).
 6. **Linux kernel patch "HID: steelseries: Add MSI Raider A18 HX A9WJG RGB support"** (v7, linux-input / LKML, `GPL-2.0`) and **[msi-perkeyrgb](https://github.com/Askannz/msi-perkeyrgb)** by **[Askannz](https://github.com/Askannz)** (`MIT`)
-   - Protocol documentation for the SteelSeries per-key controller (`1038:1122`, `1038:113A`) and ALC lightbar (`1038:114B`, `1038:1161`) in MSI laptops: one 524-byte Feature Report (`0C 00 <count> 00`, then `{index, R, G, B}` per LED). No code copied.
+   - Protocol documentation for the SteelSeries per-key controller (`1038:1122`, `1038:113A`) and ALC lightbar (`1038:114B`) in MSI laptops: one 524-byte Feature Report (`0C 00 <count> 00`, then `{index, R, G, B}` per LED). No code copied.
 7. **meestic** by **Koromix**
    - Byte map of the one-packet MSI keyboard protocol (`1462:1562` / `1563` / `1564`, Alpha 15 / Delta 15; from a capture of MSI's own tool). No code copied: M-Helper's packet is written from the byte map only.
 

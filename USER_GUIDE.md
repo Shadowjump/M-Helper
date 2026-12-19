@@ -142,7 +142,7 @@ Click **Keyboard RGB** on the main popup to configure MSI Mystic Light USB keybo
 - **Quick Off:** Right-click the M-Helper tray icon and click **Keyboard RGB: Off** at any time.
 - **One-zone keyboards (`1462:1562` / `1563` / `1564`, e.g. Alpha 15, Delta 15):** `Off`, `Static`, `Breath` and `Cycle` (no `Wave`), one colour for the whole keyboard. They store nothing, so once you applied lighting from M-Helper it sends it again at startup and after sleep (M-Helper must be running).
 - **SteelSeries per-key keyboards (`1038:1122`, e.g. Stealth A16 AI+; `1038:113A`, Raider GE68HX):** `Off` and `Static` only, with brightness. Pick one colour for the whole keyboard, then under **Per-key colours** choose a paint colour and click or drag over the keyboard picture to colour single keys (right-click a key to reset it, **Reset all keys** to clear them). The picture is a general layout, not your laptop's exact one. These keyboards store nothing, so M-Helper sends your colour again at startup and after sleep — it must be running. Close SteelSeries GG, or it will override the colour. If white looks bluish, lower **Blue** (and a little **Green**) under **White balance**. To hand the keyboard back to SteelSeries GG, untick **Keyboard RGB Button** in Settings: M-Helper then stops sending the colour.
-- **SteelSeries front lightbars (`1038:114B` Matrix Lightbar on Raider GE68HX, `1038:1161` on Raider 18 HX):** Shown in the **Front Lightbar** card when detected. Set an independent colour and brightness, turn it **Off**, or click **Match Keyboard** so it automatically follows your keyboard colour and brightness (re-applied at startup and after sleep once configured).
+- **SteelSeries front lightbar (`1038:114B` Matrix Lightbar on the Raider GE68HX):** Shown in the **Front Lightbar** card when detected. Set an independent colour and brightness, turn it **Off**, or click **Match Keyboard** so it automatically follows your keyboard colour and brightness (re-applied at startup and after sleep once configured).
 
 ---
 
@@ -197,7 +197,7 @@ Tick **Portable mode (settings next to M-Helper.exe)** in **`⚙ Settings`** and
 
 ### In-game overlay
 Click **Overlay** on the main popup and pick the **In game** tab. Like RivaTuner, it draws outlined text inside the game window (top left or top right), only while the game is in front:
-- Row 1: CPU usage, CPU temp, CPU watts. Row 2: GPU temp, GPU watts, VRAM. Row 3: RAM used (GB) and RAM load (%), off until you tick them. Row 4: FPS, labelled with the graphics API (DX12, DX11, Vulkan, OpenGL...), or just "FPS" when it can't tell. The number is averaged over the last second, like RTSS.
+- Row 1: CPU temp, CPU watts, CPU usage. Row 2: GPU temp, GPU watts, VRAM. Row 3: RAM used (GB) and RAM load (%), off until you tick them. Row 4: FPS, labelled with the graphics API (DX12, DX11, Vulkan, OpenGL...), or just "FPS" when it can't tell. The number is averaged over the last second, like RTSS.
 - Each item can be turned on or off. You can set the text size, a colour per row (the label) or per item (the value), and an optional background.
 - Pick a font (Default, Orbitron or Tomorrow). The Overlay window shows a live preview of how it will look.
 - A hotkey you pick (default **Ctrl+Shift+Alt+O**) shows or hides it: click the hotkey button, then press your combo.
