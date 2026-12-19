@@ -1134,11 +1134,7 @@ namespace MHelper
                             string ignored;
                             // Same packet as the keyboard window's Apply (it passes the effect colours too).
                             if (_rgb.Apply(cur.Mode, col, cur.BrightnessPct, cur.SpeedPct, false, fx, out ignored))
-                            {
-                                KeyboardRgbLive live = _rgbLive;
-                                if (live != null) live.Resend(0);   // the saved lighting just replaced the live one
                                 break;
-                            }
                             Thread.Sleep(2000);
                         }
                     }
@@ -1155,6 +1151,8 @@ namespace MHelper
                             Thread.Sleep(2000);
                         }
                     }
+                    KeyboardRgbLive live = _rgbLive;
+                    if (live != null) live.Resend(0);   // the saved lighting just replaced the live one
                 }
                 catch { }
             });

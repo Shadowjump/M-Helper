@@ -77,7 +77,21 @@ namespace MHelper
         public static bool EffectIsLive(KeyboardRgbSettings s, KeyboardRgbController rgb)
         {
             return s.EffectSource != KeyboardRgbSensor.None && rgb != null && rgb.SupportsEffects
-                && s.Mode != KeyboardRgbMode.Off && s.BusyMode != s.Mode;
+                && s.Mode != KeyboardRgbMode.Off && BusyModeFor(s.BusyMode, rgb) != s.Mode;
+        }
+
+        /// <summary>The busy effect this keyboard can show: Cycle in place of Wave on keyboards without Wave.</summary>
+        internal static KeyboardRgbMode BusyModeFor(KeyboardRgbMode busy, KeyboardRgbController rgb)
+        {
+            return busy == KeyboardRgbMode.Wave && rgb != null && !rgb.SupportsWave ? KeyboardRgbMode.Cycle : busy;
+        }
+
+        // A front lightbar / touchpad light set to Match Keyboard shows what the keyboard shows (it stores nothing).
+        private void MatchLightbar(KeyboardRgbSettings s, Color color, int brightPct)
+        {
+            if (!_rgb.HasLightbar || !s.LightbarReapply || !s.LightbarSync) return;
+            string ignored;
+            _rgb.ApplyLightbar(s.Mode != KeyboardRgbMode.Off && brightPct > 0, color, brightPct, out ignored);
         }
 
         /// <summary>Whether the brightness follows a sensor in this state (any lit mode).</summary>
@@ -144,6 +158,7 @@ namespace MHelper
                     PrepareController(s);
                     string ignored;
                     _rgb.Apply(s.Mode, FromRgb(s.ColorRgb), s.BrightnessPct, s.SpeedPct, false, EffectColors(s, null), out ignored);
+                    MatchLightbar(s, FromRgb(s.ColorRgb), s.BrightnessPct);
                 }
                 catch { }
             }
@@ -167,7 +182,7 @@ namespace MHelper
                 {
                     double? l = Level(s, s.EffectSource, read);
                     if (l.HasValue) _effectBusy = EffectBusy(l.Value, s.EffectSwitchPct, _effectBusy);
-                    if (_effectBusy) s.Mode = s.BusyMode;   // a copy: the other followers below see the effect shown
+                    if (_effectBusy) s.Mode = BusyModeFor(s.BusyMode, _rgb);   // a copy: the other followers below see the effect shown
                 }
                 else _effectBusy = false;
                 bool speedLive = SpeedIsLive(s, _rgb);
@@ -177,6 +192,7 @@ namespace MHelper
                 int speed = s.SpeedPct;
                 if (speedLive)
                     speed = _lastSpeed = LiveValue(s.SpeedPct, s.SpeedMaxPct, Level(s, s.SpeedSource, read) ?? 0.0, _lastSpeed);
+                speed = _rgb.EffectiveSpeedPct(speed);   // no new send (which may restart the effect) for the same real speed
                 int bright = s.BrightnessPct;
                 if (brightLive)
                     bright = _lastBright = Math.Max(1, LiveValue(s.BrightnessPct, s.BrightnessMaxPct, Level(s, s.BrightnessSource, read) ?? 0.0, _lastBright));
@@ -210,6 +226,7 @@ namespace MHelper
                     _sentKey = key;
                     _sentColor = colorRgb;
                     _sentAny = true;
+                    MatchLightbar(s, color, bright);
                     _shownSpeed = speedLive ? speed : -1;
                     _shownBright = brightLive ? bright : -1;
                     _shownColor = colorLive && followColor ? colorRgb : -1;
@@ -483,6 +500,7 @@ namespace MHelper
 
         private IntPtr _q, _c;
         private int _builtAt;
+        private double? _last;         // last good value, returned while the query is built again
 
         private bool Build()
         {
@@ -502,14 +520,24 @@ namespace MHelper
             catch { CloseQuery(); return false; }
         }
 
-        /// <summary>0..100, or null (no counters on this PC, or the query was just built; a failed build is tried again after RebuildMs).</summary>
+        /// <summary>
+        /// 0..100, or null (no counters on this PC, or no value yet; a failed build is tried again after RebuildMs).
+        /// The sample that builds the query again has no value of its own: it returns the last one, so a follower of
+        /// "the higher of CPU and GPU" does not drop to the CPU load every RebuildMs.
+        /// </summary>
         public double? Read()
         {
             if (_q == IntPtr.Zero || unchecked((uint)(Environment.TickCount - _builtAt)) >= RebuildMs)
             {
-                Build();
-                return null;
+                if (!Build()) _last = null;
+                return _last;
             }
+            _last = ReadNow();
+            return _last;
+        }
+
+        private double? ReadNow()
+        {
             IntPtr buf = IntPtr.Zero;
             try
             {

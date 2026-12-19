@@ -88,10 +88,7 @@ namespace MHelper
             KeyboardRgbSensor.None, KeyboardRgbSensor.CpuLoad, KeyboardRgbSensor.GpuLoad, KeyboardRgbSensor.MaxLoad,
             KeyboardRgbSensor.CpuTemp, KeyboardRgbSensor.GpuTemp, KeyboardRgbSensor.MaxTemp
         };
-        private static readonly KeyboardRgbMode[] BusyModes =
-        {
-            KeyboardRgbMode.Static, KeyboardRgbMode.Breathing, KeyboardRgbMode.Cycle, KeyboardRgbMode.Wave
-        };
+        private KeyboardRgbMode[] _busyModes;   // the busy effects this keyboard has
         private static readonly int[] GreenFollowColors = { 0x0050FF, 0x00DCFF, 0x00FF3C, 0xFFC800, 0xFF5000, 0xFF0000 };
         private const int TempStepC = 5;
 
@@ -143,6 +140,7 @@ namespace MHelper
         private bool _barReapply;
         private Color _barColor;
         private int _barBrightness;
+        private Panel _cardBar;
         private Button _btnBarOff;
         private Button _btnBarStatic;
         private Button _btnBarSync;
@@ -171,7 +169,7 @@ namespace MHelper
             _colorSrc = init.ColorSource;
             _brightSrc = init.BrightnessSource;
             _effectSrc = init.EffectSource;
-            _busyMode = init.BusyMode;
+            _busyMode = KeyboardRgbLive.BusyModeFor(init.BusyMode, _rgb);
             _switchPct = init.EffectSwitchPct;
             _speedMax = init.SpeedMaxPct;
             _brightMax = init.BrightnessMaxPct;
@@ -677,7 +675,7 @@ namespace MHelper
             {
                 bool wideBar = fullW >= S(600);
                 int barH = wideBar ? S(112) : S(146);
-                var cardBar = CreateCard(pad, y, fullW, barH, _barIsTouchpad ? L.T("TOUCHPAD LIGHT") : L.T("FRONT LIGHTBAR"));
+                var cardBar = _cardBar = CreateCard(pad, y, fullW, barH, _barIsTouchpad ? L.T("TOUCHPAD LIGHT") : L.T("FRONT LIGHTBAR"));
 
                 _lblBarState = new Label
                 {
@@ -863,8 +861,11 @@ namespace MHelper
             _cmbEffectSrc = CreateCombo(srcNames, cx, rowY(0), cw);
             _cmbEffectSrc.SelectedIndexChanged += delegate { if (!_suppressUi) ApplyFollow(); };
             _tips.SetToolTip(_cmbEffectSrc, L.T("Switch to the busy effect when the PC gets busy or hot, and back when it calms down."));
-            _cmbBusyMode = CreateCombo(new[] { L.T("Static"), L.T("Breath"), L.T("Cycle"), L.T("Wave") },
-                cx, rowY(1), cw);
+            bool noWave = _rgb != null && _rgb.IsSupported && !_rgb.SupportsWave;
+            _busyModes = noWave
+                ? new[] { KeyboardRgbMode.Static, KeyboardRgbMode.Breathing, KeyboardRgbMode.Cycle }
+                : new[] { KeyboardRgbMode.Static, KeyboardRgbMode.Breathing, KeyboardRgbMode.Cycle, KeyboardRgbMode.Wave };
+            _cmbBusyMode = CreateCombo(Array.ConvertAll(_busyModes, m => ModeName(m)), cx, rowY(1), cw);
             _cmbBusyMode.SelectedIndexChanged += delegate { if (!_suppressUi) ApplyFollow(); };
             _sliderSwitch = CreateFollowSlider(AppSettings.MinRgbEffectSwitchPct, AppSettings.MaxRgbEffectSwitchPct, _switchPct, 5,
                 cx, rowY(2), cw - valW, AccentAmber);
@@ -897,7 +898,7 @@ namespace MHelper
             for (int i = 0; i < _followBtns.Length; i++)
             {
                 int idx = i;
-                var b = new Button
+                var b = new DarkButton
                 {
                     Text = "",
                     Location = new Point(i * S(30), S(1)),
@@ -1069,11 +1070,13 @@ namespace MHelper
             return true;
         }
 
-        // After the FOLLOW THE PC card changed height: move the status line under it and fit the window.
+        // After the FOLLOW THE PC card changed height: move the lightbar card and the status line under it and fit the window.
         private void RelayoutBelowFollow()
         {
             if (_lblStatus == null) return;
-            _lblStatus.Top = _followCard.Bottom + S(10);
+            int y = _followCard.Bottom + S(10);
+            if (_cardBar != null) { _cardBar.Top = y; y = _cardBar.Bottom + S(10); }
+            _lblStatus.Top = y;
             UiScroll.SetHeight(this, _lblStatus.Top + S(28), null);
         }
 
@@ -1139,7 +1142,7 @@ namespace MHelper
         private void ApplyFollow()
         {
             _effectSrc = Sources[Math.Max(0, _cmbEffectSrc.SelectedIndex)];
-            _busyMode = BusyModes[Math.Max(0, _cmbBusyMode.SelectedIndex)];
+            _busyMode = _busyModes[Math.Max(0, _cmbBusyMode.SelectedIndex)];
             _switchPct = _sliderSwitch.Value;
             _speedSrc = Sources[Math.Max(0, _cmbSpeedSrc.SelectedIndex)];
             _speedMax = _sliderSpeedMax.Value;
@@ -1430,6 +1433,9 @@ namespace MHelper
                 return;
             }
 
+            // Matched while the keyboard follows the PC: the next live sample sends the lightbar what the keyboard shows.
+            if (_barSync && _onChanged != null) _onChanged();
+
             if (_barSync)
                 SetStatus(_barIsTouchpad ? L.T("Touchpad light matched to keyboard.") : L.T("Lightbar matched to keyboard."), false);
             else if (!_barOn)
@@ -1594,7 +1600,7 @@ namespace MHelper
         private void RefreshFollow(bool supported, bool effects)
         {
             _cmbEffectSrc.SelectedIndex = Math.Max(0, Array.IndexOf(Sources, _effectSrc));
-            _cmbBusyMode.SelectedIndex = Math.Max(0, Array.IndexOf(BusyModes, _busyMode));
+            _cmbBusyMode.SelectedIndex = Math.Max(0, Array.IndexOf(_busyModes, _busyMode));
             _cmbSpeedSrc.SelectedIndex = Math.Max(0, Array.IndexOf(Sources, _speedSrc));
             _cmbBrightSrc.SelectedIndex = Math.Max(0, Array.IndexOf(Sources, _brightSrc));
             _cmbColorSrc.SelectedIndex = Math.Max(0, Array.IndexOf(Sources, _colorSrc));

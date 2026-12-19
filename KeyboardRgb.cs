@@ -780,6 +780,17 @@ namespace MHelper.Hardware
 
         public const int DefaultSpeedPct = 50;
 
+        /// <summary>The speed the keyboard really runs at for speedPct: the one-zone keyboards (MS-1562/1563/1564) have three steps.</summary>
+        public int EffectiveSpeedPct(int speedPct)
+        {
+            return IsSingleZoneProtocol ? SingleZoneSpeed(speedPct) * 50 : speedPct;
+        }
+
+        private static int SingleZoneSpeed(int speedPct)
+        {
+            return Math.Max(0, Math.Min(2, (int)Math.Round(speedPct / 50.0)));
+        }
+
         /// <summary>
         /// Effect period in keyboard ticks for a speed of 0 % (slowest) .. 100 % (fastest). The ends are the former
         /// Slow and Fast presets; the scale between them is geometric, so 50 % is close to the former Medium.
@@ -925,7 +936,7 @@ namespace MHelper.Hardware
                 case KeyboardRgbMode.Wave: p[2] = 5; break;
                 default: p[2] = 1; break;
             }
-            p[3] = (byte)Math.Max(0, Math.Min(2, (int)Math.Round(speedPct / 50.0)));   // this keyboard has three speeds: 0 slow, 1 medium, 2 fast
+            p[3] = (byte)SingleZoneSpeed(speedPct);   // 0 slow, 1 medium, 2 fast
             p[4] = (byte)Math.Max(1, Math.Min(10, (int)Math.Round(brightPct / 10.0)));
 
             Color[] cols;
