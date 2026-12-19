@@ -145,6 +145,7 @@ Click **Keyboard RGB** on the main popup to configure MSI Mystic Light USB keybo
   - **Temperature range** – shown when something follows a temperature: at the low end and below, everything is at its idle end; at the high end and above, at its full end. Default `40 °C` to `90 °C`.
   - The status line shows the readings being followed and what the keyboard shows, e.g. `Now GPU 63°C: Wave, speed 70%`.
   - Temperatures come from the laptop's EC, like the fan curves; GPU load from Windows' GPU counters (does not wake a sleeping NVIDIA GPU). The keyboard is updated at most every 4 seconds, and only when something actually changes. These live changes are **not saved to the keyboard's flash**: after a restart, or if M-Helper is closed, the keyboard shows the effect, colour and sliders set above.
+  - SteelSeries keyboards show a fixed colour, so only brightness and colour can follow there. One-zone keyboards (Alpha 15 / Delta 15) have no Wave and three speed steps. A front lightbar or touchpad light set to **Match Keyboard** follows along.
 - **Wave / Cycle colours:** By default Wave and Cycle run through the rainbow. Click **+** to use your own colours instead (up to 6). Click a colour to change it, right-click it to remove it, or click **Rainbow** to go back. With one colour, Wave runs a single-colour band across the keyboard.
 - **Per-key keyboards:** The effect covers the whole keyboard. Different colours for individual keys aren't supported yet.
 - **Quick Off:** Right-click the M-Helper tray icon and click **Keyboard RGB: Off** at any time.
