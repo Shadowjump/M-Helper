@@ -1,7 +1,7 @@
 # M-Helper
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-[![Release](https://img.shields.io/badge/Release-v1.0.46-E11D48)](https://github.com/Shadowjump/M-Helper/releases/latest)
+[![Release](https://img.shields.io/badge/Release-v1.0.47-E11D48)](https://github.com/Shadowjump/M-Helper/releases/latest)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D4)](https://github.com/Shadowjump/M-Helper)
 [![HVCI Compatible](https://img.shields.io/badge/HVCI%20%2F%20Core%20Isolation-Compatible-10B981)](SECURITY.md)
 
@@ -88,7 +88,7 @@ M-Helper follows your Windows display language. To pick another one, open `⚙ S
   - Hardware reports and the CLI stay in English, so they can be shared and compared.
 - **Main Tray Popup & Modern Dark Tray Menu**
   - **Live Header Telemetry:** CPU & GPU temperatures, Fan 1 / Fan 2 RPMs, Battery %, AC/DC status, live charge/discharge Wattage, and Battery Health %.
-  - **Performance Modes (`EC 0xD2`):** `Eco` / `Balanced` / `Extreme`.
+  - **Performance Modes (`EC 0xD2`):** `Eco` / `Balanced` / `Extreme`. The last one you picked comes back when M-Helper starts.
   - **Fans & Cooling (`EC 0xD4` + `0x98`):** `Auto` / `Silent` / `Cooler Boost`.
   - **GPU Mode — MUX Switch:** `MSHybrid` / `Discrete` / `Integrated` via UEFI `MsiDCVarData` + verified EC `0xD1`/`0xBE` handshake with automatic timeout/mismatch rollback and Windows Fast Startup detection.
   - **Battery Charge Limit (`EC 0xD7`):** `60%` / `80%` / `100%` presets + `50%–100%` slider (stored in EC across reboots).
@@ -234,7 +234,7 @@ Thank you to everyone who tries M-Helper on their own laptop and reports back:
 - **[nirvanhaa](https://github.com/nirvanhaa)** (Katana 15 HX): GPU switch report and test ([#22](https://github.com/Shadowjump/M-Helper/issues/22))
 - **[porkmanager](https://github.com/porkmanager)** (Katana GF66): single-colour keyboard backlight, portable mode, the fan curve command and in-game overlay fixes ([#16](https://github.com/Shadowjump/M-Helper/issues/16), [#17](https://github.com/Shadowjump/M-Helper/issues/17), [#18](https://github.com/Shadowjump/M-Helper/issues/18), [#20](https://github.com/Shadowjump/M-Helper/issues/20))
 - **[sakakibara](https://github.com/sakakibara)** and **[WolfzillaNZ](https://github.com/WolfzillaNZ)** (Vector 16): code, idea and test for keyboard lighting that follows the PC ([#21](https://github.com/Shadowjump/M-Helper/pull/21))
-- **[pixelhackZ](https://github.com/pixelhackZ)** (u/hydroiam, Vector 16 HX AI): GPU mode switching, undervolt and GPU Curve Lab feedback
+- **[pixelhackZ](https://github.com/pixelhackZ)** (u/hydroiam, Vector 16 HX AI): GPU mode switching, undervolt, performance mode after a restart and GPU Curve Lab feedback
 - **[u/TechUnsupport](https://www.reddit.com/user/TechUnsupport/)** (Prestige 16 AI+): Fn/Win key swap, large text, touchpad scrolling and OLED pixel shift
 - **[u/Adorable_Forever5037](https://www.reddit.com/user/Adorable_Forever5037/)** (Vector 16 HX AI): fan control feedback
 - **[u/apav](https://www.reddit.com/user/apav/)** (Prestige 16 AI+): asked for OLED pixel shift

@@ -44,7 +44,7 @@ At the top of the popup you'll see:
 - **Eco:** Low power limits and quietest fans to maximize battery life. *(On some models, e.g. the Vector A18 HX, MSI's firmware also turns the keyboard light off in Eco. Press `Fn + F8` (keyboard brightness) to turn it back on; apps can't do this for you.)*
 - **Balanced:** Everyday mix of speed and acoustics. *(Note: MSI firmware may cap maximum manual fan speeds slightly in Balanced mode.)*
 - **Extreme:** Full power limits and highest fan headroom for gaming or heavy workloads.
-- **After a restart:** the laptop itself forgets the mode. M-Helper puts back the last one you picked (button or hotkey) when it starts, so keep **Run on startup** on. A mode set by **Switch automatically on battery / plugged in** comes first, a mode picked during a Game mode game is not remembered, and M-Helper leaves the mode alone while MSI Center is running.
+- **After a restart:** the laptop itself forgets the mode. M-Helper puts back the last one you picked (button or hotkey) when it starts, so keep **Run on startup** on. A mode set by **Switch automatically on battery / plugged in** comes first, a mode picked during a Game mode game is not remembered, and M-Helper leaves the mode alone while MSI Center is running. The last pick also comes back on battery: if you don't want to start in Extreme there, use **Switch automatically on battery / plugged in**.
 
 ### Fans & Cooling
 - **Auto:** Laptop firmware manages fan speeds automatically based on temperature.
