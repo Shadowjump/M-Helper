@@ -47,6 +47,7 @@ namespace MHelper
                 s.BatteryPercent, s.AcOnline ? "AC" : "DC", s.BatteryWatts, s.BatteryHealthPct, s.ChargeLimitPct);
             w.WriteLine("  Performance   : {0} | Win Power: {1} | CPU Boost: {2}",
                 s.ShiftMode, SystemTuning.GetWindowsPowerMode(), SystemTuning.GetCpuBoostMode());
+            w.WriteLine("  Mode at start : {0}", DescribeStartupMode());
             w.WriteLine("  Fan / Cooling : {0} | Cooler Boost: {1}", s.FanMode, s.CoolerBoost ? "ON" : "OFF");
             w.WriteLine("  Extra (EC)    : Webcam={0} | FnWinSwap={1}",
                 s.WebcamEnabled ? "ON" : "OFF", s.FnWinSwapped ? "SWAPPED" : "DEFAULT");
@@ -424,6 +425,22 @@ namespace MHelper
                 catch { } // not installed
             }
             return found.Count == 0 ? "none found" : string.Join(", ", found.ToArray());
+        }
+
+        /// <summary>The mode M-Helper puts back when it starts (MainForm.RestoreModeAtStartup).</summary>
+        private static string DescribeStartupMode()
+        {
+            try
+            {
+                using (AppSettings cfg = AppSettings.LoadReadOnly())
+                {
+                    string s = "last picked: " + cfg.GetExtra(AppSettings.KeyLastMode, "none yet");
+                    if (cfg.GetExtraBool(MainForm.KeyAutoEnabled, false))
+                        s += string.Format(" | battery / plugged-in rule: {0} / {1}", cfg.GetExtra(MainForm.KeyAutoBatMode, "None"), cfg.GetExtra(MainForm.KeyAutoAcMode, "None"));
+                    return s;
+                }
+            }
+            catch (Exception ex) { return "unreadable (" + ex.Message + ")"; }
         }
 
         private static string DescribeCrash()
