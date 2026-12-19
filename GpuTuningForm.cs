@@ -92,7 +92,7 @@ namespace MHelper
                 Text = L.T("GPU tuning"), Font = UiFonts.SubWindowTitle, ForeColor = TextPrimary,
                 Location = new Point(pad - 1, S(10)), AutoSize = true, UseMnemonic = false
             };
-            var btnClose = new Button
+            var btnClose = new DarkButton
             {
                 Text = "✕", FlatStyle = FlatStyle.Flat, ForeColor = TextMuted, BackColor = BgWindow,
                 Size = new Size(S(28), S(26)), Location = new Point(_hdr.Width - pad - S(26), S(7)),
@@ -503,7 +503,7 @@ namespace MHelper
 
         private Button CreateButton(string text, int x, int y, int w, int h)
         {
-            var btn = new Button
+            var btn = new DarkButton
             {
                 Text = text, Location = new Point(x, y), Size = new Size(w, h),
                 FlatStyle = FlatStyle.Flat, BackColor = BgButton, ForeColor = TextPrimary,

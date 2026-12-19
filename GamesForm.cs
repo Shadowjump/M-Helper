@@ -87,7 +87,7 @@ namespace MHelper
 
         private Button MakeButton(string text, int x, int y, int w)
         {
-            var b = new Button
+            var b = new DarkButton
             {
                 Text = text, Location = new Point(x, y), Size = new Size(w, S(30)),
                 FlatStyle = FlatStyle.Flat, BackColor = BgButton, ForeColor = TextPrimary,

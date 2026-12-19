@@ -188,7 +188,7 @@ namespace MHelper
                 AutoSize = true,
                 UseMnemonic = false
             };
-            var btnClose = new Button
+            var btnClose = new DarkButton
             {
                 Text = "✕",
                 FlatStyle = FlatStyle.Flat,
@@ -288,7 +288,7 @@ namespace MHelper
             for (int i = 0; i < PresetColors.Length; i++)
             {
                 Color sw = PresetColors[i];
-                var swBtn = new Button
+                var swBtn = new DarkButton
                 {
                     Text = "",
                     Location = new Point(cpad + i * S(32), S(33)),
@@ -335,7 +335,7 @@ namespace MHelper
             for (int i = 0; i < _effectBtns.Length; i++)
             {
                 int idx = i;
-                var b = new Button
+                var b = new DarkButton
                 {
                     Text = "",
                     Location = new Point(fxX + i * S(30), S(70)),
@@ -518,7 +518,7 @@ namespace MHelper
                 for (int i = 0; i < PresetColors.Length; i++)
                 {
                     Color sw = PresetColors[i];
-                    var b = new Button
+                    var b = new DarkButton
                     {
                         Text = "",
                         Location = new Point(px + i * S(28), S(33)),
@@ -599,7 +599,7 @@ namespace MHelper
                 for (int i = 0; i < PresetColors.Length; i++)
                 {
                     Color sw = PresetColors[i];
-                    var b = new Button
+                    var b = new DarkButton
                     {
                         Text = "",
                         Location = new Point(cpad + i * S(32), S(71)),
@@ -1425,7 +1425,7 @@ namespace MHelper
 
         private Button CreateButton(string text, int x, int y, int w, int h)
         {
-            var btn = new Button
+            var btn = new DarkButton
             {
                 Text = text,
                 Location = new Point(x, y),

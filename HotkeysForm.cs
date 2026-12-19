@@ -121,7 +121,7 @@ namespace MHelper
                 AutoSize = true,
                 UseMnemonic = false
             };
-            var btnClose = new Button
+            var btnClose = new DarkButton
             {
                 Text = "✕",
                 FlatStyle = FlatStyle.Flat,
@@ -424,7 +424,7 @@ namespace MHelper
 
         private Button CreateButton(string text, int x, int y, int w, int h)
         {
-            var btn = new Button
+            var btn = new DarkButton
             {
                 Text = text, Location = new Point(x, y), Size = new Size(w, h),
                 FlatStyle = FlatStyle.Flat, BackColor = BgButton, ForeColor = TextPrimary,

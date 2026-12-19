@@ -244,6 +244,30 @@ namespace MHelper
     }
 
     /// <summary>
+    /// Button whose greyed-out text stays readable on the dark windows. Flat WinForms buttons draw disabled text in a
+    /// darker shade of the background (near black here) and ignore ForeColor, so the disabled text is drawn again in grey.
+    /// </summary>
+    internal sealed class DarkButton : Button
+    {
+        private static readonly Color DisabledText = Color.FromArgb(128, 135, 148);
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            if (Enabled || Text.Length == 0) return;
+
+            int b = Math.Max(1, FlatAppearance.BorderSize);
+            var inner = new Rectangle(b, b, Width - 2 * b, Height - 2 * b);
+            using (var bg = new SolidBrush(BackColor)) e.Graphics.FillRectangle(bg, inner);
+            TextFormatFlags flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl;
+            if (!UseMnemonic) flags |= TextFormatFlags.NoPrefix;
+            // On a coloured (selected) button grey is too close to the colour: light text there.
+            Color text = BackColor.GetBrightness() > 0.35f ? Color.FromArgb(225, 228, 235) : DisabledText;
+            TextRenderer.DrawText(e.Graphics, Text, Font, inner, text, flags);
+        }
+    }
+
+    /// <summary>
     /// Pre-cached dual-scale (100% / 150%) shared fonts so toggling text size
     /// or opening/closing sub-forms creates zero per-open GDI font handles.
     /// </summary>
@@ -1382,7 +1406,7 @@ namespace MHelper
             };
             Controls.Add(lblTitle);
 
-            var btnClose = new Button
+            var btnClose = new DarkButton
             {
                 Text = "✕",
                 FlatStyle = FlatStyle.Flat,
@@ -2319,7 +2343,7 @@ namespace MHelper
 
         private Button CreateToggleButton(string text, int x, int y, int w, int h)
         {
-            var btn = new Button
+            var btn = new DarkButton
             {
                 Text = text, Location = new Point(x, y), Size = new Size(w, h),
                 FlatStyle = FlatStyle.Flat, BackColor = BgButton, ForeColor = TextPrimary,
