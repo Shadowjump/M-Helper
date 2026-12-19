@@ -1389,6 +1389,8 @@ namespace MHelper
                 _barOn = _mode != KeyboardRgbMode.Off && _brightness > 0;
                 _barColor = _color;
                 _barBrightness = _brightness;
+                string ignored;
+                if (_live != null) _rgb.ApplyLightbar(_barOn, _barColor, _barBrightness, out ignored);   // it may show a live colour
                 _settings.UpdateLightbarPreferences(_barOn, false, _barColor.ToArgb() & 0xFFFFFF, _barBrightness);
                 string saveErr;
                 _settings.Save(out saveErr);

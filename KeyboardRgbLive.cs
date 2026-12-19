@@ -105,6 +105,7 @@ namespace MHelper
             s = _settings.GetRgbSettings();
             if (_rgb == null || !_rgb.IsSupported || !_settings.GetCategories().ShowKeyboardRgb) return false;
             if (s.Mode == KeyboardRgbMode.Off || s.BrightnessPct <= 0) return false;
+            if (s.Mode == KeyboardRgbMode.Wave && !_rgb.SupportsWave) return false;   // saved for another keyboard
             return EffectIsLive(s, _rgb) || SpeedIsLive(s, _rgb) || ColorIsLive(s, _rgb) || BrightnessIsLive(s, _rgb);
         }
 
@@ -309,11 +310,16 @@ namespace MHelper
             return wasBusy ? level >= off : level >= on;
         }
 
-        /// <summary>Colour step 0..ColorSteps for a level, with the same hysteresis as LiveValue (prev -1 = none).</summary>
+        /// <summary>
+        /// Colour step 0..ColorSteps for a level (prev -1 = none). prev is kept until the exact value is 1.25 steps away
+        /// (2.5 °C over the default range), so a temperature that wanders by a degree sends nothing; both ends are always reached.
+        /// </summary>
         internal static int ColorStep(double level, int prev)
         {
-            double exact = Math.Max(0.0, Math.Min(1.0, level)) * ColorSteps;
-            if (prev >= 0 && prev <= ColorSteps && Math.Abs(exact - prev) < 0.75) return prev;
+            if (level >= 1.0) return ColorSteps;
+            if (level <= 0.0) return 0;
+            double exact = level * ColorSteps;
+            if (prev >= 0 && prev <= ColorSteps && Math.Abs(exact - prev) < 1.25) return prev;
             return (int)Math.Round(exact);
         }
 
@@ -500,7 +506,7 @@ namespace MHelper
 
         private IntPtr _q, _c;
         private int _builtAt;
-        private double? _last;         // last good value, returned while the query is built again
+        private double? _last;         // last value, returned while the query is built again
 
         private bool Build()
         {
