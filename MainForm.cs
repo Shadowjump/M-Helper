@@ -905,6 +905,8 @@ namespace MHelper
             SystemEvents.PowerModeChanged += OnPowerModeChanged;
             OledCare.Shared.Update(_settings);
 
+            // First: a mode switch resets the CPU limits and the fan table, so those go on after it has settled.
+            int tuneDelayMs = RestoreModeAtStartup() ? 2000 : 500;
             RyzenSnapshotSettings snap = _settings.GetSnapshot();
             IntelSnapshotSettings intelSnap = _settings.GetIntelSnapshot();
             UiCategorySettings initCats = _settings.GetCategories();
@@ -937,18 +939,18 @@ namespace MHelper
                     SetStatus(L.T("Portable mode: Run on startup still starts the Program Files copy, with its own settings. Turn Run on startup off."), true);
                 if (snap.AutoApplyOnStartup && initCats.ShowRyzenTuning && _smu != null && _smu.IsCpuSupported)
                 {
-                    ScheduleAutoApplyRyzen(500);
+                    ScheduleAutoApplyRyzen(tuneDelayMs);
                 }
                 if (intelSnap.AutoApplyOnStartup && initCats.ShowRyzenTuning && _intel != null && _intel.IsCpuSupported)
                 {
-                    ScheduleAutoApplyIntel(500);
+                    ScheduleAutoApplyIntel(tuneDelayMs);
                 }
             }
 
             CustomFanSettings initFans = _settings.GetCustomFanSettings();
             if (initFans.Enabled && initCats.ShowCustomFanCurves && _acpi != null && _acpi.CanWrite)
             {
-                ScheduleAutoApplyCustomFan(500);
+                ScheduleAutoApplyCustomFan(tuneDelayMs);
             }
             ScheduleReapplyFnWinSwap(500);
             ScheduleReapplyKeyboardRgb(1500);
@@ -1434,9 +1436,9 @@ namespace MHelper
             _btnEco = CreateToggleButton(L.T("Eco"), cardPad, S(32), bw3, S(30));
             _btnBalanced = CreateToggleButton(L.T("Balanced"), cardPad + bw3 + gap, S(32), bw3, S(30));
             _btnExtreme = CreateToggleButton(L.T("Extreme"), cardPad + (bw3 + gap) * 2, S(32), bw3, S(30));
-            _btnEco.Click += delegate { ApplyShiftMode(ShiftMode.Eco); };
-            _btnBalanced.Click += delegate { ApplyShiftMode(ShiftMode.Balanced); };
-            _btnExtreme.Click += delegate { ApplyShiftMode(ShiftMode.Extreme); };
+            _btnEco.Click += delegate { PickShiftMode(ShiftMode.Eco); };
+            _btnBalanced.Click += delegate { PickShiftMode(ShiftMode.Balanced); };
+            _btnExtreme.Click += delegate { PickShiftMode(ShiftMode.Extreme); };
             _cardPerf.Controls.AddRange(new Control[] { infoPerf, _btnEco, _btnBalanced, _btnExtreme });
             Controls.Add(_cardPerf);
             y += _cardPerf.Height + S(10);
@@ -2810,6 +2812,7 @@ namespace MHelper
                     else next = ShiftMode.Balanced;
                     if (_smu != null) _smu.StopLimitWatch("stopped: performance mode changed by hotkey");
                     bool ok = _acpi.SetShiftMode(next);
+                    if (ok) RememberShiftMode(next);
                     SetStatus(ok ? L.F("Performance mode set to {0}.", ShiftModeName(next)) : L.T("Failed to set performance mode."), !ok);
                     if (ok)
                         ShowOsd(osd, L.F("Performance: {0}", ShiftModeName(next)), next == ShiftMode.Eco ? AccentGreen : (next == ShiftMode.Extreme ? AccentRed : AccentBlue));
@@ -2950,13 +2953,20 @@ namespace MHelper
             catch { }
         }
 
-        private void ApplyShiftMode(ShiftMode mode)
+        /// <summary>A mode button: switches and remembers the choice for the next start.</summary>
+        private void PickShiftMode(ShiftMode mode)
         {
-            if (_acpi == null || !_acpi.CanWrite) return;
+            if (ApplyShiftMode(mode)) RememberShiftMode(mode);
+        }
+
+        private bool ApplyShiftMode(ShiftMode mode)
+        {
+            if (_acpi == null || !_acpi.CanWrite) return false;
             if (_smu != null) _smu.StopLimitWatch("stopped: performance mode changed in M-Helper");
             bool ok = _acpi.SetShiftMode(mode);
             SetStatus(ok ? L.F("Performance mode set to {0}.", ShiftModeName(mode)) : L.T("Failed to set performance mode."), !ok);
             RefreshHardwareStateAsync(false);
+            return ok;
         }
 
         private void ApplyFanMode(FanMode mode)

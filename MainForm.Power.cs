@@ -49,6 +49,70 @@ namespace MHelper
             else if (!need && _modeWatch.Enabled) _modeWatch.Stop();
         }
 
+        // ---- Performance mode across restarts ----
+        // The firmware does not keep the mode: after a power off the EC starts in its own (0xD2 = C0 Sport on a Vector 16 HX).
+
+        /// <summary>Remembers a mode the user picked (button / hotkey). Not during a game: that one belongs to the game profile.</summary>
+        private void RememberShiftMode(ShiftMode mode)
+        {
+            if (GameHoldsSettings || ParseShift(mode.ToString()) == ShiftMode.Unknown) return;
+            if (_settings.GetExtra(AppSettings.KeyLastMode) == mode.ToString()) return;
+            _settings.SetExtra(AppSettings.KeyLastMode, mode.ToString());
+            string e; _settings.Save(out e);
+        }
+
+        /// <summary>
+        /// Puts the mode back when M-Helper starts: the battery / plugged-in rule's mode if it has one for the current power
+        /// source, else the user's last pick. True when the mode was switched (CPU limits and fan curve must wait for it).
+        /// </summary>
+        private bool RestoreModeAtStartup()
+        {
+            try
+            {
+                if (_acpi == null || !_acpi.CanWrite) return false;
+                if (_settings.GetExtraBool("Game.Recovered", false)) return false;   // RecoverAfterGameCrash sets the mode
+
+                ShiftMode target = PowerRuleMode();
+                if (target == ShiftMode.Unknown)
+                {
+                    target = ParseShift(_settings.GetExtra(AppSettings.KeyLastMode, ""));
+                    if (target == ShiftMode.Unknown || !_settings.GetCategories().ShowPerformanceModes) return false;
+                    if (SystemTuning.IsMsiHotkeyServiceRunning()) return false;      // MSI Center sets its own mode
+                }
+
+                bool switched = false;
+                if (ReadShiftNow() != target)
+                {
+                    bool ok = _acpi.SetShiftMode(target);
+                    if (!ok) { Thread.Sleep(200); ok = _acpi.SetShiftMode(target); }
+                    SetStatus(ok ? L.F("Performance mode set to {0}.", ShiftModeName(target)) : L.T("Failed to set performance mode."), !ok);
+                    if (!ok) return false;
+                    switched = true;
+                }
+
+                // Per-mode settings: the live ones may belong to another mode (it was changed outside M-Helper before the exit).
+                string live = _settings.GetExtra(AppSettings.KeyLiveMode);
+                if (_settings.PerModeEnabled && live != null && live != target.ToString())
+                {
+                    _settings.CaptureModeProfile(live);
+                    if (!_settings.RestoreModeProfile(target.ToString())) _settings.CaptureModeProfile(target.ToString());
+                    _settings.SetExtra(AppSettings.KeyLiveMode, target.ToString());
+                    string e; _settings.Save(out e);
+                }
+                return switched;
+            }
+            catch { return false; }
+        }
+
+        /// <summary>Mode the battery / plugged-in rule wants for the current power source; Unknown when it has none.</summary>
+        private ShiftMode PowerRuleMode()
+        {
+            if (!_settings.GetExtraBool(KeyAutoEnabled, false)) return ShiftMode.Unknown;
+            PowerLineStatus pls = SystemInformation.PowerStatus.PowerLineStatus;
+            if (pls == PowerLineStatus.Unknown) return ShiftMode.Unknown;
+            return ParseShift(_settings.GetExtra(pls == PowerLineStatus.Online ? KeyAutoAcMode : KeyAutoBatMode, "None"));
+        }
+
         private void DisposePowerFeatures()
         {
             EndGameOnExit();
@@ -105,6 +169,7 @@ namespace MHelper
             if (DateTime.UtcNow.Ticks < Interlocked.Read(ref MsiAcpi.ModeCycleQuietUntil)) return;
             ShiftMode old = _lastShift;
             _lastShift = now;
+            if (old == ShiftMode.Unknown) NoteLiveMode(now);
             if (old == ShiftMode.Unknown || old == now) return;
             // Switched outside M-Helper (MSI key, another app): the firmware's limits for the new mode apply now, so the
             // old limit watch stops. Not during a Game mode switch: that one stops it itself and starts the profile's.
@@ -117,11 +182,21 @@ namespace MHelper
             _settings.CaptureModeProfile(old.ToString());
             bool had = _settings.RestoreModeProfile(now.ToString());
             if (!had) _settings.CaptureModeProfile(now.ToString());   // first visit: starts as a copy
+            _settings.SetExtra(AppSettings.KeyLiveMode, now.ToString());
             string err;
             _settings.Save(out err);
             ApplyModeProfileAsync(fanWasOn, was);
             // A sub-window showing the old values is now stale: close it so it reopens with this mode's values.
             if (_activeModal is FansPowerForm) { try { _activeModal.Close(); } catch { } }
+        }
+
+        /// <summary>Per-mode settings on: records which mode the live fan curve + CPU limits belong to (RestoreModeAtStartup).</summary>
+        private void NoteLiveMode(ShiftMode now)
+        {
+            if (!_settings.PerModeEnabled || GameHoldsSettings) return;
+            if (_settings.GetExtra(AppSettings.KeyLiveMode) == now.ToString()) return;
+            _settings.SetExtra(AppSettings.KeyLiveMode, now.ToString());
+            string e; _settings.Save(out e);
         }
 
         // Applies the (just restored) fan curve + CPU limits after the firmware has settled into the new mode.
@@ -233,7 +308,8 @@ namespace MHelper
                 mode = ShiftMode.Unknown;   // the game profile's mode wins until the game closes
                 _powerModeDeferred = true;  // caught up when the game ends (CatchUpPowerSource)
             }
-            if (mode != ShiftMode.Unknown && _acpi != null && _acpi.CanWrite) ApplyShiftMode(mode);
+            // Already in it (set at startup): writing it again does nothing but stop the Ryzen limit watch.
+            if (mode != ShiftMode.Unknown && _acpi != null && _acpi.CanWrite && ReadShiftNow() != mode) ApplyShiftMode(mode);
 
             bool osd = announce && _settings.GetHotkeySettings().ShowOsd;
             ThreadPool.QueueUserWorkItem(delegate

@@ -127,6 +127,9 @@ namespace MHelper.Hardware
         public const int StabilityGuardWindowMs = 60000;
         public const string KeyFnWinSwap = "Kbd.FnWinSwap";   // absent until the user touches the switch
 
+        public const string KeyLastMode = "Perf.LastMode";    // Eco / Balanced / Extreme the user picked; absent until they pick one
+        public const string KeyLiveMode = "Mode.Live";        // per-mode settings: the mode the live fan curve + CPU limits belong to
+
         private readonly object _gate = new object();
         private const int MaxExtraKeys = 512;   // settings file sanity cap (all features + per-mode + game profiles + 8 curves fit)
         private string _settingsPath;   // changes only through SetPortable
