@@ -1117,7 +1117,7 @@ namespace MHelper
                     // Effects this keyboard does not have (saved for another one): leave the keyboard alone.
                     // MS-1562/1563/1564 run Breathing / Cycle themselves (no Wave).
                     bool modeFits = cur.Mode == KeyboardRgbMode.Off || cur.Mode == KeyboardRgbMode.Static ||
-                        (_rgb.SupportsEffects && (cur.Mode != KeyboardRgbMode.Wave || _rgb.SupportsWave));
+                        (_rgb.SupportsEffects && _rgb.Kind != KeyboardRgbKind.SteelSeriesKlc && (cur.Mode != KeyboardRgbMode.Wave || _rgb.SupportsWave));   // test build: SteelSeries effects go out on a click or key press only
                     if (doKbd && cur.SteelSeriesReapply && modeFits)
                     {
                         Color col = Color.FromArgb((cur.ColorRgb >> 16) & 0xFF, (cur.ColorRgb >> 8) & 0xFF, cur.ColorRgb & 0xFF);

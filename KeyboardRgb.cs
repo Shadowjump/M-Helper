@@ -31,7 +31,8 @@ namespace MHelper.Hardware
     {
         None = 0,
         MysticLight = 1,
-        /// <summary>SteelSeries per-key controller ("KLC", 1038:1122 / 113A): Off / Static only, nothing saved in the keyboard.</summary>
+        /// <summary>SteelSeries per-key controller ("KLC", 1038:1122): Off / Static, plus Breathing / Cycle / Wave through
+        /// the keyboard's own effect engine (test build: same commands SteelSeries GG sends).</summary>
         SteelSeriesKlc = 2
     }
 
@@ -78,8 +79,24 @@ namespace MHelper.Hardware
         public ushort VendorId { get; private set; }
         public ushort ProductId { get; private set; }
         public KeyboardRgbKind Kind { get; private set; }
-        /// <summary>Breathing / Cycle / Wave run inside the keyboard (Mystic Light only).</summary>
-        public bool SupportsEffects { get { return Kind == KeyboardRgbKind.MysticLight; } }
+        /// <summary>Breathing / Cycle / Wave run inside the keyboard.</summary>
+        public bool SupportsEffects { get { return Kind == KeyboardRgbKind.MysticLight || (Kind == KeyboardRgbKind.SteelSeriesKlc && KlcEffectsAllowed()); } }
+
+        // Test build: SteelSeries effects only on the laptop they were captured on (Stealth A16 AI+, BIOS E15FL...).
+        private static int _klcFxAllowed = -1;
+        private static bool KlcEffectsAllowed()
+        {
+            if (_klcFxAllowed < 0)
+            {
+                string bios = null;
+                try { bios = MsiUpdates.LocalBiosVersion(); } catch { }
+                _klcFxAllowed = bios != null && bios.Trim().StartsWith("E15FL", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+            }
+            return _klcFxAllowed == 1;
+        }
+
+        // False until GG's static key table went out in this run, and again after every effect.
+        private bool _klcStaticTablesSent;
         /// <summary>The keyboard keeps the lighting itself. False = M-Helper has to send it again after a restart or sleep.</summary>
         public bool SavesToFlash { get { return Kind == KeyboardRgbKind.MysticLight && !IsSingleZonePid(ProductId); } }
 
@@ -199,6 +216,10 @@ namespace MHelper.Hardware
         [DllImport("hid.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.U1)]
         private static extern bool HidD_SetFeature(SafeFileHandle hidDeviceObject, byte[] reportBuffer, int reportBufferLength);
+
+        [DllImport("hid.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        private static extern bool HidD_SetOutputReport(SafeFileHandle hidDeviceObject, byte[] reportBuffer, int reportBufferLength);
 
         [DllImport("hid.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.U1)]
@@ -399,18 +420,27 @@ namespace MHelper.Hardware
             public readonly int LedCount;
             public readonly double Gamma, ScaleR, ScaleG, ScaleB;
             public readonly string Label;
-            public AlcSpec(ushort pid, byte headerCount, int ledCount, double gamma, double scaleR, double scaleG, double scaleB, string label)
+            public readonly byte Filler;        // index byte of the unused slots
+            public AlcSpec(ushort pid, byte headerCount, int ledCount, double gamma, double scaleR, double scaleG, double scaleB, string label, byte filler = 0xFF)
             {
+                Filler = filler;
                 Pid = pid; HeaderCount = headerCount; LedCount = ledCount;
                 Gamma = gamma; ScaleR = scaleR; ScaleG = scaleG; ScaleB = scaleB;
                 Label = label;
             }
         }
 
+        public const ushort TouchpadLightPid = 0x1169;
+        /// <summary>The "lightbar" found is the Titan 18 touchpad light.</summary>
+        public bool LightbarIsTouchpad { get { return HasLightbar && LightbarProductId == TouchpadLightPid; } }
+
         private static readonly AlcSpec[] KnownAlcSpecs =
         {
             // Calibrated on MSI Raider GE68HX 13VF: linear PWM strip with brighter Green/Red than Blue.
-            new AlcSpec(0x114B, 0x35, 53, 1.5, 0.58, 0.45, 1.00, "SteelSeries Matrix Lightbar")
+            new AlcSpec(0x114B, 0x35, 53, 1.5, 0.58, 0.45, 1.00, "SteelSeries Matrix Lightbar"),
+            // Titan 18 HX Dragon Edition touchpad light, from a GG capture (2026-12-18): 6 entries, unused slots all 00.
+            // Entries 0-4 = touchpad, entry 5 = a second light not identified yet. Test build only, colours not calibrated.
+            new AlcSpec(TouchpadLightPid, 0x06, 6, 1.5, 1.00, 1.00, 1.00, "SteelSeries touchpad light", 0x00)
         };
 
         private static string FindAlcPath(out AlcSpec matched)
@@ -450,13 +480,13 @@ namespace MHelper.Hardware
         }
 
         /// <summary>SteelSeries ALC lightbar 525-byte feature report: all LEDs set to one colour. Pure (no hardware access).</summary>
-        public static byte[] BuildAlcReport(byte headerCount, int ledCount, byte r, byte g, byte b)
+        public static byte[] BuildAlcReport(byte headerCount, int ledCount, byte r, byte g, byte b, byte filler = 0xFF)
         {
             var buf = new byte[KlcFeatureLen];
             buf[0] = 0x00;
             buf[1] = 0x0C; buf[2] = 0x00; buf[3] = headerCount; buf[4] = 0x00;
             int maxSlots = (KlcFeatureLen - 5) / 4;
-            for (int i = 0; i < maxSlots; i++) buf[5 + i * 4] = 0xFF;
+            for (int i = 0; i < maxSlots; i++) buf[5 + i * 4] = filler;
             int n = Math.Max(0, Math.Min(ledCount, maxSlots));
             for (int i = 0; i < n; i++)
             {
@@ -499,7 +529,7 @@ namespace MHelper.Hardware
             byte r = 0, g = 0, b = 0;
             if (on && bright > 0)
                 MapAlcColor(color, bright / 100.0, _lightbarSpec, out r, out g, out b);
-            byte[] buf = BuildAlcReport(_lightbarSpec.HeaderCount, _lightbarSpec.LedCount, r, g, b);
+            byte[] buf = BuildAlcReport(_lightbarSpec.HeaderCount, _lightbarSpec.LedCount, r, g, b, _lightbarSpec.Filler);
             return RunHidSessionOnPath(_lightbarPath, L.T("No supported SteelSeries ALC lightbar detected."),
                 h => HidD_SetFeature(h, buf, buf.Length), out error);
         }
@@ -542,13 +572,8 @@ namespace MHelper.Hardware
                 ScaleChannel(color.B, f * ClampWhiteBalance(wbB) / 100.0));
         }
 
-        private bool ApplyKlc(KeyboardRgbMode mode, Color color, int bright, out string error)
+        private bool ApplyKlc(KeyboardRgbMode mode, Color color, int bright, KeyboardRgbSpeed speed, out string error)
         {
-            if (mode != KeyboardRgbMode.Off && mode != KeyboardRgbMode.Static)
-            {
-                error = L.T("This keyboard supports only Off and Static.");
-                return false;
-            }
             Dictionary<byte, int> keys = _keyColors;
             var perKey = new Color[KlcKeys.Length];
             for (int i = 0; i < perKey.Length; i++)
@@ -560,8 +585,401 @@ namespace MHelper.Hardware
                     : color;
                 perKey[i] = KlcOutputColor(src, bright, _wbR, _wbG, _wbB);
             }
-            byte[] buf = BuildKlcReport(perKey);
-            return RunHidSession(h => HidD_SetFeature(h, buf, buf.Length), out error);
+
+            byte[] effect = null;
+            byte[][] tables = null;
+            if (mode != KeyboardRgbMode.Off && mode != KeyboardRgbMode.Static)
+            {
+                if (!SupportsEffects)
+                {
+                    error = L.T("This keyboard supports only Off and Static.");
+                    return false;
+                }
+                Color white = KlcOutputColor(Color.White, bright, _wbR, _wbG, _wbB);
+                effect = mode == KeyboardRgbMode.Breathing
+                    ? BuildKlcBreathing(KlcOutputColor(color, bright, _wbR, _wbG, _wbB), KlcBreathHalfMs(speed))
+                    : BuildKlcRainbow(white, KlcRainbowStepsMs(speed), mode == KeyboardRgbMode.Wave);
+                if (KlcEffectIsFlat(effect))
+                {
+                    effect = null;                 // nothing would move (black / very dim): plain Static instead
+                    mode = KeyboardRgbMode.Static;
+                }
+                else
+                {
+                    string bad = ValidateKlcEffect(effect) ?? (mode == KeyboardRgbMode.Breathing ? ValidateKlcBreathing(effect) : null);
+                    if (bad != null)
+                    {
+                        // Never send a malformed effect: one with no transitions has killed this keyboard's backlight for good.
+                        error = "Effect not sent (internal check failed: " + bad + ").";
+                        return false;
+                    }
+                    // Painted keys keep their colour over the effect (static entries next to the effect ones, as GG does).
+                    var painted = new Dictionary<byte, Color>();
+                    foreach (KeyValuePair<byte, int> kv in keys)
+                        painted[kv.Key] = KlcOutputColor(Color.FromArgb((kv.Value >> 16) & 0xFF, (kv.Value >> 8) & 0xFF, kv.Value & 0xFF), bright, _wbR, _wbG, _wbB);
+                    tables = BuildKlcEffectTables(painted);
+                }
+            }
+            // GG's static table only where effects are enabled; elsewhere Static stays exactly as in v1.0.35 (0x0C alone).
+            if (effect == null && !_klcStaticTablesSent && SupportsEffects)
+            {
+                var lit = new Dictionary<byte, Color>();
+                for (int i = 0; i < KlcKeys.Length; i++) lit[KlcKeys[i]] = perKey[i];
+                // GG also lights Home / End (0x4A / 0x4D), which the 0x0C key list doesn't carry.
+                Color baseOut = mode == KeyboardRgbMode.Off ? Color.Black : KlcOutputColor(color, bright, _wbR, _wbG, _wbB);
+                foreach (byte k in new byte[] { 0x4A, 0x4D }) if (!lit.ContainsKey(k)) lit[k] = baseOut;
+                tables = BuildKlcStaticTables(lit);
+            }
+
+            byte[] direct = effect == null ? BuildKlcReport(perKey) : null;
+            string why = null;
+            bool ok = RunHidSession(h =>
+            {
+                int outLen = KlcOutputLength(h);
+                if (outLen != KlcOutputLen)
+                {
+                    // No commit report: effects can't be used; Static / Off still work through 0x0C alone (as before).
+                    if (effect != null)
+                    {
+                        why = string.Format("this keyboard has no {0}-byte output report (reads {1}); nothing was sent", KlcOutputLen - 1, outLen);
+                        return false;
+                    }
+                    if (!HidD_SetFeature(h, direct, direct.Length)) { why = "colours"; return false; }
+                    return true;
+                }
+                if (tables == null)
+                    return HidD_SetFeature(h, direct, direct.Length);   // Static after Static: 0x0C alone, as before
+                // Same order and spacing as SteelSeries GG: effect, commit, the four key tables, commit.
+                if (effect != null)
+                {
+                    if (!HidD_SetFeature(h, effect, effect.Length)) { why = "effect"; return false; }
+                    Thread.Sleep(KlcGapMs);
+                    if (!SendKlcCommit(h)) { why = "commit"; return false; }
+                    Thread.Sleep(KlcGapMs);
+                }
+                for (int t = 0; t < tables.Length; t++)
+                {
+                    if (!HidD_SetFeature(h, tables[t], tables[t].Length)) { why = "key table " + (t + 1); return false; }
+                    Thread.Sleep(KlcGapMs);
+                }
+                if (!SendKlcCommit(h)) { why = "commit"; return false; }
+                if (direct != null)
+                {
+                    Thread.Sleep(KlcGapMs);
+                    if (!HidD_SetFeature(h, direct, direct.Length)) { why = "colours"; return false; }
+                }
+                return true;
+            }, out error);
+            if (!ok && why != null)
+                error = why.StartsWith("this keyboard") ? "Effects: " + why : string.Format("{0} ({1})", error, why);
+            if (ok && tables != null) _klcStaticTablesSent = effect == null;
+            else if (!ok && effect != null) _klcStaticTablesSent = false;
+            return ok;
+        }
+
+        // ---------------- SteelSeries KLC effect engine (what SteelSeries GG sends) ----------------
+        // Decoded from a GG capture on a Stealth A16 AI+ (2026-12-17); layout: tools/steelseries-capture/PROTOCOL.md.
+        // 0x0E key tables (feature, 524 B): per key base RGB, reactive RGB, ms, effect id, mode (1 static, 0 effect).
+        // 0x0B effect (feature, 524 B): up to 16 transitions {id/#, 0, dR, dG, dB, 0, ms LE16}, start colour value<<4.
+        // 0x0D commit (output, 64 B). Deltas: trunc((target - current) * 16 / ms) per ms, signed byte.
+        private const int KlcOutputLen = 65;   // 64 + report-ID byte
+        private const int KlcGapMs = 12;       // GG leaves ~13 ms between reports
+        private const byte KlcEffectId = 1;
+
+        // GG's four key tables, in GG's order (24 / 36 / 42 / 11 keys).
+        private static readonly byte[][] KlcGgTables =
+        {
+            new byte[] { 0x29, 0x2a, 0x2b, 0x2c, 0x2d, 0x2e, 0x2f, 0x30, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x66, 0xe0, 0xe1, 0xe2, 0xe3, 0xe4, 0xe5, 0xe6, 0xf0 },
+            new byte[] { 0x40, 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4a, 0x4b, 0x4c, 0x4d, 0x4e, 0x4f, 0x50, 0x51, 0x52, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58, 0x59, 0x5a, 0x5b, 0x5c, 0x5d, 0x5e, 0x5f, 0x60, 0x61, 0x62, 0x63 },
+            new byte[] { 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x1b, 0x1c, 0x1d, 0x1e, 0x1f, 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x3a, 0x3b, 0x3c, 0x3d, 0x3e, 0x3f },
+            new byte[] { 0x28, 0x31, 0x32, 0x64, 0x87, 0x88, 0x89, 0x8a, 0x8b, 0x90, 0x91 }
+        };
+
+        private static int KlcBreathHalfMs(KeyboardRgbSpeed speed)
+        {
+            // 4080 / k ms: a full 255 fade lands exactly (16 * 255 = 4080). GG's own: 250 / 1500.
+            return speed == KeyboardRgbSpeed.Slow ? 1360 : (speed == KeyboardRgbSpeed.Fast ? 255 : 680);
+        }
+
+        private static int[] KlcRainbowStepsMs(KeyboardRgbSpeed speed)
+        {
+            // Medium = GG's "Chakra" timing (300 ms), Fast = GG's "Disco" timing (198 ms; 33 ms is the shortest step
+            // for a full 0-255 swing), Slow = twice Medium.
+            if (speed == KeyboardRgbSpeed.Fast) return new[] { 33, 33, 33, 33, 33, 33 };
+            if (speed == KeyboardRgbSpeed.Slow) return new[] { 102, 102, 102, 102, 102, 90 };
+            return new[] { 51, 51, 51, 51, 51, 45 };
+        }
+
+        /// <summary>True when no transition changes any colour (all deltas 0): the effect would show nothing. Pure.</summary>
+        public static bool KlcEffectIsFlat(byte[] effect)
+        {
+            int count = effect[1 + 0x96];
+            for (int k = 0; k < count; k++)
+                for (int c = 2; c <= 4; c++)
+                    if (effect[1 + 2 + 8 * k + c] != 0) return false;
+            return true;
+        }
+
+        private static int KlcDelta(int from, int to, int ms)
+        {
+            int d = (to - from) * 16 / ms;   // C# division truncates toward zero, as GG does
+            return Math.Max(-127, Math.Min(127, d));
+        }
+
+        /// <summary>0x0B effect report (525 bytes with the report-ID byte): start colour, then fades to each target. Pure.</summary>
+        public static byte[] BuildKlcEffectReport(byte effectId, Color start, Color[] targets, int[] stepMs,
+            short waveX, short waveY, bool radiate, ushort waveLength, bool inward)
+        {
+            if (targets == null || stepMs == null || targets.Length != stepMs.Length || targets.Length < 1 || targets.Length > 16)
+                throw new ArgumentException("1 to 16 transitions");
+            var deltas = new int[targets.Length][];
+            Color cur = start;
+            for (int k = 0; k < targets.Length; k++)
+            {
+                int ms = stepMs[k];
+                if (ms < 1 || ms > 0xFFFF) throw new ArgumentException("step ms");
+                deltas[k] = new[] { KlcDelta(cur.R, targets[k].R, ms), KlcDelta(cur.G, targets[k].G, ms), KlcDelta(cur.B, targets[k].B, ms) };
+                cur = targets[k];
+            }
+            return BuildKlcEffectRaw(effectId, start, deltas, stepMs, waveX, waveY, radiate, waveLength, inward);
+        }
+
+        /// <summary>0x0B effect report from ready-made steps (per channel: 1/16 of a colour unit per ms). Pure.</summary>
+        private static byte[] BuildKlcEffectRaw(byte effectId, Color start, int[][] deltas, int[] stepMs,
+            short waveX, short waveY, bool radiate, ushort waveLength, bool inward)
+        {
+            if (deltas.Length != stepMs.Length || deltas.Length < 1 || deltas.Length > 16) throw new ArgumentException("1 to 16 transitions");
+            var buf = new byte[KlcFeatureLen];
+            byte[] d = new byte[KlcFeatureLen - 1];
+            d[0] = 0x0B;
+            int total = 0;
+            for (int k = 0; k < deltas.Length; k++)
+            {
+                int ms = stepMs[k];
+                if (ms < 1 || ms > 0xFFFF) throw new ArgumentException("step ms");
+                int o = 2 + 8 * k;
+                d[o] = k == 0 ? effectId : (byte)k;
+                for (int c = 0; c < 3; c++)
+                {
+                    if (deltas[k][c] < -127 || deltas[k][c] > 127) throw new ArgumentException("delta");
+                    d[o + 2 + c] = (byte)(sbyte)deltas[k][c];
+                }
+                d[o + 6] = (byte)(ms & 0xFF); d[o + 7] = (byte)(ms >> 8);
+                total += ms;
+            }
+            if (total > 0xFFFF) throw new ArgumentException("total ms");
+            PutLe16(d, 0x84, start.R << 4); PutLe16(d, 0x86, start.G << 4); PutLe16(d, 0x88, start.B << 4);
+            d[0x8A] = 0xFF;
+            PutLe16(d, 0x8C, (ushort)waveX); PutLe16(d, 0x8E, (ushort)waveY);
+            PutLe16(d, 0x90, radiate ? 1 : 0); PutLe16(d, 0x92, radiate ? 1 : 0);
+            PutLe16(d, 0x94, waveLength);
+            d[0x96] = (byte)deltas.Length;
+            PutLe16(d, 0x98, total);
+            d[0x9A] = (byte)(inward ? 1 : 0);
+            Buffer.BlockCopy(d, 0, buf, 1, d.Length);
+            return buf;
+        }
+
+        /// <summary>
+        /// Breathing: colour -> dark -> the same colour, halfMs each way. The keyboard only takes whole steps per ms, so one
+        /// straight fade stops early (white at 100/95/60 % stopped at 0/72/68 on Slow). Each way is therefore three shorter
+        /// fades, and every channel runs one step faster in some of them, so it ends at 0 or just above (never below). The way
+        /// back is the exact mirror: no drift. Six fades in all, as many as GG's own rainbow. Pure.
+        /// </summary>
+        public static byte[] BuildKlcBreathing(Color c, int halfMs)
+        {
+            const int minMs = 34;   // GG's shortest step is 33 ms
+            int[] v = { c.R * 16, c.G * 16, c.B * 16 };
+            int bestA = halfMs / 3, bestB = halfMs / 3, bestErr = int.MaxValue;
+            int grid = halfMs > 600 ? 4 : 1;
+            for (int a = minMs; a <= halfMs - 2 * minMs && bestErr > 0; a += grid)
+                for (int b = minMs; b <= halfMs - a - minMs; b += grid)
+                {
+                    int worst = 0;
+                    for (int ch = 0; ch < 3; ch++)
+                    {
+                        int left;
+                        KlcExtraSteps(v[ch] % halfMs, a, b, halfMs - a - b, out left);
+                        if (left > worst) worst = left;
+                    }
+                    if (worst < bestErr) { bestErr = worst; bestA = a; bestB = b; if (worst == 0) break; }
+                }
+            int[] ms = { bestA, bestB, halfMs - bestA - bestB };
+            var deltas = new int[6][];
+            for (int k = 0; k < 6; k++) deltas[k] = new int[3];
+            for (int ch = 0; ch < 3; ch++)
+            {
+                int ignored, faster = KlcExtraSteps(v[ch] % halfMs, ms[0], ms[1], ms[2], out ignored);
+                for (int k = 0; k < 3; k++)
+                {
+                    int step = v[ch] / halfMs + ((faster >> k) & 1);
+                    deltas[k][ch] = -step;
+                    deltas[5 - k][ch] = step;
+                }
+            }
+            return BuildKlcEffectRaw(KlcEffectId, c, deltas, new[] { ms[0], ms[1], ms[2], ms[2], ms[1], ms[0] }, 0, 0, false, 0, false);
+        }
+
+        // Which of the three fades run one step faster so that together they cover as much of "rest" as fits. Bit k = fade k.
+        private static int KlcExtraSteps(int rest, int a, int b, int c, out int left)
+        {
+            int best = 0; left = rest;
+            for (int m = 1; m < 8; m++)
+            {
+                int sum = ((m & 1) != 0 ? a : 0) + ((m & 2) != 0 ? b : 0) + ((m & 4) != 0 ? c : 0);
+                if (sum <= rest && rest - sum < left) { left = rest - sum; best = m; }
+            }
+            return best;
+        }
+
+        /// <summary>Breathing only: no channel may leave 0..255 on the way, and each must end where it started. Null = fine. Pure.</summary>
+        public static string ValidateKlcBreathing(byte[] buf)
+        {
+            int count = buf[1 + 0x96];
+            for (int c = 0; c < 3; c++)
+            {
+                int start = buf[1 + 0x84 + 2 * c] | (buf[1 + 0x85 + 2 * c] << 8), v = start;
+                for (int k = 0; k < count; k++)
+                {
+                    int o = 1 + 2 + 8 * k;
+                    v += (sbyte)buf[o + 2 + c] * (buf[o + 6] | (buf[o + 7] << 8));
+                    if (v < 0 || v > 0xFF0) return "colour out of range in fade " + k;
+                }
+                if (v != start) return "colour drifts";
+            }
+            return null;
+        }
+
+        /// <summary>Rainbow red -> yellow -> green -> cyan -> blue -> magenta -> red at amplitude a (per channel).
+        /// wave = GG's "Chakra" wave (origin -6 / 1034, wavelength 213, inward); otherwise GG's "Disco" (origin 1500 / 650,
+        /// wavelength 30, outward: every key a different colour, all changing). Pure.</summary>
+        public static byte[] BuildKlcRainbow(Color a, int[] stepMs, bool wave)
+        {
+            Color r = Color.FromArgb(a.R, 0, 0);
+            Color[] t =
+            {
+                Color.FromArgb(a.R, a.G, 0), Color.FromArgb(0, a.G, 0), Color.FromArgb(0, a.G, a.B),
+                Color.FromArgb(0, 0, a.B), Color.FromArgb(a.R, 0, a.B), r
+            };
+            return wave
+                ? BuildKlcEffectReport(KlcEffectId, r, t, stepMs, -6, 1034, true, 213, true)
+                : BuildKlcEffectReport(KlcEffectId, r, t, stepMs, 1500, 650, true, 30, false);
+        }
+
+        /// <summary>Checks a built 0x0B report before it is sent. Null = fine, else what is wrong. Pure.</summary>
+        public static string ValidateKlcEffect(byte[] buf)
+        {
+            if (buf == null || buf.Length != KlcFeatureLen) return "size";
+            if (buf[0] != 0 || buf[1] != 0x0B) return "header";
+            int b = 1;   // offsets below are in the report without the report-ID byte
+            int count = buf[b + 0x96];
+            if (count < 1 || count > 16) return "transition count " + count;
+            int sum = 0;
+            for (int k = 0; k < 16; k++)
+            {
+                int o = b + 2 + 8 * k;
+                int ms = buf[o + 6] | (buf[o + 7] << 8);
+                if (k < count)
+                {
+                    if (ms < 1) return "transition " + k + " has 0 ms";
+                    if (k > 0 && buf[o] != k) return "transition " + k + " index";
+                    sum += ms;
+                }
+                else
+                {
+                    for (int i = 0; i < 8; i++) if (buf[o + i] != 0) return "data after the last transition";
+                }
+            }
+            int total = buf[b + 0x98] | (buf[b + 0x99] << 8);
+            if (total < 1 || total != sum) return "total " + total + " ms vs " + sum;
+            for (int i = 0; i < 3; i++)
+                if ((buf[b + 0x84 + 2 * i] | (buf[b + 0x85 + 2 * i] << 8)) > 0xFF0) return "start colour";
+            if (buf[b + 0x8A] != 0xFF || buf[b + 0x8B] != 0) return "separator";
+            for (int i = b + 0x9B; i < buf.Length; i++) if (buf[i] != 0) return "trailing data";
+            return null;
+        }
+
+        private static void PutLe16(byte[] d, int o, int v) { d[o] = (byte)(v & 0xFF); d[o + 1] = (byte)((v >> 8) & 0xFF); }
+
+        private static void PutKlcEntry(byte[] buf, int idx, Color baseC, int ms, byte effect, byte mode, byte key)
+        {
+            int o = 1 + 4 + 12 * idx;
+            buf[o] = baseC.R; buf[o + 1] = baseC.G; buf[o + 2] = baseC.B;
+            buf[o + 6] = (byte)(ms & 0xFF); buf[o + 7] = (byte)(ms >> 8);
+            buf[o + 8] = effect; buf[o + 9] = mode; buf[o + 11] = key;
+        }
+
+        private static byte[] NewKlcTable(int t)
+        {
+            var buf = new byte[KlcFeatureLen];
+            buf[1] = 0x0E; buf[3] = (byte)KlcGgTables[t].Length;
+            return buf;
+        }
+
+        /// <summary>GG's Static key tables: lit keys mode 1 with their colour; keys not given stay dark. Pure.</summary>
+        public static byte[][] BuildKlcStaticTables(IDictionary<byte, Color> lit)
+        {
+            var res = new byte[4][];
+            for (int t = 0; t < 4; t++)
+            {
+                byte[] buf = NewKlcTable(t);
+                for (int i = 0; i < KlcGgTables[t].Length; i++)
+                {
+                    byte key = KlcGgTables[t][i];
+                    Color c;
+                    if (key == 0x48) PutKlcEntry(buf, i, Color.Black, 0, 6, 0, key);          // as GG sends it
+                    else if (lit != null && lit.TryGetValue(key, out c)) PutKlcEntry(buf, i, c, 300, 0, 1, key);
+                    else PutKlcEntry(buf, i, Color.Black, 0, 0, 0, key);
+                }
+                res[t] = buf;
+            }
+            return res;
+        }
+
+        /// <summary>GG's effect key tables: every key runs effect 1; painted keys stay static in their colour. Pure.</summary>
+        public static byte[][] BuildKlcEffectTables(IDictionary<byte, Color> painted)
+        {
+            var res = new byte[4][];
+            for (int t = 0; t < 4; t++)
+            {
+                byte[] buf = NewKlcTable(t);
+                for (int i = 0; i < KlcGgTables[t].Length; i++)
+                {
+                    byte key = KlcGgTables[t][i];
+                    Color c;
+                    if (key == 0x48) PutKlcEntry(buf, i, Color.Black, 300, 0, 0, key);       // as GG sends it
+                    else if (painted != null && painted.TryGetValue(key, out c)) PutKlcEntry(buf, i, c, 300, 0, 1, key);
+                    else PutKlcEntry(buf, i, Color.Black, 300, KlcEffectId, 0, key);
+                }
+                res[t] = buf;
+            }
+            return res;
+        }
+
+        /// <summary>The 0x0D commit as an output report. Pure.</summary>
+        public static byte[] BuildKlcCommit()
+        {
+            var buf = new byte[KlcOutputLen];
+            buf[1] = 0x0D; buf[3] = 0x02;
+            return buf;
+        }
+
+        private static bool SendKlcCommit(SafeFileHandle h)
+        {
+            byte[] buf = BuildKlcCommit();
+            return HidD_SetOutputReport(h, buf, buf.Length);
+        }
+
+        private static int KlcOutputLength(SafeFileHandle h)
+        {
+            IntPtr ppd;
+            if (!HidD_GetPreparsedData(h, out ppd) || ppd == IntPtr.Zero) return -1;
+            try
+            {
+                HIDP_CAPS caps;
+                return HidP_GetCaps(ppd, out caps) >= 0 ? caps.OutputReportByteLength : -1;
+            }
+            finally { HidD_FreePreparsedData(ppd); }
         }
 
         private static bool IsKnownPid(ushort pid)
@@ -790,7 +1208,7 @@ namespace MHelper.Hardware
             }
 
             if (Kind == KeyboardRgbKind.SteelSeriesKlc)
-                return ApplyKlc(mode, color, bright, out error);
+                return ApplyKlc(mode, color, bright, speed, out error);
             if (IsSingleZoneProtocol)
             {
                 byte[] pkt = BuildSingleZonePacket(mode, color, bright, speed, effectColors);

@@ -319,7 +319,7 @@ namespace MHelper
             // Wave / Cycle colours: rainbow, or up to 6 own colours.
             var lblFx = new Label
             {
-                Text = L.T("Wave / Cycle"),
+                Text = !_steelSeries ? L.T("Wave / Cycle") : (_rgb.SupportsEffects ? "Wave and Cycle run a rainbow on this keyboard." : ""),
                 ForeColor = TextMuted,
                 Font = UiFonts.Regular83,
                 Location = new Point(cpad, S(75)),
@@ -573,7 +573,7 @@ namespace MHelper
             {
                 bool wideBar = fullW >= S(600);
                 int barH = wideBar ? S(112) : S(146);
-                var cardBar = CreateCard(pad, y, fullW, barH, L.T("FRONT LIGHTBAR"));
+                var cardBar = CreateCard(pad, y, fullW, barH, _rgb.LightbarIsTouchpad ? "TOUCHPAD LIGHT" : L.T("FRONT LIGHTBAR"));
 
                 _lblBarState = new Label
                 {
@@ -593,7 +593,7 @@ namespace MHelper
                 _btnBarOff.Click += delegate { ApplyLightbarState(false, false, _barColor, _barBrightness); };
                 _btnBarStatic.Click += delegate { ApplyLightbarState(true, false, _barColor, _barBrightness > 0 ? _barBrightness : 100); };
                 _btnBarSync.Click += delegate { ToggleLightbarSync(); };
-                _tips.SetToolTip(_btnBarSync, L.T("Keep the front lightbar matched to the keyboard colour and brightness."));
+                _tips.SetToolTip(_btnBarSync, _rgb.LightbarIsTouchpad ? "Keep the touchpad light matched to the keyboard colour and brightness." : L.T("Keep the front lightbar matched to the keyboard colour and brightness."));
                 cardBar.Controls.AddRange(new Control[] { _btnBarOff, _btnBarStatic, _btnBarSync });
 
                 for (int i = 0; i < PresetColors.Length; i++)
@@ -755,7 +755,10 @@ namespace MHelper
         {
             _rgb.SetKeyColors(_keyColors);
             _settings.UpdateRgbKeyColors(_keyColors);
-            if (!ApplyState(KeyboardRgbMode.Static, _color, _brightness > 0 ? _brightness : 100, _speed))
+            // SteelSeries: painted keys sit on top of a running effect, so keep it; otherwise painting means Static.
+            KeyboardRgbMode keep = _steelSeries && (_mode == KeyboardRgbMode.Breathing || _mode == KeyboardRgbMode.Cycle || _mode == KeyboardRgbMode.Wave)
+                ? _mode : KeyboardRgbMode.Static;
+            if (!ApplyState(keep, _color, _brightness > 0 ? _brightness : 100, _speed))
             {
                 _keyColors.Clear();
                 foreach (KeyValuePair<byte, int> kv in before) _keyColors[kv.Key] = kv.Value;
@@ -942,11 +945,11 @@ namespace MHelper
             }
 
             if (_barSync)
-                SetStatus(L.T("Lightbar matched to keyboard."), false);
+                SetStatus(_rgb.LightbarIsTouchpad ? "Touchpad light matched to keyboard." : L.T("Lightbar matched to keyboard."), false);
             else if (!_barOn)
-                SetStatus(L.T("Lightbar turned OFF."), false);
+                SetStatus(_rgb.LightbarIsTouchpad ? "Touchpad light turned OFF." : L.T("Lightbar turned OFF."), false);
             else
-                SetStatus(L.F("Lightbar set to {0}% brightness.", _barBrightness), false);
+                SetStatus(_rgb.LightbarIsTouchpad ? "Touchpad light set to " + _barBrightness + "% brightness." : L.F("Lightbar set to {0}% brightness.", _barBrightness), false);
         }
 
         private void RefreshUi()
@@ -963,18 +966,20 @@ namespace MHelper
                 _btnWave.Enabled = effects && _rgb.SupportsWave;
                 _btnSpdSlow.Enabled = _btnSpdMed.Enabled = _btnSpdFast.Enabled = effects;
                 _btnCustomColor.Enabled = supported;
-                _btnRainbow.Enabled = _btnAddEffect.Enabled = effects;
+                bool effectColours = effects && !_steelSeries;   // SteelSeries test build: rainbow only
+                _btnRainbow.Enabled = _btnAddEffect.Enabled = effectColours;
                 for (int i = 0; i < _effectBtns.Length; i++)
                 {
                     Button b = _effectBtns[i];
                     bool has = i < _effectColors.Count;
-                    b.Visible = has;
-                    b.Enabled = effects;
+                    b.Visible = has && !_steelSeries;
+                    b.Enabled = effectColours;
                     if (has) { b.BackColor = _effectColors[i]; b.FlatAppearance.MouseOverBackColor = _effectColors[i]; }
                 }
                 int fxX = _btnRainbow.Right + S(8);
                 _btnAddEffect.Left = fxX + _effectColors.Count * S(30);
-                _btnAddEffect.Visible = _effectColors.Count < _effectBtns.Length;
+                _btnAddEffect.Visible = !_steelSeries && _effectColors.Count < _effectBtns.Length;
+                _btnRainbow.Visible = !_steelSeries;
                 _sliderBright.Enabled = supported;
                 for (int i = 0; i < _swatchBtns.Length; i++)
                 {
