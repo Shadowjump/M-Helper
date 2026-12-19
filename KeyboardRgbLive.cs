@@ -36,6 +36,7 @@ namespace MHelper
         private readonly Dictionary<KeyboardRgbSensor, double> _raw = new Dictionary<KeyboardRgbSensor, double>();   // smoothed % or °C
         private string _sentKey;               // everything the last live send showed; null = send on the next sample
         private int _sentColor = -1;           // its colour (kept when a temperature has no reading)
+        private volatile string _barKey;       // what a matched lightbar was last sent; null = send again
         private int _gen;                      // bumped by Resend: a tick that read older settings sends / records nothing
         private int _lastSpeed = -1, _lastBright = -1, _lastColorStep = -1;   // last computed steps (hysteresis)
         private volatile int _shownSpeed = -1, _shownBright = -1;            // last sent live values, for the window
@@ -87,11 +88,17 @@ namespace MHelper
         }
 
         // A front lightbar / touchpad light set to Match Keyboard shows what the keyboard shows (it stores nothing).
+        // Nothing is sent when only the speed or the effect changed.
         private void MatchLightbar(KeyboardRgbSettings s, Color color, int brightPct)
         {
             if (!_rgb.HasLightbar || !s.LightbarReapply || !s.LightbarSync) return;
+            bool on = s.Mode != KeyboardRgbMode.Off && brightPct > 0;
+            string key = on ? (color.ToArgb() & 0xFFFFFF) + "|" + brightPct : "off";
+            if (key == _barKey) return;
+            int gen = Volatile.Read(ref _gen);
             string ignored;
-            _rgb.ApplyLightbar(s.Mode != KeyboardRgbMode.Off && brightPct > 0, color, brightPct, out ignored);
+            bool ok = _rgb.ApplyLightbar(on, color, brightPct, out ignored);
+            _barKey = ok && gen == Volatile.Read(ref _gen) ? key : null;
         }
 
         /// <summary>Whether the brightness follows a sensor in this state (any lit mode).</summary>
@@ -118,7 +125,7 @@ namespace MHelper
             {
                 if (want && _timer == null)
                 {
-                    _raw.Clear(); _sentKey = null; _sentColor = -1; _sentAny = false;
+                    _raw.Clear(); _barKey = null; _sentKey = null; _sentColor = -1; _sentAny = false;
                     _lastSpeed = -1; _lastBright = -1; _lastColorStep = -1; _effectBusy = false;
                     _shownSpeed = -1; _shownBright = -1; _shownColor = -1; _shownColorStep = -1; _shownMode = -1; _shownReadings = "";
                     // After the startup re-send of a SteelSeries keyboard (1.5 s), which sends the saved lighting.
@@ -136,6 +143,7 @@ namespace MHelper
         {
             Interlocked.Increment(ref _gen);
             _sentKey = null;
+            _barKey = null;
             _lastSpeed = -1;
             _lastBright = -1;
             _lastColorStep = -1;
@@ -282,7 +290,7 @@ namespace MHelper
         /// basePct at level 0, topPct at level 1 (topPct below basePct runs downwards), in StepPct steps from basePct;
         /// topPct itself within half a step of it. Hysteresis: prev (the last value, -1 = none) is kept until the exact
         /// value is 1 1/4 steps away, so a load that wanders by a few % sends nothing; both ends are reached within a
-        /// quarter step of them.
+        /// quarter step (of a range narrower than a step: a quarter of it) of them.
         /// </summary>
         internal static int LiveValue(int basePct, int topPct, double level, int prev)
         {
@@ -293,8 +301,9 @@ namespace MHelper
             int lo = Math.Min(b, t), hi = Math.Max(b, t);
             if (l >= 1.0) return t;
             if (l <= 0.0) return b;
-            if (Math.Abs(t - exact) <= StepPct / 4.0) return t;
-            if (Math.Abs(b - exact) <= StepPct / 4.0) return b;
+            double snap = Math.Min(StepPct, hi - lo) / 4.0;   // a quarter of a narrow range, so the two ends never meet
+            if (Math.Abs(t - exact) <= snap) return t;
+            if (Math.Abs(b - exact) <= snap) return b;
             if (prev >= lo && prev <= hi && Math.Abs(exact - prev) < StepPct * 1.25) return prev;
             if (Math.Abs(t - exact) < StepPct / 2.0) return t;
             int steps = (int)Math.Round(Math.Abs(t - b) * l / StepPct, MidpointRounding.AwayFromZero);
