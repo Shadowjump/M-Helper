@@ -47,7 +47,7 @@ Target reference machine: **MSI Vector A18 HX A9WHG** (`MS-182L` / SKU `182L.1`)
 
 ## 3. UEFI GPU MUX Variable (`FirmwareGpuSwitch.cs`)
 
-- **UEFI Variable:** `MsiDCVarData`, Vendor GUID `{DD96BAAF-145E-4F56-B1CF-193256298E99}`, expected length `20` bytes, attributes `0x00000007`.
+- **UEFI Variable:** `MsiDCVarData`, Vendor GUID `{DD96BAAF-145E-4F56-B1CF-193256298E99}`, expected length `20` bytes (`21` on the Katana 15 HX B14WFK: same first 20, the last byte is written back as read), attributes `0x00000007`.
 - **Byte 5 Layout:**
   - Bits `0..1`: Requested GPU mode (`0` = MSHybrid, `1` = Discrete, `2` = Integrated)
   - Bits `2..3`: Currently active GPU mode

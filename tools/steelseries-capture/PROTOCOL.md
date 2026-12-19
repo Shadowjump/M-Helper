@@ -79,7 +79,7 @@ Not captured there: light bar, touchpad light (laptop has neither; touchpad: nex
 Feature report (0x0300), 524 bytes: `0C 00 06 00`, then 6 x `{index 0-5, R, G, B}`, rest `00`. GG streams it ~20 times a
 second. Entries 0-4 always share one colour and follow the touchpad step; entry 5 keeps pulsing its own green in both
 steps (which light that is: unknown). On a GG mode change the device also gets `0B` (zeroed), `0E 00 06 00`
-and `0D` packets: not needed for a plain colour, don't send them (see DANGER). Not tried from M-Helper.
+and `0D` packets: not needed for a plain colour, don't send them (see DANGER). Sent from M-Helper since v1.0.43 (all 6 entries one colour), confirmed on the laptop.
 
 ## Test build 1.0.35.1 (2026-12-17, branch `test/steelseries-effects`, worktree `..\M-Helper-ssfx`)
 Breathing (2 steps, colour -> black -> colour, half 1360 / 680 / 255 ms), Cycle = GG's Disco geometry, Wave = GG's
