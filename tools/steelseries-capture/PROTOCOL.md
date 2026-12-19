@@ -5,7 +5,8 @@ Decoder: `decode_capture.py`. Background: github.com/Askannz/msi-perkeyrgb (`msi
 `documentation/0b_packet_information/msi-kb-effectdoc`). Same report family; the doc's field map fits the data.
 
 M-Helper today uses a different command: `0x0C` direct colours (4-byte `{key,R,G,B}` entries, from the Linux
-HID patch). GG never sends `0x0C`. GG uses the effect engine below.
+HID patch). In the Stealth A16 capture GG never sends `0x0C`, it uses the effect engine below. On a Titan 18 HX (BIOS
+E1824IMS, capture of 2026-12-18) GG streams `0C 00 66 00` frames to the keyboard about 20 times a second instead.
 
 ## DANGER: a bad command can kill the backlight for good (cause not confirmed)
 msi-perkeyrgb issue #24 (2019, still open): after a config with an effect that had no transitions, the
@@ -72,7 +73,13 @@ delta -2, so red only falls 255 -> ~67, not to black.
 | 06 Reactive green | effect 1 | mode 8, base (d6,1f,d9), react (0a,ff,0e), 300 ms | disco rainbow re-sent as effect 1; commit `09` |
 | 08 GG exit | - | - | nothing sent; keyboard keeps the last effect (runs in the keyboard) |
 
-Not captured: light bar, touchpad light (laptop has neither), GG startup traffic, power-on behaviour.
+Not captured there: light bar, touchpad light (laptop has neither; touchpad: next section), GG startup traffic, power-on behaviour.
+
+## Touchpad light 1038:1169 (Titan 18 HX, capture of 2026-12-18, steps 05 + 07b)
+Feature report (0x0300), 524 bytes: `0C 00 06 00`, then 6 x `{index 0-5, R, G, B}`, rest `00`. GG streams it ~20 times a
+second. Entries 0-4 always share one colour and follow the touchpad step; entry 5 keeps pulsing its own green in both
+steps (which light that is: unknown). On a GG mode change the device also gets `0B` (zeroed), `0E 00 06 00`
+and `0D` packets: not needed for a plain colour, don't send them (see DANGER). Not tried from M-Helper.
 
 ## Test build 1.0.35.1 (2026-12-17, branch `test/steelseries-effects`, worktree `..\M-Helper-ssfx`)
 Breathing (2 steps, colour -> black -> colour, half 1360 / 680 / 255 ms), Cycle = GG's Disco geometry, Wave = GG's
