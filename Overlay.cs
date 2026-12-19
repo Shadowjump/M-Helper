@@ -16,7 +16,8 @@ namespace MHelper
     // Settings (all in m-helper.ini via AppSettings.GetExtra/SetExtra):
     //   per overlay (<p> = Ovl. or Desk.): <p>Enabled, <p>Hotkey, <p>HotkeyMods, <p>HotkeyVk, <p>Opacity (0-80 %),
     //     <p>Interval (500|1000 ms), items on/off: <p>CpuUsage <p>CpuTemp <p>CpuPower <p>GpuTemp <p>GpuPower <p>Vram
-    //     <p>RamUsed <p>RamLoad (+ Ovl.Fps; the desktop overlay has no FPS)
+    //     <p>RamUsed <p>RamLoad <p>GpuVolt (+ Ovl.Fps; the desktop overlay has no FPS)
+    //     <p>OrderCpu <p>OrderGpu <p>OrderFps <p>OrderRam: item names of a row, left to right (missing = default order)
     //   in-game only: Ovl.Position (TopLeft|TopRight), Ovl.ShowApi
     //   desktop only: Desk.Pinned (always on top), Desk.X / Desk.Y (screen position, physical pixels)
     //   shared look: Ovl.Font, Ovl.FontSize (9-24), Ovl.PerItemColor, colours (RRGGBB): Ovl.ColRow1..4 (CPU, GPU, FPS, RAM)
@@ -24,11 +25,42 @@ namespace MHelper
     internal sealed class OvlConfig
     {
         // Stored order (indices are part of the saved colour keys): RAM was added last, but is shown between GPU and FPS.
-        public static readonly string[] ItemNames = { "CpuUsage", "CpuTemp", "CpuPower", "GpuTemp", "GpuPower", "Vram", "Fps", "RamUsed", "RamLoad" };
-        public static readonly string[] ItemTitles = { L.T("CPU usage"), L.T("CPU temp"), L.T("CPU power"), L.T("GPU temp"), L.T("GPU power"), L.T("VRAM used"), "FPS", L.T("RAM used"), L.T("RAM load") };   // display only (OverlayForm checkboxes)
-        public const int ItemCount = 9;
-        public const int ItemFps = 6, ItemRamUsed = 7, ItemRamLoad = 8;
+        public static readonly string[] ItemNames = { "CpuUsage", "CpuTemp", "CpuPower", "GpuTemp", "GpuPower", "Vram", "Fps", "RamUsed", "RamLoad", "GpuVolt" };
+        public static readonly string[] ItemTitles = { L.T("CPU usage"), L.T("CPU temp"), L.T("CPU power"), L.T("GPU temp"), L.T("GPU power"), L.T("VRAM used"), "FPS", L.T("RAM used"), L.T("RAM load"), L.T("GPU voltage") };   // display only (OverlayForm checkboxes)
+        public const int ItemCount = 10;
+        public const int ItemFps = 6, ItemRamUsed = 7, ItemRamLoad = 8, ItemGpuVolt = 9;
         public const int RowCount = 4, RowCpu = 0, RowGpu = 1, RowFps = 2, RowRam = 3;   // ColRow1..4 follow this order
+        private static readonly string[] RowKeys = { "Cpu", "Gpu", "Fps", "Ram" };
+        // Items of each row, left to right, until the user drags them. Temperature, power, load: the first two line up
+        // with the GPU row (asked for on #4).
+        private static readonly int[][] DefaultOrder =
+        {
+            new[] { 1, 2, 0 }, new[] { 3, 4, 5, ItemGpuVolt }, new[] { ItemFps }, new[] { ItemRamUsed, ItemRamLoad }
+        };
+        public int[][] Order = new int[RowCount][];
+
+        public static string OrderKey(bool desk, int row) { return Prefix(desk) + "Order" + RowKeys[row]; }
+        public static int RowLength(int row) { return DefaultOrder[row].Length; }
+
+        public static string OrderText(int[] order)
+        {
+            return string.Join(",", Array.ConvertAll(order, delegate(int i) { return ItemNames[i]; }));
+        }
+
+        public static bool IsDefaultOrder(int[] order, int row) { return OrderText(order) == OrderText(DefaultOrder[row]); }
+
+        // Saved names first; unknown, foreign or repeated ones are skipped, items missing from the text (newer version) go last.
+        public static int[] ParseOrder(string text, int row)
+        {
+            List<int> l = new List<int>();
+            foreach (string n in (text ?? "").Split(','))
+            {
+                int i = Array.IndexOf(ItemNames, n.Trim());
+                if (i >= 0 && Array.IndexOf(DefaultOrder[row], i) >= 0 && !l.Contains(i)) l.Add(i);
+            }
+            foreach (int i in DefaultOrder[row]) if (!l.Contains(i)) l.Add(i);
+            return l.ToArray();
+        }
 
         public bool Desk, Enabled, Hotkey, Right, PerItem, ShowApi, Pinned;
         public int PosX = int.MinValue, PosY = int.MinValue;   // desktop overlay; MinValue = not placed yet
@@ -81,7 +113,7 @@ namespace MHelper
         public Color[] RowColor = new Color[RowCount];
         public Color?[] ItemColorRaw = new Color?[ItemCount];
 
-        public static int RowOf(int item) { return item < 3 ? RowCpu : (item < 6 ? RowGpu : (item == ItemFps ? RowFps : RowRam)); }
+        public static int RowOf(int item) { return item == ItemGpuVolt ? RowGpu : item < 3 ? RowCpu : (item < 6 ? RowGpu : (item == ItemFps ? RowFps : RowRam)); }
 
         public static Color DefaultRowColor(int row)
         {
@@ -136,7 +168,8 @@ namespace MHelper
             for (int i = 0; i < ItemCount; i++)
             {
                 // RAM is new: on by default on the desktop, off in game (no surprise line for existing overlay users).
-                bool def = i == ItemRamUsed || i == ItemRamLoad ? desk : true;
+                // GPU voltage: opt-in on both, so nobody's GPU line grows by itself.
+                bool def = i == ItemGpuVolt ? false : i == ItemRamUsed || i == ItemRamLoad ? desk : true;
                 c.On[i] = st.GetExtraBool(p + ItemNames[i], def);
                 c.ItemColorRaw[i] = ParseHex(st.GetExtra("Ovl.Col" + ItemNames[i]));
             }
@@ -145,6 +178,7 @@ namespace MHelper
             {
                 Color? col = ParseHex(st.GetExtra("Ovl.ColRow" + (r + 1)));
                 c.RowColor[r] = col.HasValue ? col.Value : DefaultRowColor(r);
+                c.Order[r] = ParseOrder(st.GetExtra(OrderKey(desk, r)), r);
             }
             return c;
         }
@@ -1141,7 +1175,7 @@ namespace MHelper
             _running = false;
         }
 
-        private static bool AnyGpuItem(OvlConfig c) { return c.On[3] || c.On[4] || c.On[5]; }
+        private static bool AnyGpuItem(OvlConfig c) { foreach (int i in c.Order[OvlConfig.RowGpu]) if (c.On[i]) return true; return false; }
 
         private void DoTick()
         {
@@ -1152,6 +1186,7 @@ namespace MHelper
                 bool gameOn = _win != null, deskOn = _desk != null;
                 _sampler.DeskGpu = deskOn && AnyGpuItem(d);
                 _sampler.GameGpu = gameOn && AnyGpuItem(c);
+                _sampler.WantGpuVolt = (gameOn && c.On[OvlConfig.ItemGpuVolt]) || (deskOn && d.On[OvlConfig.ItemGpuVolt]);
                 OvlSnapshot s = _sampler.Sample();
                 int? ct = null; double? cp = null;
                 if (_cpuTempC != null && ((gameOn && c.On[1]) || (deskOn && d.On[1]))) { try { ct = _cpuTempC(); } catch { } }
@@ -1221,37 +1256,46 @@ namespace MHelper
 
         private static string N0(double v) { return ((int)Math.Round(v)).ToString(CultureInfo.InvariantCulture); }
 
-        // Shown order: CPU, GPU, RAM, FPS (RAM is stored after FPS, see OvlConfig).
+        private static string Int(int? v) { return v.HasValue ? v.Value.ToString(CultureInfo.InvariantCulture) : null; }
+        private static string Round(double? v) { return v.HasValue ? N0(v.Value) : null; }
+        private static string Tenth(double? v) { return v.HasValue ? v.Value.ToString("0.0", CultureInfo.InvariantCulture) : null; }
+
+        // Shown order: CPU, GPU, RAM, FPS (RAM is stored after FPS, see OvlConfig); inside a row, the user's order.
         internal static List<List<OvlSeg>> Compose(OvlConfig c, OvlSnapshot s, int? cpuTemp, double? cpuPower)
         {
             List<List<OvlSeg>> rows = new List<List<OvlSeg>>();
-
-            List<OvlSeg> r1 = new List<OvlSeg>();
-            // Temperature, power, load: the first two line up with the GPU row (asked for on #4).
-            if (c.On[1]) Item(r1, c, 1, cpuTemp.HasValue ? cpuTemp.Value.ToString(CultureInfo.InvariantCulture) : null, "°C");
-            if (c.On[2]) Item(r1, c, 2, cpuPower.HasValue ? N0(cpuPower.Value) : null, "W");
-            if (c.On[0]) Item(r1, c, 0, s.CpuPercent.HasValue ? N0(s.CpuPercent.Value) : null, "%");
-            AddRow(rows, r1, "CPU", c.RowColor[OvlConfig.RowCpu]);
-
-            List<OvlSeg> r2 = new List<OvlSeg>();
-            if (c.On[3]) Item(r2, c, 3, s.GpuTempC.HasValue ? s.GpuTempC.Value.ToString(CultureInfo.InvariantCulture) : null, "°C");
-            if (c.On[4]) Item(r2, c, 4, s.GpuPowerW.HasValue ? N0(s.GpuPowerW.Value) : null, "W");
-            if (c.On[5]) Item(r2, c, 5, s.VramGB.HasValue ? s.VramGB.Value.ToString("0.0", CultureInfo.InvariantCulture) : null, "GB");
-            // Desktop: a sleeping dGPU is not woken to be read.
-            if (c.Desk && r2.Count == 0 && s.GpuAsleep && AnyGpuItem(c)) r2.Add(new OvlSeg(L.T("asleep"), Color.FromArgb(160, 166, 178), 1));
-            AddRow(rows, r2, "GPU", c.RowColor[OvlConfig.RowGpu]);
-
-            List<OvlSeg> r4 = new List<OvlSeg>();
-            if (c.On[OvlConfig.ItemRamUsed]) Item(r4, c, OvlConfig.ItemRamUsed, s.RamUsedGB.HasValue ? s.RamUsedGB.Value.ToString("0.0", CultureInfo.InvariantCulture) : null, "GB");
-            if (c.On[OvlConfig.ItemRamLoad]) Item(r4, c, OvlConfig.ItemRamLoad, s.RamPercent.HasValue ? N0(s.RamPercent.Value) : null, "%");
-            AddRow(rows, r4, "RAM", c.RowColor[OvlConfig.RowRam]);
-
-            // FPS row (in game only): the label is the graphics API (DX12, Vulkan, OpenGL...) like RivaTuner, or "FPS".
-            if (!c.Desk && c.On[OvlConfig.ItemFps])
+            foreach (int row in new[] { OvlConfig.RowCpu, OvlConfig.RowGpu, OvlConfig.RowRam, OvlConfig.RowFps })
             {
-                List<OvlSeg> r3 = new List<OvlSeg>();
-                Item(r3, c, OvlConfig.ItemFps, s.Fps.HasValue ? N0(s.Fps.Value) : null, "FPS");
-                AddRow(rows, r3, c.ShowApi && !string.IsNullOrEmpty(s.Api) ? s.Api : "FPS", c.RowColor[OvlConfig.RowFps]);
+                if (row == OvlConfig.RowFps && c.Desk) continue;   // FPS is in game only
+                List<OvlSeg> r = new List<OvlSeg>();
+                foreach (int i in c.Order[row])
+                {
+                    if (!c.On[i]) continue;
+                    switch (i)
+                    {
+                        case 0: Item(r, c, i, Round(s.CpuPercent), "%"); break;
+                        case 1: Item(r, c, i, Int(cpuTemp), "°C"); break;
+                        case 2: Item(r, c, i, Round(cpuPower), "W"); break;
+                        case 3: Item(r, c, i, Int(s.GpuTempC), "°C"); break;
+                        case 4: Item(r, c, i, Round(s.GpuPowerW), "W"); break;
+                        case 5: Item(r, c, i, Tenth(s.VramGB), "GB"); break;
+                        case OvlConfig.ItemGpuVolt: Item(r, c, i, Int(s.GpuVoltMv), "mV"); break;
+                        case OvlConfig.ItemRamUsed: Item(r, c, i, Tenth(s.RamUsedGB), "GB"); break;
+                        case OvlConfig.ItemRamLoad: Item(r, c, i, Round(s.RamPercent), "%"); break;
+                        case OvlConfig.ItemFps: Item(r, c, i, Round(s.Fps), "FPS"); break;
+                    }
+                }
+                string label = "CPU";
+                if (row == OvlConfig.RowGpu)
+                {
+                    label = "GPU";
+                    // Desktop: a sleeping dGPU is not woken to be read.
+                    if (c.Desk && r.Count == 0 && s.GpuAsleep && AnyGpuItem(c)) r.Add(new OvlSeg(L.T("asleep"), Color.FromArgb(160, 166, 178), 1));
+                }
+                else if (row == OvlConfig.RowRam) label = "RAM";
+                // The FPS label is the graphics API (DX12, Vulkan, OpenGL...) like RivaTuner, or "FPS".
+                else if (row == OvlConfig.RowFps) label = c.ShowApi && !string.IsNullOrEmpty(s.Api) ? s.Api : "FPS";
+                AddRow(rows, r, label, c.RowColor[row]);
             }
             return rows;
         }

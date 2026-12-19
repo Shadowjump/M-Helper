@@ -886,5 +886,10 @@
   "load {0}%": "загрузка {0}%",
   "CPU {0} °C": "CPU {0} °C",
   "GPU {0} °C": "GPU {0} °C",
-  "hottest {0} °C": "макс. {0} °C"
+  "hottest {0} °C": "макс. {0} °C",
+  "GPU voltage": "Вольтаж GPU",
+  "Drag an item to move it within its row.": "Перетащите элемент, чтобы переместить его в строке.",
+  "Reset order": "Сбросить порядок",
+  "Order reset.": "Порядок сброшен.",
+  "Order saved.": "Порядок сохранён."
 }

@@ -886,5 +886,10 @@
   "load {0}%": "obciążenie {0}%",
   "CPU {0} °C": "CPU {0} °C",
   "GPU {0} °C": "GPU {0} °C",
-  "hottest {0} °C": "maks. {0} °C"
+  "hottest {0} °C": "maks. {0} °C",
+  "GPU voltage": "Napięcie GPU",
+  "Drag an item to move it within its row.": "Przeciągnij element, aby przesunąć go w wierszu.",
+  "Reset order": "Resetuj kolejność",
+  "Order reset.": "Kolejność zresetowana.",
+  "Order saved.": "Kolejność zapisana."
 }

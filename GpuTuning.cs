@@ -42,7 +42,8 @@ namespace MHelper
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int D_Buf(IntPtr h, IntPtr buf);
 
         private const uint ID_Initialize = 0x0150E828, ID_Enum = 0xE5AC921F, ID_Name = 0xCEEE8E9F,
-                           ID_SysType = 0xBAAABFCC, ID_CurPstate = 0x927DA4F6, ID_GetP20 = 0x6FF81213, ID_SetP20 = 0x0F4DAE6B;
+                           ID_SysType = 0xBAAABFCC, ID_CurPstate = 0x927DA4F6, ID_GetP20 = 0x6FF81213, ID_SetP20 = 0x0F4DAE6B,
+                           ID_VoltStatus = 0x465F9BCF;
         private const int SizeV1 = 7316, SizeV3 = 7416, VerV1 = 0x00011C94, VerV3 = 0x00031CF8;
         private const int Hdr = 20, PstateSize = 456, ClkBase = 8, ClkSize = 44;
         private const int NotPowered = -220, NeedsAdmin = -137, NotSupported = -104;
@@ -179,19 +180,50 @@ namespace MHelper
             get { lock (Gate) { return EnsureInit() ? _name : ""; } }
         }
 
+        /// <summary>
+        /// Live GPU core voltage in mV (private NVAPI voltage rail status, the same reading GPU Curve Lab uses), null = not
+        /// reported. Call only while the GPU is awake (overlay). Never waits: null when another GPU call is running.
+        /// </summary>
+        public static int? ReadVoltageMv()
+        {
+            if (!System.Threading.Monitor.TryEnter(Gate)) return null;
+            IntPtr b = IntPtr.Zero;
+            try
+            {
+                if (!EnsureInit()) return null;
+                const int Size = 76;
+                b = Marshal.AllocHGlobal(Size);
+                for (int i = 0; i < Size; i += 4) Marshal.WriteInt32(b, i, 0);
+                Marshal.WriteInt32(b, 0, 0x00010000 | Size);
+                int rc = Fn<D_Buf>(ID_VoltStatus)(_gpu, b);
+                if (LostHandle(rc)) { _gpu = IntPtr.Zero; return null; }
+                if (rc != 0) return null;
+                int mv = (int)Math.Round(Marshal.ReadInt32(b, 0x28) / 1000.0);
+                return mv > 0 && mv < 2000 ? (int?)mv : null;
+            }
+            catch { return null; }
+            finally
+            {
+                if (b != IntPtr.Zero) Marshal.FreeHGlobal(b);
+                System.Threading.Monitor.Exit(Gate);
+            }
+        }
+
         public static bool IsAsleepError(string error)
         {
             return error == AsleepMessage;
         }
 
+        // API not initialized / device not found / invalid or invalidated handle / not a GPU handle.
+        private static bool LostHandle(int rc) { return rc == -4 || rc == -6 || rc == -8 || rc == -10 || rc == -101; }
+
         private static bool Awake(out int rc)
         {
             int ps;
             rc = Fn<D_Int>(ID_CurPstate)(_gpu, out ps);
-            // API not initialized / device not found / invalid or invalidated handle / not a GPU handle (e.g. after a
-            // driver update): drop the handle so EnsureInit sets NVAPI up again (rate-limited).
+            // Driver update etc.: drop the handle so EnsureInit sets NVAPI up again (rate-limited).
             // Returns false then (callers check _gpu == IntPtr.Zero to tell "handle lost" from "asleep").
-            if (rc == -4 || rc == -6 || rc == -8 || rc == -10 || rc == -101) { _gpu = IntPtr.Zero; return false; }
+            if (LostHandle(rc)) { _gpu = IntPtr.Zero; return false; }
             return rc != NotPowered;
         }
 

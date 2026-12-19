@@ -886,5 +886,10 @@
   "load {0}%": "負載 {0}%",
   "CPU {0} °C": "CPU {0} °C",
   "GPU {0} °C": "GPU {0} °C",
-  "hottest {0} °C": "最高 {0} °C"
+  "hottest {0} °C": "最高 {0} °C",
+  "GPU voltage": "GPU 電壓",
+  "Drag an item to move it within its row.": "拖曳項目可在所在列內調整位置。",
+  "Reset order": "重設順序",
+  "Order reset.": "順序已重設。",
+  "Order saved.": "順序已儲存。"
 }

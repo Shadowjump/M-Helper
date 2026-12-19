@@ -210,8 +210,8 @@ Tick **Portable mode (settings next to M-Helper.exe)** in **`⚙ Settings`** and
 
 ### In-game overlay
 Click **Overlay** on the main popup and pick the **In game** tab. Like RivaTuner, it draws outlined text inside the game window (top left or top right), only while the game is in front:
-- Row 1: CPU temp, CPU watts, CPU usage. Row 2: GPU temp, GPU watts, VRAM. Row 3: RAM used (GB) and RAM load (%), off until you tick them. Row 4: FPS, labelled with the graphics API (DX12, DX11, DX9, Vulkan, OpenGL...), or just "FPS" when it can't tell. The number is averaged over the last second, like RTSS.
-- Each item can be turned on or off. You can set the text size, a colour per row (the label) or per item (the value), and an optional background.
+- Row 1: CPU temp, CPU watts, CPU usage. Row 2: GPU temp, GPU watts, VRAM, and GPU voltage in mV (NVIDIA, off until you tick it). Row 3: RAM used (GB) and RAM load (%), off until you tick them. Row 4: FPS, labelled with the graphics API (DX12, DX11, DX9, Vulkan, OpenGL...), or just "FPS" when it can't tell. The number is averaged over the last second, like RTSS.
+- Each item can be turned on or off, and dragged to another place in its row (by its name or the dots in front of it; Esc while dragging puts it back). **Reset order** brings back the original order. You can set the text size, a colour per row (the label) or per item (the value), and an optional background.
 - Pick a font (Default, Orbitron or Tomorrow). The Overlay window shows a live preview of how it will look.
 - A hotkey you pick (default **Ctrl+Shift+Alt+O**) shows or hides it: click the hotkey button, then press your combo.
 - The NVIDIA GPU is only read while a game is running and the GPU is already awake, so the overlay never wakes it up.
@@ -222,7 +222,7 @@ The **Desktop (floating)** tab of the same window turns on a small stats panel f
 - Drag it anywhere with the left mouse button; it remembers the spot. **Reset position** puts it back in the top-right corner.
 - The pin in its corner (or **Keep on top of other windows**) keeps it above other windows. Unpinned, it sits among normal windows and comes forward when you click it.
 - It has its own hotkey (default **Ctrl+Shift+Alt+D**), separate from the in-game one. Right-click it for pin, settings, hide and turn off.
-- It has its own items and background; font, text size and colours are shared with the in-game overlay.
+- It has its own items, item order and background; font, text size and colours are shared with the in-game overlay.
 - While the in-game overlay is drawing in a game, the desktop one steps aside.
 - The NVIDIA GPU is read only after it has been awake for a few seconds (something else is using it); a sleeping GPU shows as *asleep* and is not woken.
 

@@ -886,5 +886,10 @@
   "load {0}%": "φόρτος {0}%",
   "CPU {0} °C": "CPU {0} °C",
   "GPU {0} °C": "GPU {0} °C",
-  "hottest {0} °C": "μέγ. {0} °C"
+  "hottest {0} °C": "μέγ. {0} °C",
+  "GPU voltage": "Τάση GPU",
+  "Drag an item to move it within its row.": "Σύρε ένα στοιχείο για να το μετακινήσεις στη γραμμή του.",
+  "Reset order": "Επαναφορά σειράς",
+  "Order reset.": "Η σειρά επαναφέρθηκε.",
+  "Order saved.": "Η σειρά αποθηκεύτηκε."
 }

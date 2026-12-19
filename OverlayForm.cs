@@ -32,9 +32,13 @@ namespace MHelper
         private bool _desk;   // which overlay the window edits
 
         private CheckBox _chkEnabled, _chkHotkey, _chkPerItem, _chkApi, _chkPin;
-        private CheckBox[] _chkItem = new CheckBox[OvlConfig.ItemCount];
+        private DragCheckBox[] _chkItem = new DragCheckBox[OvlConfig.ItemCount];
         private Button[] _swItem = new Button[OvlConfig.ItemCount];
         private Button[] _swRow = new Button[OvlConfig.RowCount];
+        private Control[] _grip = new Control[OvlConfig.ItemCount];
+        private Panel _itemCard;
+        private Button _btnResetOrder;
+        private int _cellW;
         private Label _lblFpsRow, _lblPosition;
         private Button _btnLeft, _btnRight, _btnHalf, _btnOne, _btnResetPos, _tabGame, _tabDesk;
         private ModernSlider _sliderFont, _sliderOpacity;
@@ -74,7 +78,7 @@ namespace MHelper
             DoubleBuffered = true;
             KeyPreview = true;
             KeyDown += (s, e) => { if (e.KeyCode == Keys.Escape && !_recording) Close(); };
-            ClientSize = new Size(S(480), S(400));
+            ClientSize = new Size(S(560), S(400));
 
             BuildUi();
             Shown += delegate { ShowStatus("", false); };
@@ -95,6 +99,7 @@ namespace MHelper
 
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
+            EndDrag(true);
             if (_recording) { _recording = false; if (_service != null) _service.ApplySettings(); }
             if (_dirty) { string err; _settings.Save(out err); _dirty = false; }
             if (_prevPainter != null) _prevPainter.Dispose();
@@ -226,14 +231,15 @@ namespace MHelper
             Controls.Add(c2);
             y += c2.Height + S(10);
 
-            // --- CARD 3: ITEMS + COLOURS ---
-            var c3 = CreateCard(pad, y, w, S(198), L.T("ROWS, ITEMS AND COLOURS"));
-            int cellW = S(124), cellX0 = cpad + S(42);
-            // Shown order CPU, GPU, RAM, FPS; stored rows are CPU, GPU, FPS, RAM (see OvlConfig).
+            // --- CARD 3: ITEMS + COLOURS (item places: LayoutItems) ---
+            int lines = 0;
+            for (int r = 0; r < OvlConfig.RowCount; r++) lines += RowLines(r);
+            var c3 = _itemCard = CreateCard(pad, y, w, S(30) + lines * S(32) + S(62), L.T("ROWS, ITEMS AND COLOURS"));
+            _cellW = (inner - S(42)) / PerLine;
             string[] rowNames = { "CPU", "GPU", "FPS", "RAM" };
             for (int r = 0; r < OvlConfig.RowCount; r++)
             {
-                int ry = S(30) + ShownRow(r) * S(32);
+                int ry = RowTop(r);
                 var lbl = new Label { Text = rowNames[r], Font = UiFonts.Semibold85, ForeColor = TextMuted, Location = new Point(cpad, ry + S(5)), AutoSize = true, UseMnemonic = false };
                 if (r == OvlConfig.RowFps) _lblFpsRow = lbl;
                 c3.Controls.Add(lbl);
@@ -244,29 +250,46 @@ namespace MHelper
             }
             for (int i = 0; i < OvlConfig.ItemCount; i++)
             {
-                int row = OvlConfig.RowOf(i);
-                int col = i < 3 ? (i + 2) % 3 :   // CPU boxes in the shown order: temperature, power, load
-                     (i < 6 ? i - 3 : (i == OvlConfig.ItemFps ? 0 : i - OvlConfig.ItemRamUsed));
-                int cx = cellX0 + col * cellW, cy = S(30) + ShownRow(row) * S(32) + S(2);
                 int item = i;
-                _chkItem[i] = CreateCheck(OvlConfig.ItemTitles[i], cx, cy + S(2));
+                _chkItem[i] = new DragCheckBox { Text = OvlConfig.ItemTitles[i], Font = Font, ForeColor = TextPrimary, AutoSize = true, UseMnemonic = false };
                 Size pref = _chkItem[i].PreferredSize;
-                if (pref.Width > cellW - S(32))
+                int room = _cellW - S(42);   // grip on the left, colour button on the right
+                if (pref.Width > room)
                 {
                     _chkItem[i].AutoSize = false;
-                    _chkItem[i].Size = new Size(cellW - S(32), pref.Height);
+                    _chkItem[i].Size = new Size(room, pref.Height);
+                    _chkItem[i].AutoEllipsis = true;
                 }
                 _chkItem[i].CheckedChanged += delegate { if (!_loading) Change(K(OvlConfig.ItemNames[item]), _chkItem[item].Checked, null); };
-                _swItem[i] = CreateSwatch(cx + cellW - S(30), cy);
+                _swItem[i] = CreateSwatch(0, 0);
                 _swItem[i].Click += delegate { PickItemColor(item); };
+                _grip[i] = CreateGrip();
+                HookDrag(_chkItem[i], item);
+                HookDrag(_grip[i], item);
+                c3.Controls.Add(_grip[i]);
                 c3.Controls.Add(_chkItem[i]);
                 c3.Controls.Add(_swItem[i]);
             }
-            _chkApi = CreateCheck(L.T("Graphics API name"), cellX0 + cellW, S(30) + ShownRow(OvlConfig.RowFps) * S(32) + S(4));
+            _chkApi = CreateCheck(L.T("Graphics API name"), 0, 0);
             _chkApi.Checked = cfg.ShowApi;
             _chkApi.CheckedChanged += delegate { if (!_loading) Change("Ovl.ShowApi", _chkApi.Checked, null); };
             c3.Controls.Add(_chkApi);
-            _chkPerItem = CreateCheck(L.T("A different colour for each item"), cpad, S(30) + OvlConfig.RowCount * S(32) + S(4));
+            int footY = S(30) + lines * S(32);
+            c3.Controls.Add(new Label
+            {
+                Text = L.T("Drag an item to move it within its row."), Font = UiFonts.Regular82, ForeColor = TextMuted,
+                Location = new Point(cpad, footY + S(36)), Size = new Size(inner, S(20)), AutoEllipsis = true, UseMnemonic = false
+            });
+            int roW = TextRenderer.MeasureText(L.T("Reset order"), UiFonts.Semibold84).Width + S(20);
+            _btnResetOrder = CreateButton(L.T("Reset order"), inner + cpad - roW, footY + S(2), roW, S(26));
+            _btnResetOrder.Click += delegate
+            {
+                for (int r = 0; r < OvlConfig.RowCount; r++) _settings.SetExtra(OvlConfig.OrderKey(_desk, r), null);
+                LayoutItems(OvlConfig.Read(_settings, _desk));
+                CommitSave(L.T("Order reset."));
+            };
+            c3.Controls.Add(_btnResetOrder);
+            _chkPerItem = CreateCheck(L.T("A different colour for each item"), cpad, footY + S(4));
             _chkPerItem.Checked = cfg.PerItem;
             _chkPerItem.CheckedChanged += delegate
             {
@@ -314,6 +337,7 @@ namespace MHelper
         private void SetMode(bool desk)
         {
             if (_recording) return;
+            EndDrag(true);
             _desk = desk;
             LoadMode();
             ShowStatus("", false);
@@ -337,9 +361,139 @@ namespace MHelper
             for (int i = 0; i < OvlConfig.ItemCount; i++) _chkItem[i].Checked = c.On[i];
             bool fps = !_desk;
             _lblFpsRow.Visible = _chkItem[OvlConfig.ItemFps].Visible = _chkApi.Visible = fps;
+            LayoutItems(c);
             _loading = false;
             RefreshColors();
             RefreshSegments();
+        }
+
+        // ---- item places + drag to reorder (inside a row; each overlay has its own order) ----
+
+        private const int PerLine = 3;   // items side by side; a longer row goes on in the next line
+
+        private static int RowLines(int row) { return (OvlConfig.RowLength(row) + PerLine - 1) / PerLine; }
+
+        private int RowTop(int row)
+        {
+            int line = 0;
+            for (int r = 0; r < OvlConfig.RowCount; r++) if (ShownRow(r) < ShownRow(row)) line += RowLines(r);
+            return S(30) + line * S(32);
+        }
+
+        private Point CellAt(int row, int index)
+        {
+            return new Point(S(54) + index % PerLine * _cellW, RowTop(row) + index / PerLine * S(32));
+        }
+
+        private void LayoutItems(OvlConfig c)
+        {
+            bool custom = false;
+            _itemCard.SuspendLayout();
+            for (int r = 0; r < OvlConfig.RowCount; r++)
+            {
+                int[] order = c.Order[r];
+                for (int n = 0; n < order.Length; n++)
+                {
+                    int i = order[n];
+                    Point p = CellAt(r, n);
+                    _grip[i].Location = new Point(p.X, p.Y + S(4));
+                    _grip[i].Visible = order.Length > 1 && (r != OvlConfig.RowFps || !_desk);
+                    _chkItem[i].Location = new Point(p.X + S(10), p.Y + S(4));
+                    _swItem[i].Location = new Point(p.X + _cellW - S(30), p.Y + S(2));
+                }
+                custom |= !OvlConfig.IsDefaultOrder(order, r);
+            }
+            Point api = CellAt(OvlConfig.RowFps, c.Order[OvlConfig.RowFps].Length);   // not an item: always after them
+            _chkApi.Location = new Point(api.X + S(10), api.Y + S(4));
+            _btnResetOrder.Visible = custom;
+            _itemCard.ResumeLayout();
+        }
+
+        // A checkbox that can be dragged: the click that ends a drag must not tick it.
+        private sealed class DragCheckBox : DarkCheckBox
+        {
+            public bool Dragged;
+            protected override void OnClick(EventArgs e) { if (!Dragged) base.OnClick(e); }
+        }
+
+        private int _dragItem = -1;   // item under the pressed mouse button
+        private bool _dragging;       // moved far enough: a drag, not a click
+        private Point _dragFrom;
+        private string _orderBefore;  // saved text of the row's order when the drag began (null = default)
+
+        private Control CreateGrip()
+        {
+            var p = new Panel { Size = new Size(S(10), S(20)), BackColor = BgCard, Cursor = Cursors.SizeAll };
+            p.Paint += (s, e) =>
+            {
+                int d = Math.Max(2, S(2));
+                using (var b = new SolidBrush(TextMuted))
+                    for (int k = 0; k < 6; k++) e.Graphics.FillRectangle(b, S(1) + k % 2 * S(4), S(4) + k / 2 * S(4), d, d);
+            };
+            return p;
+        }
+
+        private void HookDrag(Control c, int item)
+        {
+            c.MouseDown += (s, e) =>
+            {
+                _chkItem[item].Dragged = false;
+                if (e.Button != MouseButtons.Left || OvlConfig.RowLength(OvlConfig.RowOf(item)) < 2) return;
+                _dragItem = item;
+                _dragFrom = c.PointToScreen(e.Location);
+            };
+            c.MouseMove += (s, e) => { if (_dragItem == item) DragTo(c.PointToScreen(e.Location)); };
+            c.MouseUp += (s, e) => EndDrag(true);
+            c.MouseCaptureChanged += (s, e) => { if (!c.Capture) EndDrag(true); };
+            c.KeyDown += (s, e) => _chkItem[item].Dragged = false;   // the space bar still ticks it
+        }
+
+        private void DragTo(Point screen)
+        {
+            int item = _dragItem, row = OvlConfig.RowOf(item);
+            if (!_dragging)
+            {
+                Size min = SystemInformation.DragSize;
+                if (Math.Abs(screen.X - _dragFrom.X) <= min.Width && Math.Abs(screen.Y - _dragFrom.Y) <= min.Height) return;
+                _dragging = true;
+                _orderBefore = _settings.GetExtra(OvlConfig.OrderKey(_desk, row));
+                _chkItem[item].Dragged = true;
+                _chkItem[item].ForeColor = AccentAmber;
+                _chkItem[item].Cursor = Cursors.SizeAll;
+            }
+            // The item takes the place under the mouse; the others close up. Outside the row = nearest place in it.
+            Point p = _itemCard.PointToClient(screen);
+            int col = Math.Max(0, Math.Min(PerLine - 1, (p.X - S(54)) / _cellW));
+            int line = Math.Max(0, Math.Min(RowLines(row) - 1, (p.Y - RowTop(row)) / S(32)));
+            OvlConfig c = OvlConfig.Read(_settings, _desk);
+            var order = new List<int>(c.Order[row]);
+            int to = Math.Min(order.Count - 1, line * PerLine + col);
+            if (order.IndexOf(item) == to) return;
+            order.Remove(item);
+            order.Insert(to, item);
+            c.Order[row] = order.ToArray();
+            _settings.SetExtra(OvlConfig.OrderKey(_desk, row), OvlConfig.IsDefaultOrder(c.Order[row], row) ? null : OvlConfig.OrderText(c.Order[row]));
+            LayoutItems(c);
+            Apply();   // preview + running overlay; the file is written on release
+        }
+
+        private void EndDrag(bool keep)
+        {
+            int item = _dragItem;
+            bool was = _dragging;
+            _dragItem = -1;
+            _dragging = false;
+            if (!was) return;
+            _chkItem[item].ForeColor = TextPrimary;
+            _chkItem[item].Cursor = Cursors.Default;
+            string key = OvlConfig.OrderKey(_desk, OvlConfig.RowOf(item));
+            if (!keep)
+            {
+                _settings.SetExtra(key, _orderBefore);
+                LayoutItems(OvlConfig.Read(_settings, _desk));
+                Apply();
+            }
+            else if (_settings.GetExtra(key) != _orderBefore) CommitSave(L.T("Order saved."));
         }
 
         // ---- hotkey recorder: click the button, press the combo (Esc cancels) ----
@@ -365,6 +519,7 @@ namespace MHelper
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
+            if (_dragging && keyData == Keys.Escape) { EndDrag(false); return true; }
             if (_recording)
             {
                 Keys key = keyData & Keys.KeyCode;
@@ -456,7 +611,7 @@ namespace MHelper
                 g.FillRectangle(sky, r);
             using (var sun = new SolidBrush(Color.FromArgb(235, 240, 245))) g.FillEllipse(sun, r.Width * 2 / 3, -r.Height / 3, r.Height, r.Height);
             OvlConfig c = OvlConfig.Read(_settings, _desk);
-            var snap = new OvlSnapshot { CpuPercent = 37, GpuTempC = 68, GpuPowerW = 112, VramGB = 6.4, CpuPowerW = 54, Fps = 144, Api = "DX12", RamUsedGB = 11.8, RamPercent = 37 };
+            var snap = new OvlSnapshot { CpuPercent = 37, GpuTempC = 68, GpuPowerW = 112, VramGB = 6.4, GpuVoltMv = 885, CpuPowerW = 54, Fps = 144, Api = "DX12", RamUsedGB = 11.8, RamPercent = 37 };
             List<List<OvlSeg>> rows = OverlayService.Compose(c, snap, 78, 54);
             if (rows.Count == 0) return;
             using (Bitmap b = _prevPainter.Draw(rows, c, 0))

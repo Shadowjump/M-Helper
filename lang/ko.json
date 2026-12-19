@@ -886,5 +886,10 @@
   "load {0}%": "부하 {0}%",
   "CPU {0} °C": "CPU {0} °C",
   "GPU {0} °C": "GPU {0} °C",
-  "hottest {0} °C": "최고 {0} °C"
+  "hottest {0} °C": "최고 {0} °C",
+  "GPU voltage": "GPU 전압",
+  "Drag an item to move it within its row.": "항목을 끌어 같은 줄 안에서 옮길 수 있습니다.",
+  "Reset order": "순서 초기화",
+  "Order reset.": "순서 초기화됨.",
+  "Order saved.": "순서 저장됨."
 }

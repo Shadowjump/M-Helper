@@ -17,6 +17,7 @@ namespace MHelper
         public int? GpuTempC;
         public double? GpuPowerW;
         public double? VramGB;
+        public int? GpuVoltMv;   // NVIDIA core voltage
         public double? CpuPowerW;
         public double? Fps;
         public string Api = "";
@@ -763,6 +764,8 @@ namespace MHelper
         public bool DeskGpu;
         /// <summary>The in-game overlay shows a GPU item. Off: no NVML at all while gaming with only CPU / RAM / FPS rows.</summary>
         public bool GameGpu = true;
+        /// <summary>A running overlay shows the GPU voltage (NVAPI, read along with the NVML values only).</summary>
+        public bool WantGpuVolt;
 
         /// <summary>CPU sources at the last tick with a game in front (hardware report; the report is saved after alt-tab).</summary>
         public static volatile string GameCpuDiag = "";
@@ -918,7 +921,7 @@ namespace MHelper
             if (wantGpu && ps == 1 && (_gpu.NvmlActive || now - _gpuD0Since >= GpuAwakeHoldSec))
             {
                 int? t; double? p, v;
-                if (_gpu.Read(out t, out p, out v)) { s.GpuTempC = t; s.GpuPowerW = p; s.VramGB = v; }
+                if (_gpu.Read(out t, out p, out v)) { s.GpuTempC = t; s.GpuPowerW = p; s.VramGB = v; if (WantGpuVolt) s.GpuVoltMv = GpuTuning.ReadVoltageMv(); }
             }
             else
             {

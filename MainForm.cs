@@ -225,7 +225,7 @@ namespace MHelper
     /// CheckBox that stays readable when greyed out. WinForms ignores ForeColor on a disabled CheckBox and
     /// derives the text colour from the background, which is near-black on our dark windows.
     /// </summary>
-    internal sealed class DarkCheckBox : CheckBox
+    internal class DarkCheckBox : CheckBox
     {
         private static readonly Color DisabledText = Color.FromArgb(128, 135, 148);
 

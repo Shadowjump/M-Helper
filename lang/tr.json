@@ -886,5 +886,10 @@
   "load {0}%": "yük %{0}",
   "CPU {0} °C": "CPU {0} °C",
   "GPU {0} °C": "GPU {0} °C",
-  "hottest {0} °C": "en sıcak {0} °C"
+  "hottest {0} °C": "en sıcak {0} °C",
+  "GPU voltage": "GPU voltajı",
+  "Drag an item to move it within its row.": "Bir öğeyi satırı içinde taşımak için sürükle.",
+  "Reset order": "Sırayı sıfırla",
+  "Order reset.": "Sıra sıfırlandı.",
+  "Order saved.": "Sıra kaydedildi."
 }

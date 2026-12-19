@@ -886,5 +886,10 @@
   "load {0}%": "負荷 {0}%",
   "CPU {0} °C": "CPU {0} °C",
   "GPU {0} °C": "GPU {0} °C",
-  "hottest {0} °C": "最高 {0} °C"
+  "hottest {0} °C": "最高 {0} °C",
+  "GPU voltage": "GPU 電圧",
+  "Drag an item to move it within its row.": "項目をドラッグすると、行の中で移動できます。",
+  "Reset order": "順序をリセット",
+  "Order reset.": "順序をリセットしました。",
+  "Order saved.": "順序を保存しました。"
 }
