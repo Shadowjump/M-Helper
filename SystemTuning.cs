@@ -2059,6 +2059,112 @@ namespace MHelper.Hardware
             }
         }
 
+        // ---------------- Maximum CPU clock (Windows "Maximum processor frequency", MHz, 0 = no limit) ----------------
+        // Stored by Windows in the active power plan, per power source; it stays without M-Helper and after a restart.
+        // One setting per core type: class 0 = all cores, or the slower ones on hybrid CPUs (classes 1 and 2 = the faster ones).
+        private static readonly Guid[] SettingMaxFreq =
+        {
+            new Guid("75b0ae3f-bce0-45a7-8c89-c9611c25e100"),
+            new Guid("75b0ae3f-bce0-45a7-8c89-c9611c25e101"),
+            new Guid("75b0ae3f-bce0-45a7-8c89-c9611c25e102")
+        };
+
+        [DllImport("powrprof.dll")]
+        private static extern uint PowerReadDCValueIndex(IntPtr rootPowerKey, ref Guid schemeGuid, ref Guid subGroupGuid, ref Guid powerSettingGuid, out uint dcValueIndex);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool GetLogicalProcessorInformationEx(int relationshipType, byte[] buffer, ref int returnedLength);
+
+        private static int _fastCoreClass = -1;
+
+        /// <summary>Efficiency class of the fastest cores: 0 when all cores are the same, capped at the last setting Windows has.</summary>
+        private static int FastCoreClass()
+        {
+            if (_fastCoreClass >= 0) return _fastCoreClass;
+            int best = 0;
+            try
+            {
+                int len = 0;
+                GetLogicalProcessorInformationEx(0, null, ref len);   // 0 = RelationProcessorCore
+                if (len > 0)
+                {
+                    var buf = new byte[len];
+                    if (GetLogicalProcessorInformationEx(0, buf, ref len))
+                        for (int o = 0; o + 10 <= len; )
+                        {
+                            int size = BitConverter.ToInt32(buf, o + 4);
+                            if (size < 10) break;
+                            best = Math.Max(best, buf[o + 9]);        // PROCESSOR_RELATIONSHIP.EfficiencyClass
+                            o += size;
+                        }
+                }
+            }
+            catch { }
+            _fastCoreClass = Math.Min(best, SettingMaxFreq.Length - 1);
+            return _fastCoreClass;
+        }
+
+        /// <summary>The limit on the fastest cores in MHz, plugged in and on battery (0 = no limit). False = Windows has no such setting.</summary>
+        public static bool TryGetMaxCpuMhz(out int acMhz, out int dcMhz)
+        {
+            acMhz = dcMhz = 0;
+            IntPtr pScheme = IntPtr.Zero;
+            try
+            {
+                if (PowerGetActiveScheme(IntPtr.Zero, out pScheme) != 0 || pScheme == IntPtr.Zero) return false;
+                Guid scheme = (Guid)Marshal.PtrToStructure(pScheme, typeof(Guid));
+                Guid sub = SubProcessor;
+                Guid set = SettingMaxFreq[FastCoreClass()];
+                uint ac, dc;
+                if (PowerReadACValueIndex(IntPtr.Zero, ref scheme, ref sub, ref set, out ac) != 0) return false;
+                if (PowerReadDCValueIndex(IntPtr.Zero, ref scheme, ref sub, ref set, out dc) != 0) return false;
+                acMhz = (int)Math.Min(ac, 99999u);
+                dcMhz = (int)Math.Min(dc, 99999u);
+                return true;
+            }
+            catch { return false; }
+            finally
+            {
+                if (pScheme != IntPtr.Zero) LocalFree(pScheme);
+            }
+        }
+
+        /// <summary>Sets the limit in MHz on every core type for one or both power sources (null = leave it, 0 = no limit).</summary>
+        public static bool SetMaxCpuMhz(int? acMhz, int? dcMhz)
+        {
+            IntPtr pScheme = IntPtr.Zero;
+            try
+            {
+                if (PowerGetActiveScheme(IntPtr.Zero, out pScheme) != 0 || pScheme == IntPtr.Zero) return false;
+                Guid scheme = (Guid)Marshal.PtrToStructure(pScheme, typeof(Guid));
+                Guid sub = SubProcessor;
+                bool ok = true;
+                int needed = FastCoreClass();
+                for (int i = 0; i < SettingMaxFreq.Length; i++)
+                {
+                    Guid set = SettingMaxFreq[i];
+                    uint rc = 0;
+                    if (acMhz.HasValue) rc |= PowerWriteACValueIndex(IntPtr.Zero, ref scheme, ref sub, ref set, (uint)Math.Max(0, acMhz.Value));
+                    if (dcMhz.HasValue) rc |= PowerWriteDCValueIndex(IntPtr.Zero, ref scheme, ref sub, ref set, (uint)Math.Max(0, dcMhz.Value));
+                    if (rc != 0 && i <= needed) ok = false;   // older Windows versions lack the settings for the other core types
+                }
+                return PowerSetActiveScheme(IntPtr.Zero, ref scheme) == 0 && ok;
+            }
+            catch { return false; }
+            finally
+            {
+                if (pScheme != IntPtr.Zero) LocalFree(pScheme);
+            }
+        }
+
+        internal static string DescribeMaxCpuMhz()
+        {
+            int ac, dc;
+            if (!TryGetMaxCpuMhz(out ac, out dc)) return "not available";
+            return string.Format("plugged in {0}, battery {1}", ac == 0 ? "no limit" : ac + " MHz", dc == 0 ? "no limit" : dc + " MHz");
+        }
+
         internal static bool IsKnownMsiServiceName(string candidate)
         {
             if (string.IsNullOrEmpty(candidate)) return false;

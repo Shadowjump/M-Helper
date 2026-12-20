@@ -891,5 +891,12 @@
   "Drag an item to move it within its row.": "항목을 끌어 같은 줄 안에서 옮길 수 있습니다.",
   "Reset order": "순서 초기화",
   "Order reset.": "순서 초기화됨.",
-  "Order saved.": "순서 저장됨."
+  "Order saved.": "순서 저장됨.",
+  "Max CPU clock:": "CPU 최대 클럭:",
+  "The CPU never boosts above this clock. A little below its maximum it runs noticeably cooler for a small loss of speed.": "CPU가 이 클럭을 넘지 않습니다. 최대값보다 조금 낮추면 속도는 조금만 줄고 온도는 눈에 띄게 내려갑니다.",
+  "Windows keeps the limit in its active power plan, also after a restart and without M-Helper. Set it back to No limit before you uninstall.": "이 제한은 Windows의 현재 전원 관리 옵션에 저장되어 다시 시작한 후에도, M-Helper가 없어도 유지됩니다. 제거하기 전에 '제한 없음'으로 되돌리세요.",
+  "Max CPU clock saved.": "CPU 최대 클럭을 저장했습니다.",
+  "Windows did not accept the max CPU clock.": "Windows가 CPU 최대 클럭을 받아들이지 않았습니다.",
+  "Wave and Cycle run a rainbow on this keyboard.": "이 키보드에서는 웨이브와 순환이 무지개색으로 표시됩니다.",
+  "On this keyboard, brightness and colour follow the PC only with Static.": "이 키보드에서는 '정적'일 때만 밝기와 색이 PC 상태를 따라갑니다."
 }

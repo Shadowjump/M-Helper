@@ -891,5 +891,12 @@
   "Drag an item to move it within its row.": "項目をドラッグすると、行の中で移動できます。",
   "Reset order": "順序をリセット",
   "Order reset.": "順序をリセットしました。",
-  "Order saved.": "順序を保存しました。"
+  "Order saved.": "順序を保存しました。",
+  "Max CPU clock:": "CPU 最大クロック:",
+  "The CPU never boosts above this clock. A little below its maximum it runs noticeably cooler for a small loss of speed.": "CPU はこのクロックを超えてブーストしません。最大値より少し下げると、わずかな速度低下で温度がはっきり下がります。",
+  "Windows keeps the limit in its active power plan, also after a restart and without M-Helper. Set it back to No limit before you uninstall.": "この制限は Windows の現在の電源プランに保存され、再起動後も M-Helper がなくても有効です。アンインストールする前に「制限なし」に戻してください。",
+  "Max CPU clock saved.": "CPU 最大クロックを保存しました。",
+  "Windows did not accept the max CPU clock.": "Windows が CPU 最大クロックを受け付けませんでした。",
+  "Wave and Cycle run a rainbow on this keyboard.": "このキーボードでは、ウェーブとサイクルは虹色で表示されます。",
+  "On this keyboard, brightness and colour follow the PC only with Static.": "このキーボードでは、明るさと色が PC に連動するのは「固定」のときだけです。"
 }

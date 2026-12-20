@@ -47,6 +47,7 @@ namespace MHelper
                 s.BatteryPercent, s.AcOnline ? "AC" : "DC", s.BatteryWatts, s.BatteryHealthPct, s.ChargeLimitPct);
             w.WriteLine("  Performance   : {0} | Win Power: {1} | CPU Boost: {2}",
                 s.ShiftMode, SystemTuning.GetWindowsPowerMode(), SystemTuning.GetCpuBoostMode());
+            w.WriteLine("  Max CPU clock : {0}", SystemTuning.DescribeMaxCpuMhz());
             w.WriteLine("  Mode at start : {0}", DescribeStartupMode());
             w.WriteLine("  Fan / Cooling : {0} | Cooler Boost: {1}", s.FanMode, s.CoolerBoost ? "ON" : "OFF");
             w.WriteLine("  Extra (EC)    : Webcam={0} | FnWinSwap={1}",

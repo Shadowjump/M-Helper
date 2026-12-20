@@ -123,6 +123,7 @@ namespace MHelper
 
         // SteelSeries per-key keyboard: Off / Static only, nothing stored in the keyboard, white balance per channel.
         private readonly bool _steelSeries;
+        private readonly bool _rainbowOnly;   // SteelSeries with effects: Wave / Cycle without own colours
         private readonly int[] _white = { 100, 100, 100 };
         private readonly ModernSlider[] _whiteSliders = new ModernSlider[3];
         private readonly Label[] _whiteVals = new Label[3];
@@ -181,6 +182,7 @@ namespace MHelper
                     _effectColors.Add(Color.FromArgb((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF));
 
             _steelSeries = _rgb != null && _rgb.IsSupported && _rgb.Kind == KeyboardRgbKind.SteelSeriesKlc;
+            _rainbowOnly = _steelSeries && _rgb.SupportsEffects;
             if (_steelSeries)
             {
                 _white[0] = init.WhiteR; _white[1] = init.WhiteG; _white[2] = init.WhiteB;
@@ -188,8 +190,8 @@ namespace MHelper
                 if (init.KeyColors != null)
                     foreach (KeyValuePair<byte, int> kv in init.KeyColors) _keyColors[kv.Key] = kv.Value;
                 _rgb.SetKeyColors(_keyColors);
-                // Effects saved for another keyboard: this one can only show a fixed colour.
-                if (_mode != KeyboardRgbMode.Off && _mode != KeyboardRgbMode.Static) _mode = KeyboardRgbMode.Static;
+                // Effects saved for another keyboard: most SteelSeries ones can only show a fixed colour.
+                if (!_rgb.SupportsEffects && _mode != KeyboardRgbMode.Off && _mode != KeyboardRgbMode.Static) _mode = KeyboardRgbMode.Static;
             }
             // Wave saved for another keyboard (e.g. a settings file moved over): MS-1562/1563/1564 have no Wave.
             if (_rgb != null && _rgb.IsSupported && !_rgb.SupportsWave && _mode == KeyboardRgbMode.Wave) _mode = KeyboardRgbMode.Cycle;
@@ -418,7 +420,7 @@ namespace MHelper
             // Wave / Cycle colours: rainbow, or up to 6 own colours.
             var lblFx = new Label
             {
-                Text = L.T("Wave / Cycle"),
+                Text = _rainbowOnly ? L.T("Wave and Cycle run a rainbow on this keyboard.") : L.T("Wave / Cycle"),
                 ForeColor = TextMuted,
                 Font = UiFonts.Regular83,
                 Location = new Point(cpad, S(75)),
@@ -1246,7 +1248,10 @@ namespace MHelper
         {
             _rgb.SetKeyColors(_keyColors);
             _settings.UpdateRgbKeyColors(_keyColors);
-            if (!ApplyState(KeyboardRgbMode.Static, _color, _brightness > 0 ? _brightness : 100, _speed))
+            // SteelSeries: painted keys sit on top of a running effect, so keep it; otherwise painting means Static.
+            KeyboardRgbMode keep = _steelSeries && (_mode == KeyboardRgbMode.Breathing || _mode == KeyboardRgbMode.Cycle || _mode == KeyboardRgbMode.Wave)
+                ? _mode : KeyboardRgbMode.Static;
+            if (!ApplyState(keep, _color, _brightness > 0 ? _brightness : 100, _speed))
             {
                 _keyColors.Clear();
                 foreach (KeyValuePair<byte, int> kv in before) _keyColors[kv.Key] = kv.Value;
@@ -1459,20 +1464,22 @@ namespace MHelper
                 _btnBreath.Enabled = _btnCycle.Enabled = effects;
                 _btnWave.Enabled = effects && _rgb.SupportsWave;
                 _sliderSpeed.Enabled = effects;
-                RefreshFollow(supported, effects);
+                RefreshFollow(supported, effects && _rgb.SupportsLiveEffects);
                 _btnCustomColor.Enabled = supported;
-                _btnRainbow.Enabled = _btnAddEffect.Enabled = effects;
+                bool effectColours = effects && !_rainbowOnly;
+                _btnRainbow.Enabled = _btnAddEffect.Enabled = effectColours;
                 for (int i = 0; i < _effectBtns.Length; i++)
                 {
                     Button b = _effectBtns[i];
                     bool has = i < _effectColors.Count;
-                    b.Visible = has;
-                    b.Enabled = effects;
+                    b.Visible = has && !_rainbowOnly;
+                    b.Enabled = effectColours;
                     if (has) { b.BackColor = _effectColors[i]; b.FlatAppearance.MouseOverBackColor = _effectColors[i]; }
                 }
                 int fxX = _btnRainbow.Right + S(8);
                 _btnAddEffect.Left = fxX + _effectColors.Count * S(30);
-                _btnAddEffect.Visible = _effectColors.Count < _effectBtns.Length;
+                _btnAddEffect.Visible = !_rainbowOnly && _effectColors.Count < _effectBtns.Length;
+                _btnRainbow.Visible = !_rainbowOnly;
                 _sliderBright.Enabled = supported;
                 for (int i = 0; i < _swatchBtns.Length; i++)
                 {
@@ -1642,15 +1649,18 @@ namespace MHelper
             if (LayoutFollowRows()) RelayoutBelowFollow();
         }
 
-        // A keyboard that shows only a fixed colour (SteelSeries): the effect and its speed cannot follow anything.
+        // SteelSeries: effects are not changed on their own, so the effect and its speed cannot follow anything.
         private bool NoEffects()
         {
-            return _rgb != null && _rgb.IsSupported && !_rgb.SupportsEffects;
+            return _rgb != null && _rgb.IsSupported && !_rgb.SupportsLiveEffects;
         }
 
         // The status for a follow setting that does nothing in the current state, or null.
         private string FollowHint()
         {
+            if (_rainbowOnly && KeyboardRgbLive.IsEffectMode(_mode) && _brightness > 0
+                && (_brightSrc != KeyboardRgbSensor.None || _colorSrc != KeyboardRgbSensor.None))
+                return L.T("On this keyboard, brightness and colour follow the PC only with Static.");
             if (_effectSrc != KeyboardRgbSensor.None && !NoEffects() && _busyMode == _mode && _brightness > 0)
                 return L.T("The busy effect is the effect already on: pick another one to switch to.");
             return null;

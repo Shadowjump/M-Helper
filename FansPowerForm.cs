@@ -60,6 +60,12 @@ namespace MHelper
         private Button _btnBoostOff, _btnBoostEff, _btnBoostAgg;
         private Button _btnPwrEff, _btnPwrBal, _btnPwrPerf;
         private Label _lblWinPowerStatus;
+        private ModernSlider _sldMaxAc, _sldMaxDc;     // max CPU clock; the right end = no limit
+        private Label _lblMaxAc, _lblMaxDc;
+        private Button _btnMaxNone;
+        private System.Windows.Forms.Timer _maxCommit;
+        private bool _maxAcMoved, _maxDcMoved;
+        private const int MaxClockLow = 1000, MaxClockNone = 6000, MaxClockStep = 100;
 
         // Fan curves & manual sliders (unused if ShowCustomFanCurves == false)
         private readonly NumericUpDown[] _cpuNum = new NumericUpDown[7];
@@ -596,7 +602,7 @@ namespace MHelper
             // --- CARD 2: WINDOWS POWER & CPU BOOST ---
             if (_cats.ShowWindowsPower)
             {
-                int winCardH = _cats.ShowRyzenTuning ? S(116) : S(138);
+                int winCardH = _cats.ShowRyzenTuning ? S(204) : S(226);
                 var cardWin = CreateCard(pad - 1, y, w, winCardH, L.T("WINDOWS POWER MODE & CPU TURBO BOOST"));
                 int bw3 = (w - cpad * 2 - gap * 2) / 3;
                 var lblB = new Label { Text = L.T("CPU Turbo Boost:"), ForeColor = TextMuted, Font = UiFonts.Regular83, Location = new Point(cpad, S(27)), AutoSize = true, UseMnemonic = false };
@@ -616,6 +622,8 @@ namespace MHelper
 
                 cardWin.Controls.AddRange(new Control[] { lblB, _btnBoostOff, _btnBoostEff, _btnBoostAgg, _btnPwrEff, _btnPwrBal, _btnPwrPerf });
 
+                BuildMaxClock(cardWin, w, cpad, S(114));
+
                 if (!_cats.ShowRyzenTuning)
                 {
                     _lblWinPowerStatus = new Label
@@ -623,7 +631,7 @@ namespace MHelper
                         Text = "",
                         Font = UiFonts.Regular80,
                         ForeColor = TextMuted,
-                        Location = new Point(cpad, S(110)),
+                        Location = new Point(cpad, S(200)),
                         Size = new Size(w - cpad * 2, S(18)),
                         UseMnemonic = false
                     };
@@ -982,6 +990,99 @@ namespace MHelper
             bool ok = SystemTuning.SetWindowsPowerMode(mode);
             SetWinPowerFeedback(ok ? L.F("Windows Power Mode set to {0}.", PowerModeName(mode)) : L.T("Failed to set Windows Power Mode."), ok);
             RefreshWinPower();
+        }
+
+        // "Max CPU clock": a No limit button, then one slider for plugged in and one for battery.
+        private void BuildMaxClock(Panel card, int w, int cpad, int top)
+        {
+            var head = new Label { Text = L.T("Max CPU clock:"), ForeColor = TextMuted, Font = UiFonts.Regular83, Location = new Point(cpad, top + S(4)), AutoSize = true, UseMnemonic = false };
+            card.Controls.Add(head);
+            card.Controls.Add(CreateInfoBadge(cpad + head.PreferredWidth + S(6), top + S(2),
+                L.T("The CPU never boosts above this clock. A little below its maximum it runs noticeably cooler for a small loss of speed.") + "\n" +
+                L.T("Windows keeps the limit in its active power plan, also after a restart and without M-Helper. Set it back to No limit before you uninstall.")));
+            int noneW = Math.Max(S(90), TextRenderer.MeasureText(L.T("No limit"), Font).Width + S(16));
+            _btnMaxNone = CreateButton(L.T("No limit"), w - cpad - noneW, top, noneW, S(24));
+            _btnMaxNone.Click += delegate { _maxCommit.Stop(); _maxAcMoved = _maxDcMoved = false; ApplyMaxClock(0, 0); };
+            card.Controls.Add(_btnMaxNone);
+
+            string[] names = { L.T("Plugged in"), L.T("On battery") };
+            int nameW = 0, valW = S(64);
+            foreach (string n in names) nameW = Math.Max(nameW, TextRenderer.MeasureText(n, UiFonts.Regular83).Width);
+            foreach (string v in new[] { L.T("No limit"), "5900 MHz" }) valW = Math.Max(valW, TextRenderer.MeasureText(v, UiFonts.Semibold90).Width + S(4));
+            for (int i = 0; i < 2; i++)
+            {
+                int ry = top + S(30) + i * S(26);
+                bool ac = i == 0;
+                card.Controls.Add(new Label { Text = names[i], ForeColor = TextMuted, Font = UiFonts.Regular83, Location = new Point(cpad, ry + S(4)), AutoSize = true, UseMnemonic = false });
+                int sx = cpad + nameW + S(4);
+                var val = new Label { Text = "", Font = UiFonts.Semibold90, ForeColor = TextMuted, TextAlign = ContentAlignment.TopRight, Location = new Point(w - cpad - valW, ry + S(4)), Size = new Size(valW, S(18)), UseMnemonic = false };
+                var sld = new ModernSlider(MaxClockLow, MaxClockNone, MaxClockNone, MaxClockStep, AccentBlue)
+                {
+                    BackColor = BgCard,
+                    Location = new Point(sx, ry),
+                    Size = new Size(w - cpad - valW - S(4) - sx, S(24))
+                };
+                sld.ValueChanged += delegate { if (!_loading) ShowMaxClock(val, sld.Value >= MaxClockNone ? 0 : sld.Value); };
+                sld.ValueCommitted += delegate
+                {
+                    if (_loading) return;
+                    if (ac) _maxAcMoved = true; else _maxDcMoved = true;
+                    _maxCommit.Stop();
+                    _maxCommit.Start();
+                };
+                card.Controls.AddRange(new Control[] { sld, val });
+                if (ac) { _sldMaxAc = sld; _lblMaxAc = val; } else { _sldMaxDc = sld; _lblMaxDc = val; }
+            }
+            // Arrow keys commit every step: write once the keys rest.
+            _maxCommit = new System.Windows.Forms.Timer { Interval = 400 };
+            Action commit = delegate
+            {
+                _maxCommit.Stop();
+                int? a = _maxAcMoved ? (int?)(_sldMaxAc.Value >= MaxClockNone ? 0 : _sldMaxAc.Value) : null;
+                int? d = _maxDcMoved ? (int?)(_sldMaxDc.Value >= MaxClockNone ? 0 : _sldMaxDc.Value) : null;
+                _maxAcMoved = _maxDcMoved = false;
+                ApplyMaxClock(a, d);
+            };
+            _maxCommit.Tick += delegate { if (IsDisposed) _maxCommit.Stop(); else commit(); };
+            FormClosing += delegate { if (_maxCommit.Enabled) commit(); };   // closed right after a change
+            FormClosed += delegate { _maxCommit.Dispose(); };
+        }
+
+        private static void ShowMaxClock(Label val, int mhz)
+        {
+            val.Text = mhz <= 0 ? L.T("No limit") : mhz + " MHz";
+            val.ForeColor = mhz <= 0 ? TextMuted : AccentBlue;
+        }
+
+        private void ApplyMaxClock(int? acMhz, int? dcMhz)
+        {
+            if (!acMhz.HasValue && !dcMhz.HasValue) return;
+            bool ok = SystemTuning.SetMaxCpuMhz(acMhz, dcMhz);
+            int ac, dc;
+            // Read back: what counts is what Windows has now.
+            ok = ok && SystemTuning.TryGetMaxCpuMhz(out ac, out dc) && (!acMhz.HasValue || ac == acMhz.Value) && (!dcMhz.HasValue || dc == dcMhz.Value);
+            SetWinPowerFeedback(ok ? L.T("Max CPU clock saved.") : L.T("Windows did not accept the max CPU clock."), ok);
+            RefreshWinPower();
+        }
+
+        private void RefreshMaxClock()
+        {
+            if (_sldMaxAc == null || _sldMaxAc.IsDragging || _sldMaxDc.IsDragging || _maxCommit.Enabled) return;
+            int ac, dc;
+            bool has = SystemTuning.TryGetMaxCpuMhz(out ac, out dc);
+            _sldMaxAc.Enabled = _sldMaxDc.Enabled = _btnMaxNone.Enabled = has;
+            // A value set elsewhere (powercfg) is shown as it is; the slider only sits at the nearest step.
+            _sldMaxAc.SetValueSilently(SliderClock(ac));
+            _sldMaxDc.SetValueSilently(SliderClock(dc));
+            ShowMaxClock(_lblMaxAc, ac);
+            ShowMaxClock(_lblMaxDc, dc);
+            StyleButton(_btnMaxNone, has && ac == 0 && dc == 0, AccentBlue);
+        }
+
+        private static int SliderClock(int mhz)
+        {
+            if (mhz <= 0) return MaxClockNone;
+            return Math.Max(MaxClockLow, Math.Min(MaxClockNone - MaxClockStep, (mhz + MaxClockStep / 2) / MaxClockStep * MaxClockStep));
         }
 
         // Display names for the enum values (English = the enum name, as before).
@@ -1531,6 +1632,7 @@ namespace MHelper
             StyleButton(_btnPwrEff, p == WindowsPowerMode.BestPowerEfficiency, AccentGreen);
             StyleButton(_btnPwrBal, p == WindowsPowerMode.Balanced, AccentBlue);
             StyleButton(_btnPwrPerf, p == WindowsPowerMode.BestPerformance, AccentRed);
+            RefreshMaxClock();
         }
 
         private void UpdateManualFanLabels()

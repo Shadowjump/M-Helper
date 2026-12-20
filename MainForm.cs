@@ -1120,7 +1120,7 @@ namespace MHelper
                     // Effects this keyboard does not have (saved for another one): leave the keyboard alone.
                     // MS-1562/1563/1564 run Breathing / Cycle themselves (no Wave).
                     bool modeFits = cur.Mode == KeyboardRgbMode.Off || cur.Mode == KeyboardRgbMode.Static ||
-                        (_rgb.SupportsEffects && (cur.Mode != KeyboardRgbMode.Wave || _rgb.SupportsWave));
+                        (_rgb.SupportsLiveEffects && (cur.Mode != KeyboardRgbMode.Wave || _rgb.SupportsWave));   // a SteelSeries keyboard keeps its effect by itself
                     if (doKbd && cur.SteelSeriesReapply && modeFits)
                     {
                         Color col = Color.FromArgb((cur.ColorRgb >> 16) & 0xFF, (cur.ColorRgb >> 8) & 0xFF, cur.ColorRgb & 0xFF);
@@ -3133,7 +3133,7 @@ namespace MHelper
                 case KeyboardRgbMode.Wave: next = KeyboardRgbMode.Off; break;
                 default: next = KeyboardRgbMode.Static; break;
             }
-            // SteelSeries per-key keyboards have no effects here: the key only switches the lighting off and on.
+            // Most SteelSeries per-key keyboards have no effects here: the key only switches the lighting off and on.
             if (!_rgb.SupportsEffects) next = cur.Mode == KeyboardRgbMode.Off ? KeyboardRgbMode.Static : KeyboardRgbMode.Off;
             int bright = cur.BrightnessPct > 0 ? cur.BrightnessPct : 100;
             Color col = Color.FromArgb((cur.ColorRgb >> 16) & 0xFF, (cur.ColorRgb >> 8) & 0xFF, cur.ColorRgb & 0xFF);

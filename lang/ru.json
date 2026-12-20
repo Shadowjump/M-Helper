@@ -891,5 +891,12 @@
   "Drag an item to move it within its row.": "Перетащите элемент, чтобы переместить его в строке.",
   "Reset order": "Сбросить порядок",
   "Order reset.": "Порядок сброшен.",
-  "Order saved.": "Порядок сохранён."
+  "Order saved.": "Порядок сохранён.",
+  "Max CPU clock:": "Макс. частота CPU:",
+  "The CPU never boosts above this clock. A little below its maximum it runs noticeably cooler for a small loss of speed.": "CPU никогда не превышает эту частоту. Чуть ниже максимума он греется заметно меньше при небольшой потере скорости.",
+  "Windows keeps the limit in its active power plan, also after a restart and without M-Helper. Set it back to No limit before you uninstall.": "Windows хранит лимит в активной схеме электропитания, в том числе после перезагрузки и без M-Helper. Перед удалением верните «Без лимита».",
+  "Max CPU clock saved.": "Макс. частота CPU сохранена.",
+  "Windows did not accept the max CPU clock.": "Windows не принял макс. частоту CPU.",
+  "Wave and Cycle run a rainbow on this keyboard.": "«Волна» и «Цикл» на этой клавиатуре показывают радугу.",
+  "On this keyboard, brightness and colour follow the PC only with Static.": "На этой клавиатуре яркость и цвет следуют за ПК только в режиме «Статика»."
 }

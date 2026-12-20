@@ -64,20 +64,20 @@ namespace MHelper
         /// <summary>Whether the speed follows a sensor in this state (Mystic Light effects only).</summary>
         public static bool SpeedIsLive(KeyboardRgbSettings s, KeyboardRgbController rgb)
         {
-            return s.SpeedSource != KeyboardRgbSensor.None && rgb != null && rgb.SupportsEffects && IsEffectMode(s.Mode);
+            return s.SpeedSource != KeyboardRgbSensor.None && rgb != null && rgb.SupportsLiveEffects && IsEffectMode(s.Mode);
         }
 
         /// <summary>Whether the colour follows a sensor in this state.</summary>
         public static bool ColorIsLive(KeyboardRgbSettings s, KeyboardRgbController rgb)
         {
             if (s.ColorSource == KeyboardRgbSensor.None || rgb == null) return false;
-            return s.Mode == KeyboardRgbMode.Static || (rgb.SupportsEffects && IsEffectMode(s.Mode));
+            return s.Mode == KeyboardRgbMode.Static || (rgb.SupportsLiveEffects && IsEffectMode(s.Mode));
         }
 
         /// <summary>Whether the effect switches to BusyMode with a sensor in this state (Mystic Light only).</summary>
         public static bool EffectIsLive(KeyboardRgbSettings s, KeyboardRgbController rgb)
         {
-            return s.EffectSource != KeyboardRgbSensor.None && rgb != null && rgb.SupportsEffects
+            return s.EffectSource != KeyboardRgbSensor.None && rgb != null && rgb.SupportsLiveEffects
                 && s.Mode != KeyboardRgbMode.Off && BusyModeFor(s.BusyMode, rgb) != s.Mode;
         }
 
@@ -101,10 +101,10 @@ namespace MHelper
             _barKey = ok && gen == Volatile.Read(ref _gen) ? key : null;
         }
 
-        /// <summary>Whether the brightness follows a sensor in this state (any lit mode).</summary>
+        /// <summary>Whether the brightness follows a sensor in this state (any lit mode; on SteelSeries only Static).</summary>
         public static bool BrightnessIsLive(KeyboardRgbSettings s, KeyboardRgbController rgb)
         {
-            return s.BrightnessSource != KeyboardRgbSensor.None && rgb != null;
+            return s.BrightnessSource != KeyboardRgbSensor.None && rgb != null && (rgb.SupportsLiveEffects || !IsEffectMode(s.Mode));
         }
 
         private bool Wanted(out KeyboardRgbSettings s)

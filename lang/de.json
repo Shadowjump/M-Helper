@@ -891,5 +891,12 @@
   "Drag an item to move it within its row.": "Zieh einen Eintrag, um ihn in seiner Zeile zu verschieben.",
   "Reset order": "Reihenfolge zurücksetzen",
   "Order reset.": "Reihenfolge zurückgesetzt.",
-  "Order saved.": "Reihenfolge gespeichert."
+  "Order saved.": "Reihenfolge gespeichert.",
+  "Max CPU clock:": "Max. CPU-Takt:",
+  "The CPU never boosts above this clock. A little below its maximum it runs noticeably cooler for a small loss of speed.": "Die CPU taktet nie höher als hier eingestellt. Etwas unter ihrem Maximum läuft sie spürbar kühler und verliert nur wenig Leistung.",
+  "Windows keeps the limit in its active power plan, also after a restart and without M-Helper. Set it back to No limit before you uninstall.": "Windows speichert das Limit im aktiven Energiesparplan, auch nach einem Neustart und ohne M-Helper. Vor dem Deinstallieren wieder auf „Kein Limit“ stellen.",
+  "Max CPU clock saved.": "Max. CPU-Takt gespeichert.",
+  "Windows did not accept the max CPU clock.": "Windows hat den max. CPU-Takt nicht übernommen.",
+  "Wave and Cycle run a rainbow on this keyboard.": "Welle und Zyklus zeigen auf dieser Tastatur einen Regenbogen.",
+  "On this keyboard, brightness and colour follow the PC only with Static.": "Bei dieser Tastatur folgen Helligkeit und Farbe dem PC nur mit „Statisch“."
 }

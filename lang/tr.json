@@ -891,5 +891,12 @@
   "Drag an item to move it within its row.": "Bir öğeyi satırı içinde taşımak için sürükle.",
   "Reset order": "Sırayı sıfırla",
   "Order reset.": "Sıra sıfırlandı.",
-  "Order saved.": "Sıra kaydedildi."
+  "Order saved.": "Sıra kaydedildi.",
+  "Max CPU clock:": "Maks. CPU hızı:",
+  "The CPU never boosts above this clock. A little below its maximum it runs noticeably cooler for a small loss of speed.": "CPU bu hızın üzerine asla çıkmaz. En yüksek hızının biraz altında, az bir hız kaybıyla belirgin şekilde daha serin çalışır.",
+  "Windows keeps the limit in its active power plan, also after a restart and without M-Helper. Set it back to No limit before you uninstall.": "Windows sınırı etkin güç planında saklar; yeniden başlatmadan sonra ve M-Helper olmadan da geçerlidir. Kaldırmadan önce yeniden “Sınır yok” yapın.",
+  "Max CPU clock saved.": "Maks. CPU hızı kaydedildi.",
+  "Windows did not accept the max CPU clock.": "Windows maks. CPU hızını kabul etmedi.",
+  "Wave and Cycle run a rainbow on this keyboard.": "Dalga ve Döngü bu klavyede gökkuşağı gösterir.",
+  "On this keyboard, brightness and colour follow the PC only with Static.": "Bu klavyede parlaklık ve renk yalnızca “Sabit” modunda PC'yi izler."
 }

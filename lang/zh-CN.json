@@ -891,5 +891,12 @@
   "Drag an item to move it within its row.": "拖动项目可在所在行内调整位置。",
   "Reset order": "重置顺序",
   "Order reset.": "顺序已重置。",
-  "Order saved.": "顺序已保存。"
+  "Order saved.": "顺序已保存。",
+  "Max CPU clock:": "CPU 最高频率:",
+  "The CPU never boosts above this clock. A little below its maximum it runs noticeably cooler for a small loss of speed.": "CPU 睿频不会超过此频率。略低于最高值时,温度明显下降,而速度损失很小。",
+  "Windows keeps the limit in its active power plan, also after a restart and without M-Helper. Set it back to No limit before you uninstall.": "Windows 将此限制保存在当前电源计划中,重启后或没有 M-Helper 时仍然有效。卸载前请改回“无限制”。",
+  "Max CPU clock saved.": "已保存 CPU 最高频率。",
+  "Windows did not accept the max CPU clock.": "Windows 未接受 CPU 最高频率。",
+  "Wave and Cycle run a rainbow on this keyboard.": "在此键盘上,波浪和循环显示彩虹色。",
+  "On this keyboard, brightness and colour follow the PC only with Static.": "在此键盘上,只有“常亮”模式下亮度和颜色才会跟随电脑状态。"
 }

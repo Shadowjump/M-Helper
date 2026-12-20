@@ -891,5 +891,12 @@
   "Drag an item to move it within its row.": "Faites glisser un élément pour le déplacer dans sa ligne.",
   "Reset order": "Réinitialiser l'ordre",
   "Order reset.": "Ordre réinitialisé.",
-  "Order saved.": "Ordre enregistré."
+  "Order saved.": "Ordre enregistré.",
+  "Max CPU clock:": "Fréquence CPU max. :",
+  "The CPU never boosts above this clock. A little below its maximum it runs noticeably cooler for a small loss of speed.": "Le CPU ne dépasse jamais cette fréquence. Un peu sous son maximum, il chauffe nettement moins pour une faible perte de vitesse.",
+  "Windows keeps the limit in its active power plan, also after a restart and without M-Helper. Set it back to No limit before you uninstall.": "Windows garde la limite dans son mode de gestion de l'alimentation actif, même après un redémarrage et sans M-Helper. Remettez « Sans limite » avant de désinstaller.",
+  "Max CPU clock saved.": "Fréquence CPU max. enregistrée.",
+  "Windows did not accept the max CPU clock.": "Windows n'a pas accepté la fréquence CPU max.",
+  "Wave and Cycle run a rainbow on this keyboard.": "Vague et Cycle affichent un arc-en-ciel sur ce clavier.",
+  "On this keyboard, brightness and colour follow the PC only with Static.": "Sur ce clavier, la luminosité et la couleur ne suivent le PC qu'avec « Fixe »."
 }

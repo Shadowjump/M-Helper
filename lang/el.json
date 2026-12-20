@@ -891,5 +891,12 @@
   "Drag an item to move it within its row.": "Σύρε ένα στοιχείο για να το μετακινήσεις στη γραμμή του.",
   "Reset order": "Επαναφορά σειράς",
   "Order reset.": "Η σειρά επαναφέρθηκε.",
-  "Order saved.": "Η σειρά αποθηκεύτηκε."
+  "Order saved.": "Η σειρά αποθηκεύτηκε.",
+  "Max CPU clock:": "Μέγ. ρολόι CPU:",
+  "The CPU never boosts above this clock. A little below its maximum it runs noticeably cooler for a small loss of speed.": "Ο CPU δεν ξεπερνά ποτέ αυτό το ρολόι. Λίγο κάτω από το μέγιστο δουλεύει αισθητά πιο δροσερά, με μικρή απώλεια ταχύτητας.",
+  "Windows keeps the limit in its active power plan, also after a restart and without M-Helper. Set it back to No limit before you uninstall.": "Τα Windows κρατούν το όριο στο ενεργό σχέδιο παροχής ενέργειας, και μετά από επανεκκίνηση και χωρίς το M-Helper. Βάλτε ξανά «Χωρίς όριο» πριν από την απεγκατάσταση.",
+  "Max CPU clock saved.": "Το μέγ. ρολόι CPU αποθηκεύτηκε.",
+  "Windows did not accept the max CPU clock.": "Τα Windows δεν δέχτηκαν το μέγ. ρολόι CPU.",
+  "Wave and Cycle run a rainbow on this keyboard.": "Τα εφέ Κύμα και Κύκλος δείχνουν ουράνιο τόξο σε αυτό το πληκτρολόγιο.",
+  "On this keyboard, brightness and colour follow the PC only with Static.": "Σε αυτό το πληκτρολόγιο, η φωτεινότητα και το χρώμα ακολουθούν το PC μόνο στο «Στατικό»."
 }
