@@ -45,6 +45,16 @@ namespace MHelper
             }
         }
 
+        /// <summary>The running version as shown in the header and the tray tooltip. A test build has a 4th number: v1.0.49.1.</summary>
+        public static string VersionText
+        {
+            get
+            {
+                Version v = Assembly.GetExecutingAssembly().GetName().Version;
+                return "v" + (v.Revision > 0 ? v.ToString(4) : v.ToString(3));
+            }
+        }
+
         private static string AppDir
         {
             get { return Path.GetDirectoryName(Path.GetFullPath(Assembly.GetExecutingAssembly().Location)); }

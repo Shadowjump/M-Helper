@@ -21,6 +21,8 @@ Welcome to **M-Helper** — a tiny, fast tray app that lets you control your MSI
 3. M-Helper copies itself to a protected `C:\Program Files\M-Helper` folder and registers a Windows scheduled task so it launches silently in the background every time you sign in.
 
 ### Updating
+Your version is next to the **M-Helper** name at the top of the window, and in the tooltip when you point at the tray icon.
+
 Click **Check for updates** at the bottom of the main popup. If a newer version is out, it changes to **Update to vX.Y.Z**: click it, confirm, and M-Helper downloads the new version from GitHub, replaces its files and restarts. Your settings and Run on Startup are kept. M-Helper never goes online by itself: only when you click this, Install PawnIO, the GPU Curve Lab download, or the BIOS / driver check.
 
 ### Optional: Replacing MSI Center

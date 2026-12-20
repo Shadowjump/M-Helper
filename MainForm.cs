@@ -906,7 +906,7 @@ namespace MHelper
             _trayIcon = new NotifyIcon
             {
                 Icon = CreateTrayIcon(),
-                Text = FitTrayTooltip("M-Helper (" + _modelName + ")"),
+                Text = FitTrayTooltip("M-Helper " + Updater.VersionText.Replace("\n", ", ") + " (" + _modelName + ")"),
                 Visible = true,
                 ContextMenuStrip = BuildTrayMenu()
             };
@@ -1449,6 +1449,8 @@ namespace MHelper
             _btnTextScale.ToggleClicked += delegate { ToggleFontSize(); };
             Controls.Add(_btnTextScale);
 
+            AddVersionLabel(lblTitle, _btnTextScale.Left, y);
+
             y += S(27);
             string ecTag = _acpi != null
                 ? string.Format("{0}  •  EC {1}  •  WMI {2}.{3}", _modelName, _acpi.EcVersion, _acpi.WmiMajor, _acpi.WmiMinor)
@@ -1684,6 +1686,36 @@ namespace MHelper
             LayoutUpdateLink(y);
 
             ClientSize = new Size(ClientSize.Width, y + S(38));
+        }
+
+        /// <summary>Running version between the title and the header buttons; the font shrinks when the gap is tight (large text).</summary>
+        private void AddVersionLabel(Label title, int right, int y)
+        {
+            string text = Updater.VersionText;
+            int left = title.Left + title.PreferredSize.Width + S(2);
+            int room = right - S(4) - left, height = S(27);
+            float size = UiFonts.Regular80.Size;
+            Font font = new Font(UiFonts.Regular80.FontFamily, size);
+            while (size > 6.5f)
+            {
+                Size need = TextRenderer.MeasureText(text, font);
+                if (need.Width <= room && need.Height <= height) break;
+                font.Dispose();
+                size -= 0.5f;
+                font = new Font(UiFonts.Regular80.FontFamily, size);
+            }
+            var lbl = new Label
+            {
+                Text = text,
+                Font = font,
+                ForeColor = TextMuted,
+                BackColor = BgWindow,
+                TextAlign = ContentAlignment.MiddleLeft,
+                Bounds = new Rectangle(left, y, Math.Max(0, room), height),
+                UseMnemonic = false
+            };
+            lbl.Disposed += delegate { font.Dispose(); };
+            Controls.Add(lbl);
         }
 
         // --- Self-update (footer link between Run on Startup and Quit) ---

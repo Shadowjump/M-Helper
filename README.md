@@ -1,7 +1,7 @@
 # M-Helper
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-[![Release](https://img.shields.io/badge/Release-v1.0.48-E11D48)](https://github.com/Shadowjump/M-Helper/releases/latest)
+[![Release](https://img.shields.io/badge/Release-v1.0.49-E11D48)](https://github.com/Shadowjump/M-Helper/releases/latest)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D4)](https://github.com/Shadowjump/M-Helper)
 [![HVCI Compatible](https://img.shields.io/badge/HVCI%20%2F%20Core%20Isolation-Compatible-10B981)](SECURITY.md)
 
@@ -98,6 +98,7 @@ M-Helper follows your Windows display language. To pick another one, open `⚙ S
   - **Hotkeys Sub-Window:** handles the MSI Fn keys that stop working once MSI Center is gone. Defaults (measured on a Vector A18 HX): mic key = mute / unmute all microphones with a popup (and the key's LED where supported; an option to try it on other models), MSI Center key = switch performance mode (Eco → Balanced → Extreme), Bluetooth key = Bluetooth settings, `Fn + ↑` = popup showing the fan mode the laptop just switched to. Every key can be re-assigned (open M-Helper, Cooler Boost, webcam, display off, …), and **Add a key** learns keys from other models. Only keys Windows doesn't already handle are seen; everything is passed on unchanged and nothing is logged. Steps aside automatically while MSI Center is running.
   - **Run on Startup (No UAC):** Copies a protected build to `C:\Program Files\M-Helper` (Admin-only write ACLs) and registers a logon Scheduled Task.
   - **Portable mode (`⚙ Settings`):** keeps `m-helper.ini` next to `M-Helper.exe` (another drive, a USB stick), so settings survive a Windows reinstall. Run on Startup is off while portable: the no-UAC task only starts the protected copy in Program Files.
+  - **Version at a glance:** shown next to the M-Helper name at the top of the window and in the tray icon's tooltip.
   - **Check for updates:** one click checks GitHub; a second click downloads the new release, swaps the files and restarts M-Helper (settings kept; no network access unless you click it).
 - **Fans + Power Sub-Window**
   - **AMD Ryzen SMU Tuning** via WHQL-signed **[PawnIO](https://pawnio.eu/)** + signed `RyzenSMU.bin`:
