@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 using MHelper.Hardware;
@@ -292,10 +293,103 @@ namespace MHelper
             if (switches) ScheduleAutoApplies(2000);
         }
 
+        // ---- Sleep and wake-up ----
+
+        // SystemEvents.PowerModeChanged stays silent on a laptop with Modern Standby (S0): seen on an i5-1035G1, where nothing
+        // was sent again after a real sleep. Windows reports that kind of sleep only to programs that register for it. Both
+        // stay on, because either one may be the only one that arrives; the second notice of the same sleep is ignored.
+        private const uint DeviceNotifyCallback = 2;
+        private const uint PbtSuspend = 0x04, PbtResumeSuspend = 0x07, PbtResumeAutomatic = 0x12;
+        private const int SameSleepMs = 10000;
+
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        private delegate uint SleepNoticeCallback(IntPtr context, uint type, IntPtr setting);
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct SleepNoticeParams
+        {
+            public SleepNoticeCallback Callback;
+            public IntPtr Context;
+        }
+
+        [DllImport("powrprof.dll")]
+        private static extern uint PowerRegisterSuspendResumeNotification(uint flags, ref SleepNoticeParams recipient, out IntPtr handle);
+        [DllImport("powrprof.dll")]
+        private static extern uint PowerUnregisterSuspendResumeNotification(IntPtr handle);
+
+        private SleepNoticeCallback _sleepNotice;   // kept referenced: Windows calls it
+        private IntPtr _sleepNoticeHandle;
+        private readonly object _sleepGate = new object();
+        private bool _sleeping, _wokeBefore;
+        private int _sleptAt, _wokeAt;              // Environment.TickCount
+
+        private void RegisterSleepNotice()
+        {
+            try
+            {
+                _sleepNotice = OnSleepNotice;
+                var p = new SleepNoticeParams { Callback = _sleepNotice };
+                if (PowerRegisterSuspendResumeNotification(DeviceNotifyCallback, ref p, out _sleepNoticeHandle) != 0) _sleepNoticeHandle = IntPtr.Zero;
+            }
+            catch { _sleepNoticeHandle = IntPtr.Zero; }   // SystemEvents still works on S3 laptops
+        }
+
+        private void UnregisterSleepNotice()
+        {
+            if (_sleepNoticeHandle == IntPtr.Zero) return;
+            try { PowerUnregisterSuspendResumeNotification(_sleepNoticeHandle); } catch { }
+            _sleepNoticeHandle = IntPtr.Zero;
+        }
+
+        // On a Windows thread: an exception here would end the program.
+        private uint OnSleepNotice(IntPtr context, uint type, IntPtr setting)
+        {
+            try
+            {
+                if (type == PbtSuspend) OnGoingToSleep();
+                else if (type == PbtResumeSuspend || type == PbtResumeAutomatic) OnWokeUp();
+            }
+            catch { }
+            return 0;
+        }
+
+        private void OnGoingToSleep()
+        {
+            lock (_sleepGate)
+            {
+                int now = Environment.TickCount;
+                if (_sleeping && unchecked(now - _sleptAt) < SameSleepMs) return;
+                _sleeping = true;
+                _sleptAt = now;
+                // The firmware puts its own limits back across sleep; auto-apply on resume starts a new watch if wanted.
+                if (_smu != null) _smu.StopLimitWatch("stopped: sleep");
+                NoteModeBeforeSleep();
+            }
+        }
+
+        private void OnWokeUp()
+        {
+            lock (_sleepGate)
+            {
+                int now = Environment.TickCount;
+                bool same = !_sleeping && _wokeBefore && unchecked(now - _wokeAt) < SameSleepMs;
+                _sleeping = false;
+                if (same) return;
+                _wokeBefore = true;
+                _wokeAt = now;
+                RestoreAfterSleep();   // the mode, then the CPU limits and the fan curve
+            }
+            try { BeginInvoke((Action)OnResumeGame); } catch { }
+            ScheduleReapplyFnWinSwap(2500);
+            ScheduleReapplyKeyboardRgb(2500);
+            if (_rgbLive != null) _rgbLive.Resend(6000);   // after the SteelSeries re-send above and its retries
+            ApplyGpuTuningAsync(2500);   // skipped while the GPU sleeps or GPU Curve Lab owns the clocks
+        }
+
         // ---- Performance mode across sleep / hibernate ----
 
         private const int ResumeEcMs = 1500;                     // the EC needs a moment after waking up
-        private ShiftMode _shiftAtSleep = ShiftMode.Unknown;     // written and read on the SystemEvents thread
+        private ShiftMode _shiftAtSleep = ShiftMode.Unknown;     // written and read under _sleepGate
         private PowerLineStatus _acAtSleep = PowerLineStatus.Unknown;
 
         private void NoteModeBeforeSleep()

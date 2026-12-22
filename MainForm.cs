@@ -949,6 +949,7 @@ namespace MHelper
             };
 
             SystemEvents.PowerModeChanged += OnPowerModeChanged;
+            RegisterSleepNotice();
             OledCare.Shared.Update(_settings);
 
             // First: a mode switch resets the CPU limits and the fan table, so those go on after it has settled.
@@ -1058,22 +1059,8 @@ namespace MHelper
                 try { BeginInvoke((Action)(() => CheckPowerSource(false))); } catch { }
                 return;
             }
-            if (e.Mode == PowerModes.Suspend)
-            {
-                // The firmware puts its own limits back across sleep; auto-apply on resume starts a new watch if wanted.
-                if (_smu != null) _smu.StopLimitWatch("stopped: sleep");
-                NoteModeBeforeSleep();
-                return;
-            }
-            if (e.Mode == PowerModes.Resume)
-            {
-                try { BeginInvoke((Action)OnResumeGame); } catch { }
-                RestoreAfterSleep();   // the mode, then the CPU limits and the fan curve
-                ScheduleReapplyFnWinSwap(2500);
-                ScheduleReapplyKeyboardRgb(2500);
-                if (_rgbLive != null) _rgbLive.Resend(6000);   // after the SteelSeries re-send above and its retries
-                ApplyGpuTuningAsync(2500);   // skipped while the GPU sleeps or GPU Curve Lab owns the clocks
-            }
+            if (e.Mode == PowerModes.Suspend) OnGoingToSleep();
+            else if (e.Mode == PowerModes.Resume) OnWokeUp();
         }
 
         /// <summary>Puts the user's Fn/Win choice back after a boot or sleep. Nothing is written until they have used the switch.</summary>
@@ -1406,6 +1393,7 @@ namespace MHelper
             {
                 _cleanedUp = true;
                 SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+                UnregisterSleepNotice();
                 OledCare.Shared.Dispose();   // windows go back before we leave
                 DisposePowerFeatures();
                 if (_activateWaitReg != null) _activateWaitReg.Unregister(null);
