@@ -584,7 +584,7 @@ namespace MHelper
 
                 cy += S(50);
                 _chkAutoApply = new DarkCheckBox { Text = L.T("Auto-apply on startup / wake (60s guard)"), ForeColor = TextMuted, Location = new Point(cpad, cy + S(4)), AutoSize = true, UseMnemonic = false };
-                var btnApplyRyzen = CreateButton(_isIntelMode ? L.T("Apply Intel Tuning") : L.T("Apply Ryzen Tuning"), w - S(166), cy, S(154), S(28));
+                Button btnApplyRyzen = _btnApplyRyzen = CreateButton(_isIntelMode ? L.T("Apply Intel Tuning") : L.T("Apply Ryzen Tuning"), w - S(166), cy, S(154), S(28));
                 btnApplyRyzen.BackColor = AccentRed;
                 btnApplyRyzen.FlatAppearance.BorderColor = AccentRed;
                 btnApplyRyzen.Enabled = cpuSupported && modOk;
@@ -1149,7 +1149,7 @@ namespace MHelper
                         _loading = false;
                     }
 
-                    if (s.CrashGuardTriggered)
+                    if (s.CrashGuardTriggered || _settings.CpuTuneHeld)
                     {
                         _lblRyzenResult.Text = L.T("Auto-apply was turned off: the PC crashed or lost power right after your CPU tuning was applied. Tick it again if the tuning wasn't the cause.");
                         _lblRyzenResult.ForeColor = AccentAmber;
@@ -1183,7 +1183,7 @@ namespace MHelper
                         _loading = false;
                     }
 
-                    if (s.CrashGuardTriggered)
+                    if (s.CrashGuardTriggered || _settings.CpuTuneHeld)
                     {
                         _lblRyzenResult.Text = L.T("Auto-apply was turned off: the PC crashed or lost power right after your CPU tuning was applied. Tick it again if the tuning wasn't the cause.");
                         _lblRyzenResult.ForeColor = AccentAmber;
@@ -1288,9 +1288,12 @@ namespace MHelper
             });
         }
 
+        private Button _btnApplyRyzen;
+        private bool _ryzenApplying;   // a mode round trip (~2 s) runs in the background
+
         private void ApplyRyzenTuning()
         {
-            if (_chkCo == null) return;
+            if (_chkCo == null || _ryzenApplying) return;
 
             // A box that was on and is now off: send the normal value back, or the CPU keeps the old one until a restart.
             RyzenSnapshotSettings before = _settings.GetSnapshot();
@@ -1328,25 +1331,57 @@ namespace MHelper
             int? tdp = _chkTdp.Checked ? (int?)_sldTdp.Value : null;
             int? temp = _chkTemp.Checked ? (int?)_sldTemp.Value : (undoTemp ? (int?)_smu.StockTempC : null);
 
-            // The power limit has no normal value to send: a mode round trip makes the firmware send its own again.
-            // Done first, so the firmware's mode change can't overwrite the CO / temperature limit sent below.
-            bool cycled = true;
-            if (undoTdp)
+            var set = new RyzenSnapshotSettings
             {
-                // Without this the watch would see the laptop's own limit come back and send the old one again.
-                if (_smu != null) _smu.StopLimitWatch("stopped: power limit unticked");
-                Cursor = Cursors.WaitCursor;
-                cycled = false;
-                try { cycled = _acpi != null && _acpi.CyclePerformanceMode(); } catch { }
-                // Let the firmware finish its own mode-change writes before CO / temperature go on top.
-                if (cycled && (co.HasValue || temp.HasValue)) System.Threading.Thread.Sleep(1000);
-                Cursor = Cursors.Default;
-            }
+                CoEnabled = _chkCo.Checked, CoAllCore = _sldCo.Value,
+                TdpEnabled = _chkTdp.Checked, TdpWatts = _sldTdp.Value,
+                TempEnabled = _chkTemp.Checked, TempLimitC = _sldTemp.Value,
+                AutoApplyOnStartup = _chkAutoApply.Checked
+            };
+            if (!undoTdp) { SaveRyzenApply(set, SendRyzen(co, tdp, temp), false, true, undoTemp)(); return; }
 
-            RyzenApplyResult res = co.HasValue || tdp.HasValue || temp.HasValue
+            // The power limit has no normal value to send: a mode round trip makes the firmware send its own again. Done
+            // first, so the firmware's mode change can't overwrite the CO / temperature limit. In the background: it takes ~2 s.
+            // Without the stop the watch would see the laptop's own limit come back and send the old one again.
+            if (_smu != null) _smu.StopLimitWatch("stopped: power limit unticked");
+            _ryzenApplying = true;
+            _btnApplyRyzen.Enabled = false;
+            _lblRyzenResult.Text = L.T("Applying...");
+            _lblRyzenResult.ForeColor = TextMuted;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                bool cycled = false;
+                RyzenApplyResult res;
+                try
+                {
+                    try { cycled = _acpi != null && _acpi.CyclePerformanceMode(); } catch { }
+                    // Let the firmware finish its own mode-change writes before CO / temperature go on top.
+                    if (cycled && (co.HasValue || temp.HasValue)) Thread.Sleep(1000);
+                    res = SendRyzen(co, tdp, temp);
+                }
+                catch (Exception ex) { res = new RyzenApplyResult { Ok = false, Summary = ex.Message }; }
+                Action show = SaveRyzenApply(set, res, true, cycled, undoTemp);   // also when the window was closed meanwhile
+                try
+                {
+                    if (!IsDisposed && IsHandleCreated)
+                        BeginInvoke((Action)(() => { _ryzenApplying = false; if (!IsDisposed) show(); }));
+                }
+                catch { }
+            });
+        }
+
+        private RyzenApplyResult SendRyzen(int? co, int? tdp, int? temp)
+        {
+            return co.HasValue || tdp.HasValue || temp.HasValue
                 ? _settings.ApplyWithCrashGuard(_smu, co, tdp, temp)
                 : new RyzenApplyResult { Ok = true, Summary = "" };
+        }
 
+        // set: the boxes and sliders as they were when Apply was pressed. Saves on any thread; the returned action shows the
+        // result (UI thread).
+        private Action SaveRyzenApply(RyzenSnapshotSettings set, RyzenApplyResult res, bool undoTdp, bool cycled, bool undoTemp)
+        {
+            bool anyOn = set.CoEnabled || set.TdpEnabled || set.TempEnabled;
             if (undoTdp)
             {
                 if (cycled)
@@ -1360,23 +1395,28 @@ namespace MHelper
             if (undoTemp && res.Ok)
                 res.Summary = res.Summary.Replace("Temp=" + _smu.StockTempC + "C", L.F("Temp limit: back to {0}C (AMD's maximum)", _smu.StockTempC));
 
-            bool enableAuto = _chkAutoApply.Checked && res.Ok && anyOn;
+            bool enableAuto = set.AutoApplyOnStartup && res.Ok && anyOn;
+            _settings.UpdateRyzenPreferences(
+                enableAuto,
+                set.CoEnabled, set.CoAllCore,
+                set.TdpEnabled, set.TdpWatts,
+                set.TempEnabled, set.TempLimitC);
+
+            string saveErr;
+            bool saved = _settings.Save(out saveErr);
+            return () => ShowRyzenApply(set, res, enableAuto, anyOn, saved, saveErr);
+        }
+
+        private void ShowRyzenApply(RyzenSnapshotSettings set, RyzenApplyResult res, bool enableAuto, bool anyOn, bool saved, string saveErr)
+        {
+            _btnApplyRyzen.Enabled = true;
             // Not kept: a failed apply, or nothing ticked any more (nothing to re-apply at startup).
-            if (_chkAutoApply.Checked && !enableAuto)
+            if (set.AutoApplyOnStartup && !enableAuto)
             {
                 _loading = true;
                 _chkAutoApply.Checked = false;
                 _loading = false;
             }
-
-            _settings.UpdateRyzenPreferences(
-                enableAuto,
-                _chkCo.Checked, _sldCo.Value,
-                _chkTdp.Checked, _sldTdp.Value,
-                _chkTemp.Checked, _sldTemp.Value);
-
-            string saveErr;
-            bool saved = _settings.Save(out saveErr);
 
             if (!res.Ok)
             {
@@ -1390,7 +1430,7 @@ namespace MHelper
             }
             else
             {
-                SetAppliedMessage(res.Summary, enableAuto);
+                SetAppliedMessage(res.Summary, enableAuto, anyOn);
             }
         }
 
@@ -1399,8 +1439,17 @@ namespace MHelper
             if (_chkCo == null) return;
 
             bool uvChecked = _chkUv != null && _chkUv.Checked;
-            if (!_chkCo.Checked && !_chkTdp.Checked && !_chkTemp.Checked && !uvChecked)
+            bool anyOn = _chkCo.Checked || _chkTdp.Checked || _chkTemp.Checked || uvChecked;
+            bool hasOurs = _settings.IntelHasOurs(_intel);   // something M-Helper set may still be in the CPU
+            // A box that was on and is now off, but the laptop's own value isn't known (set by an older version of M-Helper).
+            IntelSnapshotSettings before = _settings.GetIntelSnapshot();
+            bool unsure = (before.Pl1Enabled && !_chkCo.Checked && !_intel.Baseline.KnowsStock(IntelBaseline.Pl1))
+                || (before.Pl2Enabled && !_chkTdp.Checked && !_intel.Baseline.KnowsStock(IntelBaseline.Pl2))
+                || (before.TempEnabled && !_chkTemp.Checked && !_intel.Baseline.KnowsStock(IntelBaseline.Temp))
+                || (before.UvEnabled && before.UvMv != 0 && !uvChecked && !_intel.Baseline.KnowsStock(IntelBaseline.UvCore));
+            if (!anyOn && !hasOurs)
             {
+                _intelWantPl1 = _intelWantPl2 = _intelWantTemp = null;
                 if (!_chkAutoApply.Checked)
                 {
                     _settings.UpdateIntelPreferences(false, false, _sldCo.Value, false, _sldTdp.Value, false, _sldTemp.Value);
@@ -1408,7 +1457,9 @@ namespace MHelper
                     string disErr;
                     if (_settings.Save(out disErr))
                     {
-                        _lblRyzenResult.Text = L.T("Auto-apply disabled; check PL1, PL2, or Temp to apply Intel limits.");
+                        _lblRyzenResult.Text = unsure
+                            ? L.T("Unticked limits may stay on until you restart Windows.")
+                            : L.T("Auto-apply disabled; check PL1, PL2, or Temp to apply Intel limits.");
                         _lblRyzenResult.ForeColor = TextMuted;
                     }
                     else
@@ -1461,8 +1512,8 @@ namespace MHelper
                 _intelWantPl2 = res.EffectivePl2W;
             }
 
-            bool enableAuto = _chkAutoApply.Checked && usable;
-            if (_chkAutoApply.Checked && !usable)
+            bool enableAuto = _chkAutoApply.Checked && usable && anyOn;
+            if (_chkAutoApply.Checked && !enableAuto)
             {
                 _loading = true;
                 _chkAutoApply.Checked = false;
@@ -1491,7 +1542,15 @@ namespace MHelper
             }
             else
             {
-                SetAppliedMessage(res.PartlyApplied ? res.AppliedText : res.Summary, enableAuto);
+                unsure |= res.NotPutBack;
+                if (res.Summary.Length > 0) SetAppliedMessage(res.PartlyApplied ? res.AppliedText : res.Summary, enableAuto, anyOn);
+                else if (unsure) _lblRyzenResult.Text = "";
+                else SetAppliedMessage(L.T("the laptop's own limits"), enableAuto, anyOn);   // ours were already gone
+                if (unsure)
+                {
+                    _lblRyzenResult.Text = (_lblRyzenResult.Text + " " + L.T("Unticked limits may stay on until you restart Windows.")).Trim();
+                    _lblRyzenResult.ForeColor = AccentAmber;
+                }
                 if (res.PartlyApplied) _lblRyzenResult.Text += " " + res.RefusedText;
                 if (res.UndervoltBlocked || res.PartlyApplied) _lblRyzenResult.ForeColor = AccentAmber;
             }
@@ -1524,11 +1583,14 @@ namespace MHelper
             return L.F("Something changed your limits again ({0}). Close other tuning apps (ThrottleStop, XTU) or check the laptop's power mode, then Apply again.", string.Join(", ", parts.ToArray()));
         }
 
-        private void SetAppliedMessage(string summary, bool autoApply)
+        // anyOn: something is ticked, so there is something to keep after a reboot.
+        private void SetAppliedMessage(string summary, bool autoApply, bool anyOn)
         {
             string tail;
             Color color = AccentGreen;
-            if (!autoApply)
+            if (!anyOn)
+                tail = "";
+            else if (!autoApply)
                 tail = L.T("Not kept after a reboot (tick Auto-apply to keep it).");
             else if (StartupTask.IsEnabled())
                 tail = L.T("Kept after reboot and sleep (60 s safety check).");
@@ -1537,7 +1599,7 @@ namespace MHelper
                 tail = L.T("To keep it after a reboot, turn on Run on Startup in the main window.");
                 color = AccentAmber;
             }
-            _lblRyzenResult.Text = L.F("Applied: {0}. {1}", summary, tail);
+            _lblRyzenResult.Text = L.F("Applied: {0}. {1}", summary, tail).TrimEnd();
             _lblRyzenResult.ForeColor = color;
         }
 
@@ -2427,10 +2489,18 @@ namespace MHelper
                     {
                         if (IsDisposed || !IsHandleCreated) return;
                         try { BeginInvoke((Action)(() => { if (!IsDisposed) _lblFanResult.Text = L.F("{0}... {1} s left (the GPU fan gets louder for a moment)", intro, s); })); } catch { }
+                    }, saved =>
+                    {
+                        // M-Helper ended during the check: the next start puts this back (ScheduleFanCheckCleanup).
+                        _settings.SetExtra(FanLink.KeyCheckBefore, saved);
+                        string e1; _settings.Save(out e1);
                     }, out msg);
                 }
                 catch (Exception ex) { msg = L.F("Fan check failed: {0}", ex.Message); }
-                if (IsDisposed || !IsHandleCreated) { if (st != FanLinkState.Unknown) { FanLink.Set(_settings, _acpi, st); string e0; _settings.Save(out e0); } _fanCheckRunning = false; return; }
+                if (st != FanLinkState.Unknown) FanLink.Set(_settings, _acpi, st);
+                _settings.SetExtra(FanLink.KeyCheckBefore, null);
+                string e0; _settings.Save(out e0);
+                if (IsDisposed || !IsHandleCreated) { _fanCheckRunning = false; return; }
                 try
                 {
                     BeginInvoke((Action)(() =>
@@ -2438,8 +2508,7 @@ namespace MHelper
                         _fanCheckRunning = false;
                         _fanApplyGen++;   // a reading taken during the check shows its test speeds
                         if (_btnResetAuto != null) _btnResetAuto.Enabled = _acpi.CanWrite;
-                        if (st != FanLinkState.Unknown) { FanLink.Set(_settings, _acpi, st); _fanLink = st; }
-                        string e; _settings.Save(out e);
+                        if (st != FanLinkState.Unknown) _fanLink = st;
                         bool can = _fanTableOk && _acpi.CanWrite;
                         _btnFanCheck.Enabled = can;
                         _sldFanManual.Enabled = can;

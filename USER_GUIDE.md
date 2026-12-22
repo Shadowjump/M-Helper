@@ -110,7 +110,7 @@ Uses the signed, HVCI-safe **PawnIO** driver (`RyzenSMU.bin`) — works safely w
    - **TDP Watt Limit:** Caps sustained CPU package power (`15 W` to `115 W`, in 1 W steps; the arrow keys move it 1 W at a time). Great for silent browsing or cooler gaming. It ends when you switch the performance mode, so click Apply again, or turn on per-mode settings.
    - **CPU Temp Limit:** Caps maximum CPU temperature (`65 °C` to `95 °C`).
 3. Click **Apply Ryzen Tuning**.
-4. **Keeping it after a reboot:** **Auto-apply on startup / wake (60s guard)** is ticked by default, so your Ryzen tuning is re-applied automatically after a reboot or sleep. This needs **Run on Startup** turned on in the main window (M-Helper tells you if it is off). If an aggressive undervolt ever causes a crash or reboot within **60 seconds**, M-Helper automatically disables startup auto-apply on next boot so you can't get stuck in a boot loop. A normal restart or shutdown never counts as a crash, even right after startup.
+4. **Keeping it after a reboot:** **Auto-apply on startup / wake (60s guard)** is ticked by default, so your Ryzen tuning is re-applied automatically after a reboot or sleep. This needs **Run on Startup** turned on in the main window (M-Helper tells you if it is off). If an aggressive undervolt ever causes a crash or reboot within **60 seconds**, M-Helper automatically disables startup auto-apply on next boot so you can't get stuck in a boot loop. CPU tuning saved per performance mode is held back too, until you press **Apply** in Fans + Power again. A normal restart or shutdown never counts as a crash, even right after startup.
 5. **Resetting CPU tuning:** untick **Auto-apply** and reboot. The laptop then starts with the BIOS factory CPU voltage & power defaults.
 
 **Stealth A16 AI+ (Ryzen AI 9 HX 370):** the same card, with its own presets (**`Quiet 35W`**, **`Medium 55W`**, **`Only -10 CO`**, **`0 CO / 75W`**). The power limit goes up to `75 W`, MSI's own maximum in Extreme. The laptop keeps putting its own limit back, so M-Helper checks four times a second and sends yours again while it runs. **Auto-apply** starts unticked here: tick it once your settings run stable. Other laptops with a Ryzen AI 300 stay locked, because it hasn't been tested on them.
@@ -124,7 +124,7 @@ On Intel laptops the same card shows **Intel CPU Tuning** instead. It uses the s
    - **Turbo Burst Limit (PL2):** the power allowed for short bursts (`15 W` to `200 W`, in 1 W steps).
    - **CPU Temp Limit:** the temperature where the CPU starts slowing down to cool off (`65 °C` up to your CPU's maximum, usually `100–105 °C`).
    - **CPU Undervolt (experimental):** runs the CPU at slightly lower voltage (`0` to `-125 mV`), so it runs cooler at the same speed. There are two sliders, **Core** and **Cache**; they move together while **Cache same as core** is ticked (best for most Intel CPUs). It starts at `0 mV` (no change); try `-30` to `-50 mV` first and go lower in small steps. Too much can freeze or crash the PC. A restart resets it, and the 60-second safety guard stops auto-apply after a crash. To remove it, set `0 mV` and Apply. Many laptops block undervolting in the BIOS (**Intel Undervolt Protection**); M-Helper then tells you it is blocked.
-3. Click **Apply Intel Tuning**. Changes apply right away.
+3. Click **Apply Intel Tuning**. Changes apply right away. Unticking a limit and clicking Apply puts the laptop's own value back.
 4. **Keeping it after a reboot:** same as on Ryzen. Auto-apply is ticked by default and needs **Run on Startup**.
 5. **Is it working?** The blue line near the top of the card shows the watts your CPU is using right now, and what is holding it back:
    - **power limit:** your PL1 / PL2 limits are doing their job.
@@ -133,7 +133,7 @@ On Intel laptops the same card shows **Intel CPU Tuning** instead. It uses the s
    Lowering limits (Quiet / Cool) always works. Raising them may not: the laptop's power mode keeps its own copy of PL1 / PL2 (HWiNFO calls it **Dynamic**) and the CPU obeys the lower one. M-Helper shows that cap as **(power mode cap)** and after Apply. For more power, set **Performance Mode** to **Extreme** first.
    - **HWiNFO looks unchanged?** HWiNFO reads PL1 / PL2 only when it starts. Restart HWiNFO to see the new values, or watch **CPU Package Power** under load.
    - Other tuning apps (ThrottleStop, Intel XTU) also write these limits. Run only one of them; M-Helper warns you if something changes your limits after you apply.
-6. **"Locked by the BIOS"?** Some MSI laptops lock these limits. You can usually unlock them in the MSI Advanced BIOS (press **Left Alt + Right Ctrl + Right Shift + F2** in the BIOS). To go back to factory limits, untick **Auto-apply** and reboot.
+6. **"Locked by the BIOS"?** Some MSI laptops lock these limits. You can usually unlock them in the MSI Advanced BIOS (press **Left Alt + Right Ctrl + Right Shift + F2** in the BIOS). To go back to factory limits, untick them and click **Apply**, or untick **Auto-apply** and reboot.
 
 ---
 
@@ -231,7 +231,7 @@ The **Desktop (floating)** tab of the same window turns on a small stats panel f
 - The NVIDIA GPU is read only after it has been awake for a few seconds (something else is using it); a sleeping GPU shows as *asleep* and is not woken.
 
 ### GPU tuning (NVIDIA)
-Click **GPU** on the main popup (shown only on laptops with an NVIDIA GPU): core and memory clock offsets, plus an optional maximum core clock. Settings are re-applied after a restart and a mode change. **Reset** goes back to stock.
+Click **GPU** on the main popup (shown only on laptops with an NVIDIA GPU): core and memory clock offsets, plus an optional maximum core clock. Settings are re-applied after a restart and a mode change; while the NVIDIA GPU sleeps M-Helper waits and applies them once something (a game) has kept it awake for a few seconds. **Reset** goes back to stock.
 
 **GPU Curve Lab card (bottom of the window):** GPU Curve Lab is a separate free app by the same author that finds the lowest stable voltage for each GPU clock and applies it (less heat and fan noise at the same speed). It comes in the release zip, in the `GpuCurveLab` folder. **Open GPU Curve Lab** starts it, or brings its window to the front. If it isn't found, the button says **Download GPU Curve Lab**: after you confirm, M-Helper downloads the latest release from GitHub, checks it against the release's SHA-256, saves it in a `GpuCurveLab` folder next to M-Helper and starts it. The card also shows the curve the lab saved, for example *Lab curve: 2722 MHz at 885 mV · reapplied at startup*. That line comes from the lab's saved settings, not a live reading. M-Helper's own updates never touch the lab; the lab updates itself.
 
@@ -314,3 +314,5 @@ You can also automate M-Helper from scripts, shortcuts, or PowerShell:
 ```
 
 `--fancurve` uses the curves you saved under **Fans + Power → Saved curves** (the name is not case-sensitive; quote names with spaces). If M-Helper is running in the tray, it gets the request and switches the curve itself, the same as picking it from the list (an open Fans + Power window closes). If it isn't running, the command applies the curve on its own. Either way the curve stays in use after a restart. Like every M-Helper command it needs administrator rights, so run it from an elevated prompt or a shortcut set to **Run as administrator**.
+
+`--mode` is remembered like a click on the mode button: M-Helper sets that mode again at its next start.

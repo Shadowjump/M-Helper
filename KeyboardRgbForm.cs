@@ -355,7 +355,13 @@ namespace MHelper
             // Arrow keys commit every step, and each apply saves to the keyboard's flash: apply once the keys rest.
             _speedCommit = new Timer { Interval = 400 };
             _speedCommit.Tick += delegate { _speedCommit.Stop(); if (!IsDisposed) ApplySpeed(_sliderSpeed.Value); };
-            FormClosed += delegate { _speedCommit.Dispose(); };
+            FormClosed += delegate
+            {
+                bool pending = _speedCommit.Enabled;   // moved right before closing: still applied
+                _speedCommit.Stop();
+                if (pending) ApplySpeed(_sliderSpeed.Value);
+                _speedCommit.Dispose();
+            };
             _sliderSpeed.ValueCommitted += delegate
             {
                 if (_suppressUi) return;
@@ -694,8 +700,8 @@ namespace MHelper
                 _btnBarOff = CreateButton(L.T("Off"), cpad, S(32), S(66), S(28));
                 _btnBarStatic = CreateButton(L.T("Static"), cpad + S(72), S(32), S(74), S(28));
                 _btnBarSync = CreateButton(L.T("Match Keyboard"), cpad + S(152), S(32), S(136), S(28));
-                _btnBarOff.Click += delegate { ApplyLightbarState(false, false, _barColor, _barBrightness); };
-                _btnBarStatic.Click += delegate { ApplyLightbarState(true, false, _barColor, _barBrightness > 0 ? _barBrightness : 100); };
+                _btnBarOff.Click += delegate { ApplyLightbarState(false, false, ShownBarColor, ShownBarBrightness); };
+                _btnBarStatic.Click += delegate { ApplyLightbarState(true, false, ShownBarColor, ShownBarBrightness > 0 ? ShownBarBrightness : 100); };
                 _btnBarSync.Click += delegate { ToggleLightbarSync(); };
                 _tips.SetToolTip(_btnBarSync, _barIsTouchpad ? L.T("Keep the touchpad light matched to the keyboard colour and brightness.") : L.T("Keep the front lightbar matched to the keyboard colour and brightness."));
                 cardBar.Controls.AddRange(new Control[] { _btnBarOff, _btnBarStatic, _btnBarSync });
@@ -717,7 +723,7 @@ namespace MHelper
                     b.FlatAppearance.BorderColor = BorderSubtle;
                     b.FlatAppearance.BorderSize = 1;
                     b.FlatAppearance.MouseOverBackColor = sw;
-                    b.Click += delegate { ApplyLightbarState(true, false, sw, _barBrightness > 0 ? _barBrightness : 100); };
+                    b.Click += delegate { ApplyLightbarState(true, false, sw, ShownBarBrightness > 0 ? ShownBarBrightness : 100); };
                     _barSwatches[i] = b;
                     cardBar.Controls.Add(b);
                 }
@@ -765,7 +771,7 @@ namespace MHelper
                 {
                     if (_suppressUi) return;
                     int v = _sliderBarBright.Value;
-                    ApplyLightbarState(v > 0, false, _barColor, v);
+                    ApplyLightbarState(v > 0, false, ShownBarColor, v);
                 };
                 cardBar.Controls.AddRange(new Control[] { _lblBarBrightVal, _sliderBarBright });
 
@@ -993,7 +999,13 @@ namespace MHelper
 
             _followCommit = new Timer { Interval = 400 };
             _followCommit.Tick += delegate { _followCommit.Stop(); if (!IsDisposed) ApplyFollow(); };
-            FormClosed += delegate { _followCommit.Dispose(); };
+            FormClosed += delegate
+            {
+                bool pending = _followCommit.Enabled;
+                _followCommit.Stop();
+                if (pending) ApplyFollow();
+                _followCommit.Dispose();
+            };
             foreach (ModernSlider sl in new[] { _sliderSwitch, _sliderSpeedMax, _sliderBrightMax })
                 sl.ValueCommitted += delegate { if (_suppressUi) return; _followCommit.Stop(); _followCommit.Start(); };
 
@@ -1373,14 +1385,39 @@ namespace MHelper
             return true;
         }
 
+        // What the light shows now: the keyboard's colour / brightness while it is matched, else its own. A button that ends
+        // the match starts from here, so the light does not jump back to an older colour of its own.
+        private Color ShownBarColor { get { return _barSync ? _color : _barColor; } }
+        private int ShownBarBrightness { get { return _barSync ? _brightness : _barBrightness; } }
+
+        /// <summary>The lighting was changed outside this window (hotkey, tray): show it, nothing is sent.</summary>
+        internal void ReloadLighting()
+        {
+            _speedCommit.Stop();
+            KeyboardRgbSettings s = _settings.GetRgbSettings();
+            _mode = s.Mode;
+            _color = FromRgb(s.ColorRgb);
+            _brightness = s.BrightnessPct;
+            _speed = s.SpeedPct;
+            if (_hasLightbar)
+            {
+                _barOn = s.LightbarOn;
+                _barSync = s.LightbarSync;
+                _barColor = FromRgb(s.LightbarColorRgb);
+                _barBrightness = s.LightbarBrightnessPct;
+                _barReapply = s.LightbarReapply;
+            }
+            RefreshUi();
+        }
+
         private void PickLightbarColor()
         {
             if (!_hasLightbar) return;
-            Color start = _barSync ? _color : _barColor;
+            Color start = ShownBarColor;
             using (var dlg = new ColorDialog { Color = start, FullOpen = true, AnyColor = true })
             {
                 if (dlg.ShowDialog(this) == DialogResult.OK)
-                    ApplyLightbarState(true, false, dlg.Color, _barBrightness > 0 ? _barBrightness : 100);
+                    ApplyLightbarState(true, false, dlg.Color, ShownBarBrightness > 0 ? ShownBarBrightness : 100);
             }
         }
 

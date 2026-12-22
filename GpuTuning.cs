@@ -457,23 +457,41 @@ namespace MHelper
             return File.Exists(b) ? b : null;
         }
 
-        // For MainForm: startup and after a performance-mode change. Quiet no-op unless enabled and the GPU is awake.
-        // May take a few seconds (nvidia-smi): call on a background thread.
-        public static void ApplySaved(AppSettings settings)
+        /// <summary>
+        /// Whether ApplySaved has something to do: the saved tuning ("Apply on startup"), or only a clock limit that was
+        /// removed while the GPU slept and may still be in the driver.
+        /// </summary>
+        public static bool HasSavedWork(AppSettings settings)
+        {
+            return settings.GetExtraBool(KeyEnabled, false) || OnlyLimitReset(settings);
+        }
+
+        private static bool OnlyLimitReset(AppSettings settings)
+        {
+            return !settings.GetExtraBool(KeyEnabled, false)
+                && settings.GetExtraBool(KeyLimitActive, false) && settings.GetExtraInt(KeyLimit, 0) <= 0;
+        }
+
+        // For MainForm: startup, after a performance-mode change, and once a sleeping GPU woke up. Quiet no-op unless
+        // enabled and the GPU is awake. May take a few seconds (nvidia-smi): call on a background thread.
+        // False = the GPU is asleep, so it is still to do (MainForm waits for the GPU then).
+        public static bool ApplySaved(AppSettings settings)
         {
             try
             {
-                if (settings == null || !settings.GetExtraBool(KeyEnabled, false)) return;
+                if (settings == null || !HasSavedWork(settings)) return true;
                 string lab;
-                if (CurveLabInUse(out lab)) return;   // the lab owns the GPU clocks: write nothing, change no setting
+                if (CurveLabInUse(out lab)) return true;   // the lab owns the GPU clocks: write nothing, change no setting
                 lock (Gate)
                 {
-                    if (!EnsureInit()) return;
+                    if (!EnsureInit()) return true;
                     int rc;
-                    if (!Awake(out rc)) return;
+                    if (!Awake(out rc)) return _gpu == IntPtr.Zero;   // zero = the driver lost it, not asleep
                 }
                 string err;
-                Apply(settings.GetExtraInt(KeyCore, 0), settings.GetExtraInt(KeyMem, 0), out err);
+                if (!OnlyLimitReset(settings)
+                    && !Apply(settings.GetExtraInt(KeyCore, 0), settings.GetExtraInt(KeyMem, 0), out err)
+                    && IsAsleepError(err)) return false;   // fell asleep in between
                 int limit = settings.GetExtraInt(KeyLimit, 0);
                 bool wasActive = settings.GetExtraBool(KeyLimitActive, false);
                 bool active;
@@ -484,14 +502,17 @@ namespace MHelper
                 }
                 if (limit > 0) SetClockLimit(limit, out err);
                 else if (active) SetClockLimit(null, out err);   // the limit was removed: -rgc (only when one was set)
+                else err = null;
+                bool asleep = IsAsleepError(err);
                 lock (Gate) { active = _limitActive; }
                 if (active != wasActive)
                 {
                     settings.SetExtra(KeyLimitActive, active ? "True" : null);
                     settings.Save(out err);
                 }
+                return !asleep;
             }
-            catch { }
+            catch { return true; }
         }
     }
 }

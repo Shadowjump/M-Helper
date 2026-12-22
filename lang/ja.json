@@ -898,5 +898,10 @@
   "Max CPU clock saved.": "CPU 最大クロックを保存しました。",
   "Windows did not accept the max CPU clock.": "Windows が CPU 最大クロックを受け付けませんでした。",
   "Wave and Cycle run a rainbow on this keyboard.": "このキーボードでは、ウェーブとサイクルは虹色で表示されます。",
-  "On this keyboard, brightness and colour follow the PC only with Static.": "このキーボードでは、明るさと色が PC に連動するのは「固定」のときだけです。"
+  "On this keyboard, brightness and colour follow the PC only with Static.": "このキーボードでは、明るさと色が PC に連動するのは「固定」のときだけです。",
+  "Your settings file could not be read, so these are the defaults. The old file is kept as {0}.": "設定ファイルを読み込めなかったため、既定値を使用しています。元のファイルは {0} として残します。",
+  "Windows did not delete the task. Delete \"M-Helper\" in Task Scheduler.": "Windows がタスクを削除しませんでした。タスク スケジューラで「M-Helper」を削除してください。",
+  "Unticked limits may stay on until you restart Windows.": "チェックを外した制限は、Windows を再起動するまで残ることがあります。",
+  "the laptop's own limits": "ノートPC本来の制限",
+  "Temp limit: back to {0}°C": "温度制限: {0}°C に戻しました"
 }

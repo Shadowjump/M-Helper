@@ -16,13 +16,15 @@ namespace MHelper
     /// a scheduled task). While M-Helper runs, the request goes to it over a named pipe that only Administrators and
     /// SYSTEM can open, and the running app applies the curve: it holds the settings in memory and would otherwise
     /// save over a change made behind its back. When M-Helper is not running, the command applies the curve itself.
-    /// The request only names a curve the user already saved; nothing else can be sent.
+    /// The request only names a curve the user already saved, or the performance mode "--mode" just set (to remember it);
+    /// nothing else can be sent.
     /// </summary>
     internal static class FanCurveCommand
     {
         private const string PipeName = "MHelper.Command.v1";
         private const int MaxLineBytes = 512;
         private const string CmdFanCurve = "fancurve";
+        private const string CmdModeSet = "modeset";   // "--mode set this one": the running app remembers it for the next start
 
         internal const string ReplyOk = "OK";
         internal const string ReplyNotFound = "NOTFOUND";
@@ -82,6 +84,18 @@ namespace MHelper
         /// </summary>
         internal static bool TrySendToRunning(string name, out string reply, out string message)
         {
+            return TrySend(CmdFanCurve, name, out reply, out message);
+        }
+
+        /// <summary>Tells a running M-Helper which mode --mode set. False when it did not take it.</summary>
+        internal static bool TryNoteMode(string mode)
+        {
+            string reply, message;
+            return TrySend(CmdModeSet, mode, out reply, out message) && reply == ReplyOk;
+        }
+
+        private static bool TrySend(string command, string argument, out string reply, out string message)
+        {
             reply = null;
             message = null;
             try
@@ -98,7 +112,7 @@ namespace MHelper
                         message = "A program without administrator rights answers on M-Helper's command pipe. Restart M-Helper and try again.";
                         return true;
                     }
-                    WriteLine(pipe, CmdFanCurve + "\t" + name);
+                    WriteLine(pipe, command + "\t" + argument);
                     string line = ReadLine(pipe, 20000);
                     if (line == null)
                     {
@@ -183,11 +197,13 @@ namespace MHelper
         internal sealed class Server : IDisposable
         {
             private readonly Func<string, string> _applyFanCurve;   // called on the pipe thread; returns "CODE\tmessage"
+            private readonly Func<string, string> _noteMode;        // same
             private volatile bool _stop;
             private volatile NamedPipeServerStream _current;
 
-            internal Server(Func<string, string> applyFanCurve)
+            internal Server(Func<string, string> applyFanCurve, Func<string, string> noteMode)
             {
+                _noteMode = noteMode;
                 _applyFanCurve = applyFanCurve;
                 var t = new Thread(Loop) { IsBackground = true, Name = "M-Helper command pipe" };
                 t.Start();
@@ -253,8 +269,13 @@ namespace MHelper
             {
                 if (request == null) return ReplyError + "\tBad request.";
                 int tab = request.IndexOf('\t');
-                if (tab <= 0 || !string.Equals(request.Substring(0, tab), CmdFanCurve, StringComparison.Ordinal))
-                    return ReplyError + "\tUnknown command.";
+                string command = tab > 0 ? request.Substring(0, tab) : "";
+                if (command == CmdModeSet)
+                {
+                    try { return _noteMode(request.Substring(tab + 1)); }
+                    catch (Exception ex) { return ReplyError + "\t" + ex.Message; }
+                }
+                if (command != CmdFanCurve) return ReplyError + "\tUnknown command.";
                 string name = AppSettings.CleanFanPresetName(request.Substring(tab + 1));
                 if (name.Length == 0) return ReplyError + "\tNo curve name.";
                 try { return _applyFanCurve(name); }

@@ -20,7 +20,17 @@ namespace MHelper
         /// <summary>True while a game profile is active or being swapped: per-mode swaps and battery/AC mode changes wait.</summary>
         private bool GameHoldsSettings { get { return Volatile.Read(ref _switchPending) > 0 || (_game != null && _game.GameActive); } }
 
-        private struct CpuTuneState { public bool Uv, Co, Limits, RyzenTemp; }
+        private struct CpuTuneState { public bool Uv, Co, Pl1, Pl2, IntelTemp, Tdp, RyzenTemp; }
+
+        /// <summary>
+        /// A limit that only a performance mode change resets was on before and is off now. Each one on its own: a profile
+        /// with just a temperature limit must not keep the power limit of the one before. (The Ryzen temperature limit is
+        /// not here: it survives a mode change and gets its normal value sent instead.)
+        /// </summary>
+        private static bool LimitDropped(CpuTuneState before, CpuTuneState now)
+        {
+            return (before.Pl1 && !now.Pl1) || (before.Pl2 && !now.Pl2) || (before.IntelTemp && !now.IntelTemp) || (before.Tdp && !now.Tdp);
+        }
 
         private CpuTuneState CpuNow()
         {
@@ -30,7 +40,7 @@ namespace MHelper
             {
                 Uv = i.UvEnabled,
                 Co = r.CoEnabled,
-                Limits = i.Pl1Enabled || i.Pl2Enabled || i.TempEnabled || r.TdpEnabled || r.TempEnabled,
+                Pl1 = i.Pl1Enabled, Pl2 = i.Pl2Enabled, IntelTemp = i.TempEnabled, Tdp = r.TdpEnabled,
                 RyzenTemp = r.TempEnabled
             };
         }
@@ -42,7 +52,7 @@ namespace MHelper
             {
                 Uv = b("IntelUvEnabled"),
                 Co = b("RyzenCoEnabled"),
-                Limits = b("IntelPl1Enabled") || b("IntelPl2Enabled") || b("IntelTempEnabled") || b("RyzenTdpEnabled") || b("RyzenTempEnabled"),
+                Pl1 = b("IntelPl1Enabled"), Pl2 = b("IntelPl2Enabled"), IntelTemp = b("IntelTempEnabled"), Tdp = b("RyzenTdpEnabled"),
                 RyzenTemp = b("RyzenTempEnabled")
             };
         }
@@ -68,6 +78,24 @@ namespace MHelper
             return ShiftMode.Unknown;
         }
 
+        /// <summary>
+        /// The mode to go back to after a game. Also Sport: no button here sets it, but some laptops start in it after a
+        /// power off, so it can be the everyday mode.
+        /// </summary>
+        private ShiftMode SavedEverydayShift()
+        {
+            string s = _settings.GetExtra(AppSettings.GameSavedPrefix + "Shift", "");
+            return s == "Sport" ? ShiftMode.Sport : ParseShift(s);
+        }
+
+        /// <summary>Sets the mode; Sport falls back to Balanced where the EC does not take it. The mode that was set.</summary>
+        private ShiftMode SetShiftOrBalanced(ShiftMode mode)
+        {
+            if (_acpi.SetShiftMode(mode) || mode != ShiftMode.Sport) return mode;
+            _acpi.SetShiftMode(ShiftMode.Balanced);
+            return ShiftMode.Balanced;
+        }
+
         /// <summary>Display name of a stored / parsed performance mode ("Eco", "Balanced", "Extreme"); other values unchanged.</summary>
         private static string GameShiftLabel(string s)
         {
@@ -76,6 +104,7 @@ namespace MHelper
                 case "Eco": return L.T("Eco");
                 case "Balanced": return L.T("Balanced");
                 case "Extreme": return L.T("Extreme");
+                case "Sport": return L.T("Sport");
                 case "Current mode": return L.T("Current mode");
                 default: return s;
             }
@@ -143,6 +172,7 @@ namespace MHelper
                 _settings.SetExtra(AppSettings.GameSavedPrefix + "Shift", cur != ShiftMode.Unknown ? cur.ToString() : "");
                 _settings.SetExtra(AppSettings.GameSavedPrefix + "CoolerBoost", cb);
                 _settings.SetExtra("Game.Active", true);
+                _gameShiftPick = ShiftMode.Unknown;
                 _settings.RestoreGameKeys(AppSettings.GameProfilePrefix);
                 string e; _settings.Save(out e);
 
@@ -170,7 +200,11 @@ namespace MHelper
                 if (Volatile.Read(ref _switchPending) == 0)
                 {
                     _settings.CaptureGameKeys(AppSettings.GameProfilePrefix);
-                    if (cur != ShiftMode.Unknown && cur != ShiftMode.Sport) _settings.SetExtra(AppSettings.GameProfilePrefix + "Shift", cur.ToString());
+                    // Ended by unplugging: some firmware changes the mode itself on battery, so take the user's own pick
+                    // during the game, if any, instead of what the EC shows now.
+                    bool onBattery = System.Windows.Forms.SystemInformation.PowerStatus.PowerLineStatus == System.Windows.Forms.PowerLineStatus.Offline;
+                    ShiftMode keep = onBattery ? _gameShiftPick : cur;
+                    if (keep != ShiftMode.Unknown && keep != ShiftMode.Sport) _settings.SetExtra(AppSettings.GameProfilePrefix + "Shift", keep.ToString());
                     _settings.SetExtra(AppSettings.GameProfilePrefix + "CoolerBoost", cb);
                 }
 
@@ -178,7 +212,7 @@ namespace MHelper
                 _settings.SetExtra("Game.Active", false);
                 string e; _settings.Save(out e);
 
-                ShiftMode target = ParseShift(_settings.GetExtra(AppSettings.GameSavedPrefix + "Shift", ""));
+                ShiftMode target = SavedEverydayShift();
                 bool tcb = _settings.GetExtraBool(AppSettings.GameSavedPrefix + "CoolerBoost", false);
                 SwitchProfile(before, cur, target, cb, tcb, fanWasOn, CatchUpPowerSource);
                 ShowOsd(true, target != ShiftMode.Unknown ? L.F("Game closed: back to {0}", GameShiftLabel(target.ToString())) : L.T("Game closed"), AccentGreen);
@@ -210,12 +244,12 @@ namespace MHelper
                         // send its TDP over them (ApplyModeProfileAsync below starts a new one if this profile has one).
                         // Always: the new profile's own TDP (if any) starts a new watch in ApplyModeProfileAsync below.
                         if (_smu != null) _smu.StopLimitWatch("stopped: Game mode profile switch");
-                        if (target != ShiftMode.Unknown && target != curMode) _acpi.SetShiftMode(target);
-                        else if (target != ShiftMode.Unknown && before.Limits && !now.Limits)
+                        if (target != ShiftMode.Unknown && target != curMode) SetShiftOrBalanced(target);
+                        else if (target != ShiftMode.Unknown && LimitDropped(before, now))
                         {
                             _acpi.SetShiftMode(target == ShiftMode.Balanced ? ShiftMode.Extreme : ShiftMode.Balanced);
                             Thread.Sleep(1500);
-                            _acpi.SetShiftMode(target);
+                            SetShiftOrBalanced(target);
                         }
                         if (targetCb != curCb) _acpi.SetCoolerBoost(targetCb);
                     }
@@ -268,7 +302,7 @@ namespace MHelper
             if (crashHadUv) before.Uv = true;
             if (crashHadCo) before.Co = true;
             bool fanWasOn = _settings.GetExtraBool(AppSettings.GameProfilePrefix + "CustomFanEnabled", false);
-            ShiftMode target = ParseShift(_settings.GetExtra(AppSettings.GameSavedPrefix + "Shift", ""));
+            ShiftMode target = SavedEverydayShift();
             bool tcb = _settings.GetExtraBool(AppSettings.GameSavedPrefix + "CoolerBoost", false);
             SwitchProfile(before, ReadShiftNow(), target, ReadCoolerBoostNow(), tcb, fanWasOn, CatchUpPowerSource);
             if (cpuCrash) SetStatus(L.T("PC crashed during a game: the game profile's CPU tuning was turned off."), true);
@@ -290,12 +324,21 @@ namespace MHelper
                     _settings.SetExtra("Game.Active", false);
                     string e; _settings.Save(out e);
                     CpuTuneState now = CpuNow();
-                    ShiftMode target = ParseShift(_settings.GetExtra(AppSettings.GameSavedPrefix + "Shift", ""));
+                    ShiftMode target = SavedEverydayShift();
                     if (_smu != null) _smu.StopLimitWatch("stopped: quit during a game");
                     UiCategorySettings cats = _settings.GetCategories();
-                    if (target != ShiftMode.Unknown && target != ReadShiftNow())
+                    bool sameMode = target == ReadShiftNow();
+                    // Same mode, but the game had a power limit the everyday settings don't: only a mode change resets it.
+                    // Not while Windows is shutting down (the limit ends with it, and there is little time).
+                    bool bounce = sameMode && target != ShiftMode.Unknown && !_windowsEnding && LimitDropped(before, now);
+                    if (bounce)
                     {
-                        _acpi.SetShiftMode(target);
+                        _acpi.SetShiftMode(target == ShiftMode.Balanced ? ShiftMode.Extreme : ShiftMode.Balanced);
+                        Thread.Sleep(1500);
+                    }
+                    if (target != ShiftMode.Unknown && (bounce || !sameMode))
+                    {
+                        SetShiftOrBalanced(target);
                         // The firmware writes its own fan table after a mode switch: ours goes on after it. Not while Windows
                         // is shutting down (it has little time; the firmware's own table is fine then).
                         if (!_windowsEnding) Thread.Sleep(1500);
@@ -308,7 +351,8 @@ namespace MHelper
                     if (ReadCoolerBoostNow() != wantCb) _acpi.SetCoolerBoost(wantCb);
                     if (cats.ShowRyzenTuning && RyzenSmuController.IsPawnIoInstalled())
                     {
-                        if (before.Uv && !now.Uv && _intel != null && _intel.IsCpuSupported) _intel.ApplyTuning(null, null, null, 0, 0);
+                        // The everyday limits, and the laptop's own where the game had one and they don't.
+                        if (!_windowsEnding && _intel != null && _intel.IsCpuSupported) _settings.ApplyIntelSettings(_intel, false);
                         if (before.Co && !now.Co && _smu != null && _smu.IsCpuSupported) _smu.ApplyTuning(0, null, null);
                         if (before.RyzenTemp && !now.RyzenTemp && _smu != null && _smu.IsCpuSupported) _smu.ApplyTuning(null, null, _smu.StockTempC);
                     }

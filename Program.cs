@@ -176,6 +176,41 @@ namespace MHelper
         }
 
         /// <summary>
+        /// --mode: M-Helper puts the last picked mode back when it starts, so this one has to be that pick. A running
+        /// M-Helper saves it itself (it would overwrite the file); otherwise it goes into the settings file here.
+        /// </summary>
+        private static bool RememberModeForNextStart(ShiftMode mode)
+        {
+            try
+            {
+                using (Mutex singleInstance = CreateOrOpenSingleInstanceMutex())
+                {
+                    bool owns = false;
+                    try { owns = singleInstance.WaitOne(0, false); }
+                    catch (AbandonedMutexException) { owns = true; }
+                    if (!owns) return FanCurveCommand.TryNoteMode(mode.ToString());
+                    try
+                    {
+                        // Read-only load, as for --fancurve: recovery after a crash is the app's job at its next start.
+                        using (var settings = AppSettings.LoadReadOnly())
+                        {
+                            if (settings.SettingsUnread) return false;
+                            if (!settings.LoadedFromFile) return true;   // M-Helper was never started: nothing to put back
+                            // Left on by a crash during a game: that recovery sets the mode itself.
+                            if (settings.NeedsStartupRecovery) return false;
+                            if (settings.GetExtra(AppSettings.KeyLastMode) == mode.ToString()) return true;
+                            settings.SetExtra(AppSettings.KeyLastMode, mode.ToString());
+                            string err;
+                            return settings.Save(out err);
+                        }
+                    }
+                    finally { try { singleInstance.ReleaseMutex(); } catch { } }
+                }
+            }
+            catch { return false; }
+        }
+
+        /// <summary>
         /// --fancurve [name] (GitHub #18). A running M-Helper gets the request over its command pipe and applies it
         /// itself (it keeps the settings in memory). Otherwise the curve is applied here while holding the
         /// single-instance lock, so M-Helper cannot start half-way through.
@@ -444,6 +479,7 @@ namespace MHelper
                     bool ok = acpi.SetShiftMode(m);
                     if (!ok) { Console.Error.WriteLine("ERROR: Failed to set performance mode."); return 1; }
                     Console.WriteLine("Performance mode set to " + m + ".");
+                    if (!RememberModeForNextStart(m)) Console.WriteLine("Note: not remembered for the next start of M-Helper.");
                     return 0;
                 }
 

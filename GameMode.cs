@@ -89,8 +89,7 @@ namespace MHelper
             if (want && _timer == null)
             {
                 _etwId = OvlEtwFps.Shared.Acquire();
-                if (_etwId == 0) { LastError = OvlEtwFps.Shared.Error; return; }
-                LastError = "";
+                LastError = OvlEtwFps.Shared.IsRunning ? "" : OvlEtwFps.Shared.Error;   // Drain keeps trying
                 _window.Clear(); _candidate = 0; _candidateSecs = 0;
                 _timer = new System.Windows.Forms.Timer { Interval = 1000 };
                 _timer.Tick += delegate { Tick(); };

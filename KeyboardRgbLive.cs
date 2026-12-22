@@ -130,6 +130,8 @@ namespace MHelper
                     _shownSpeed = -1; _shownBright = -1; _shownColor = -1; _shownColorStep = -1; _shownMode = -1; _shownReadings = "";
                     // After the startup re-send of a SteelSeries keyboard (1.5 s), which sends the saved lighting.
                     _holdUntilTick = Environment.TickCount + StartHoldMs;
+                    // Not 0: the tick count is negative from day 25 to 50 of uptime, and "4 s since the last send" never came.
+                    _lastSendTick = Environment.TickCount - MinSendGapMs;
                     _timer = new System.Threading.Timer(delegate { Tick(); }, null, 500, PollMs);
                     return;
                 }

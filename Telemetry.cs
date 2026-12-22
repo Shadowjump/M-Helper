@@ -60,14 +60,27 @@ namespace MHelper
         private int _nextId;
         private readonly object _refLk = new object();
 
-        /// <summary>Registers a consumer (starts the session if needed). Returns its id, or 0 when ETW can't start.</summary>
+        private const int RetryMs = 15000;
+        private int _startFailedAt;     // Environment.TickCount of the last failed start (under _refLk)
+
+        private bool TryStart()
+        {
+            bool ok = Start();
+            if (!ok) _startFailedAt = Environment.TickCount;
+            return ok;
+        }
+
+        /// <summary>
+        /// Registers a consumer (starts the session if needed) and returns its id. When ETW can't start now (see IsRunning /
+        /// Error), the consumer stays registered and Drain tries again every 15 s.
+        /// </summary>
         public int Acquire()
         {
             lock (_refLk)
             {
                 int id;
                 lock (_lk) { id = ++_nextId; _consumers[id] = new Dictionary<uint, int>(); }
-                if (!_running && !Start()) { lock (_lk) _consumers.Remove(id); return 0; }
+                if (!_running) TryStart();
                 return id;
             }
         }
@@ -296,14 +309,18 @@ namespace MHelper
         /// <summary>Presents per pid since this consumer's last Drain.</summary>
         public Dictionary<uint, int> Drain(int id)
         {
-            // Someone stopped our session from outside (e.g. a second copy of the app): start it again.
+            // Someone stopped our session from outside (e.g. a second copy of the app): start it again. A start that
+            // failed is tried again too, or the FPS and Game mode would stay dead until a settings change.
             Thread t = _thread;
-            if (_running && t != null && !t.IsAlive)
+            if (id != 0 && (!_running || (t != null && !t.IsAlive)))
             {
                 lock (_refLk)
                 {
                     t = _thread;
-                    if (_running && t != null && !t.IsAlive) { Cleanup(false); Start(); }
+                    bool wanted;
+                    lock (_lk) wanted = _consumers.ContainsKey(id);
+                    if (_running && t != null && !t.IsAlive) { Cleanup(false); TryStart(); }
+                    else if (!_running && wanted && unchecked((uint)(Environment.TickCount - _startFailedAt)) >= RetryMs) TryStart();
                 }
             }
             lock (_lk)
@@ -738,6 +755,7 @@ namespace MHelper
 
         private sealed class Win { public double Dt; public Dictionary<uint, int> Counts; }
 
+        private readonly object _gate = new object();   // Sample runs on a background thread, the rest on the UI thread
         private readonly OvlEtwFps _etw = OvlEtwFps.Shared;
         private int _etwId;
         // One probe for the whole process: nvmlInit / nvmlShutdown are reference-counted inside nvml.dll, and a sampler
@@ -776,7 +794,9 @@ namespace MHelper
         public bool EtwRunning { get { return _etw.IsRunning; } }
 
         /// <summary>FPS / game detection (ETW) only while the in-game overlay runs.</summary>
-        public void SetWantFps(bool want)
+        public void SetWantFps(bool want) { lock (_gate) SetWantFpsLocked(want); }
+
+        private void SetWantFpsLocked(bool want)
         {
             if (want == _wantFps) return;
             _wantFps = want;
@@ -785,7 +805,9 @@ namespace MHelper
             else { _etw.TimesWanted = false; _etw.Release(_etwId); _etwId = 0; _win.Clear(); }
         }
 
-        public void Start()
+        public void Start() { lock (_gate) StartLocked(); }
+
+        private void StartLocked()
         {
             if (_started) return;
             _started = true;
@@ -797,7 +819,9 @@ namespace MHelper
             _last = 0;
         }
 
-        public void Stop()
+        public void Stop() { lock (_gate) StopLocked(); }
+
+        private void StopLocked()
         {
             if (!_started) return;
             _started = false;
@@ -836,7 +860,10 @@ namespace MHelper
 
         private bool IsIgnored(uint pid) { return pid == _self || Array.IndexOf(ShellProcs, NameOf(pid)) >= 0; }
 
-        public OvlSnapshot Sample()
+        /// <summary>Takes one reading (a few ms, more when a driver is slow): called on a background thread.</summary>
+        public OvlSnapshot Sample() { lock (_gate) return SampleLocked(); }
+
+        private OvlSnapshot SampleLocked()
         {
             OvlSnapshot s = new OvlSnapshot();
             if (!_started) return s;

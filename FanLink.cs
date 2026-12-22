@@ -70,14 +70,15 @@ namespace MHelper
         /// <summary>Runs the check (blocking, ~15 s, call off the UI thread) and puts the fans back as they were.</summary>
         private static int _checkBusy;   // one check at a time, also from a reopened Fans + Power window
 
-        public static FanLinkState Check(MsiAcpi acpi, Action<int> secondsLeft, out string message)
+        /// <param name="testStarts">Gets the state to go back to (UndoInterruptedCheck) right before the test speeds are written.</param>
+        public static FanLinkState Check(MsiAcpi acpi, Action<int> secondsLeft, Action<string> testStarts, out string message)
         {
             if (Interlocked.CompareExchange(ref _checkBusy, 1, 0) != 0) { message = L.T("Checking the fans"); return FanLinkState.Unknown; }
-            try { return CheckOnce(acpi, secondsLeft, out message); }
+            try { return CheckOnce(acpi, secondsLeft, testStarts, out message); }
             finally { Volatile.Write(ref _checkBusy, 0); }
         }
 
-        private static FanLinkState CheckOnce(MsiAcpi acpi, Action<int> secondsLeft, out string message)
+        private static FanLinkState CheckOnce(MsiAcpi acpi, Action<int> secondsLeft, Action<string> testStarts, out string message)
         {
             message = "";
             if (acpi == null || !acpi.CanWrite) { message = L.T("EC writes are locked."); return FanLinkState.Unknown; }
@@ -95,6 +96,7 @@ namespace MHelper
             CheckRunning = true;
             try
             {
+                if (testStarts != null) testStarts((int)mode + ";" + Join(before.CpuSpeeds) + ";" + Join(before.GpuSpeeds));
                 FanApplyResult r = acpi.ApplyCustomFanSpeeds(Flat(20), Flat(100));
                 if (!r.Ok) { message = r.Message; return FanLinkState.Unknown; }
                 for (int s = CheckSeconds; s > 0; s--)
@@ -138,6 +140,43 @@ namespace MHelper
                        : st == FanLinkState.Linked ? L.T("Your fans are linked by the firmware, so one slider controls both.")
                        : L.T("The GPU fan barely sped up. Try again when the laptop is cool and quiet."));
             return st;
+        }
+
+        /// <summary>Fan mode and tables from before a running check ("mode;7 CPU speeds;7 GPU speeds"); removed when it ends.</summary>
+        public const string KeyCheckBefore = "Fan.CheckBefore";
+
+        private static string Join(int[] a)
+        {
+            return string.Join(",", Array.ConvertAll(a, v => v.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        }
+
+        private static bool Split(string s, out int[] a)
+        {
+            string[] p = s.Split(',');
+            a = new int[7];
+            if (p.Length != 7) return false;
+            for (int i = 0; i < 7; i++)
+                if (!int.TryParse(p[i], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out a[i]) || a[i] < 0 || a[i] > 255) return false;
+            return true;
+        }
+
+        /// <summary>
+        /// Puts back what a check saved, only while its test speeds are still what the EC runs (a restart or the firmware may
+        /// have replaced them). True when nothing had to be done or it worked.
+        /// </summary>
+        public static bool UndoInterruptedCheck(MsiAcpi acpi, string saved)
+        {
+            string[] p = saved.Split(';');
+            int mode;
+            int[] cpu, gpu;
+            if (p.Length != 3 || !int.TryParse(p[0], out mode) || !Split(p[1], out cpu) || !Split(p[2], out gpu)) return true;
+            byte? now = acpi.ReadEc(MsiAcpi.RegFanMode);
+            FanTables t;
+            if (!now.HasValue || now.Value != (byte)FanMode.Advanced || !acpi.TryReadFanTables(out t)) return true;
+            int[] testCpu = acpi.FanSpeedsAsWritten(Flat(20)), testGpu = acpi.FanSpeedsAsWritten(Flat(100));
+            for (int i = 0; i < 7; i++) if (t.CpuSpeeds[i] != testCpu[i] || t.GpuSpeeds[i] != testGpu[i]) return true;
+            if (mode == (int)FanMode.Advanced) return acpi.ApplyCustomFanSpeeds(cpu, gpu).Ok;
+            return acpi.RestoreAutoFanMode(mode == (int)FanMode.Silent ? FanMode.Silent : FanMode.Auto, cpu, gpu);
         }
 
         public static int[] Flat(int v)

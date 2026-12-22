@@ -16,6 +16,7 @@ namespace MHelper
         private int _modeWatchBusy;
         private FanFollowHotter _fanFollow;
         private KeyboardRgbLive _rgbLive;
+        private ShiftMode _gameShiftPick = ShiftMode.Unknown;   // mode the user picked during the running game
         private bool _powerModeDeferred;       // a battery / plugged-in mode was skipped while a game held the settings
 
         internal const string KeyAutoEnabled = "Auto.Enabled";
@@ -35,7 +36,7 @@ namespace MHelper
 
             // Startup: put the laptop in the state chosen for the current power source.
             var t = new System.Windows.Forms.Timer { Interval = 1500 };
-            t.Tick += delegate { t.Stop(); t.Dispose(); if (IsDisposed) return; CheckPowerSource(true); ApplyGpuTuningAsync(0); };
+            t.Tick += delegate { t.Stop(); t.Dispose(); if (IsDisposed) return; CheckPowerSourceAtStartup(); ApplyGpuTuningAsync(0); };
             t.Start();
         }
 
@@ -58,7 +59,8 @@ namespace MHelper
         /// <summary>Remembers a mode the user picked (button / hotkey). Not during a game: that one belongs to the game profile.</summary>
         private void RememberShiftMode(ShiftMode mode)
         {
-            if (GameHoldsSettings || ParseShift(mode.ToString()) == ShiftMode.Unknown) return;
+            if (ParseShift(mode.ToString()) == ShiftMode.Unknown) return;
+            if (GameHoldsSettings) { _gameShiftPick = mode; return; }
             if (_settings.GetExtra(AppSettings.KeyLastMode) == mode.ToString()) return;
             _settings.SetExtra(AppSettings.KeyLastMode, mode.ToString());
             string e; _settings.Save(out e);
@@ -119,6 +121,7 @@ namespace MHelper
         private void DisposePowerFeatures()
         {
             EndGameOnExit();
+            StopGpuWait();
             if (_modeWatch != null) { _modeWatch.Stop(); _modeWatch.Dispose(); _modeWatch = null; }
             DisposeOverlay();
             if (_fanFollow != null) { try { _fanFollow.Dispose(); } catch { } _fanFollow = null; }
@@ -209,11 +212,23 @@ namespace MHelper
             string e; _settings.Save(out e);
         }
 
+        /// <summary>
+        /// A fan write M-Helper does by itself (startup, resume, a mode or profile change). Both fan writes turn Cooler
+        /// Boost off, so if it is on now (or forced), it goes back on afterwards. Not for a curve the user applies: there it
+        /// has to go off, or the curve would not run.
+        /// </summary>
+        private bool WriteFansKeepingCoolerBoost(Func<bool> write, bool force = false)
+        {
+            bool boost = force || ReadCoolerBoostNow();
+            bool ok = write();
+            if (boost) _acpi.SetCoolerBoost(true);
+            return ok;
+        }
+
         // Applies the (just restored) fan curve + CPU limits after the firmware has settled into the new mode.
         // was: the CPU settings of the mode just left. The mode switch itself resets the power limit; CO and the
         // temperature limit stay, so a box on there and off here sends the normal value.
-        // keepCoolerBoost: the caller turned Cooler Boost on for this profile. Both fan writes below turn it off, so it
-        // goes back on after them.
+        // keepCoolerBoost: the caller turned Cooler Boost on for this profile.
         private void ApplyModeProfileAsync(bool fanWasOn, RyzenSnapshotSettings was, bool keepCoolerBoost = false)
         {
             UiCategorySettings cats = _settings.GetCategories();
@@ -227,30 +242,23 @@ namespace MHelper
                     if (_acpi != null && _acpi.CanWrite)
                     {
                         CustomFanSettings fs = _settings.GetCustomFanSettings();
-                        bool wrote = false;
                         if (fs.Enabled && cats.ShowCustomFanCurves && fs.CpuSpeeds != null && fs.GpuSpeeds != null)
-                        { _acpi.ApplyCustomFanSpeeds(fs.CpuSpeeds, fs.GpuSpeeds); wrote = true; }
+                            WriteFansKeepingCoolerBoost(() => _acpi.ApplyCustomFanSpeeds(fs.CpuSpeeds, fs.GpuSpeeds).Ok, keepCoolerBoost);
                         else if (fanWasOn)
-                        { _acpi.RestoreAutoFanMode(FanMode.Auto); wrote = true; }
-                        if (wrote && keepCoolerBoost) _acpi.SetCoolerBoost(true);
+                            WriteFansKeepingCoolerBoost(() => _acpi.RestoreAutoFanMode(FanMode.Auto), keepCoolerBoost);
                     }
 
                     if (cats.ShowRyzenTuning && RyzenSmuController.IsPawnIoInstalled())
                     {
                         if (_intel != null && _intel.IsCpuSupported)
                         {
-                            IntelSnapshotSettings i = _settings.GetIntelSnapshot();
-                            if (i.Pl1Enabled || i.Pl2Enabled || i.TempEnabled || i.UvEnabled)
-                                _settings.ApplyIntelWithCrashGuard(_intel,
-                                    i.Pl1Enabled ? (int?)i.Pl1Watts : null,
-                                    i.Pl2Enabled ? (int?)i.Pl2Watts : null,
-                                    i.TempEnabled ? (int?)i.TempLimitC : null,
-                                    i.UvEnabled ? (int?)i.UvMv : null,
-                                    i.UvEnabled ? (int?)i.UvCacheMv : null);
+                            _settings.ApplyIntelSettings(_intel, true);
                         }
                         else if (_smu != null && _smu.IsCpuSupported)
                         {
                             RyzenSnapshotSettings r = _settings.GetSnapshot();
+                            // It crashed the PC: not sent again until the user presses Apply.
+                            if (_settings.CpuTuneHeld) r.CoEnabled = r.TdpEnabled = r.TempEnabled = false;
                             bool undoCo = was != null && was.CoEnabled && !r.CoEnabled;
                             bool undoTemp = was != null && was.TempEnabled && !r.TempEnabled;
                             if (r.CoEnabled || r.TdpEnabled || r.TempEnabled || undoCo || undoTemp)
@@ -271,6 +279,70 @@ namespace MHelper
         }
 
         // ---- Battery / plugged in ----
+
+        /// <summary>
+        /// The rule's mode is normally set already (RestoreModeAtStartup). If the EC is in another one by now, setting it wipes
+        /// the CPU limits and the fan curve that went on in the meantime: send them again after it has settled.
+        /// </summary>
+        private void CheckPowerSourceAtStartup()
+        {
+            ShiftMode want = GameHoldsSettings ? ShiftMode.Unknown : PowerRuleMode();
+            bool switches = want != ShiftMode.Unknown && _acpi != null && _acpi.CanWrite && ReadShiftNow() != want;
+            CheckPowerSource(true);
+            if (switches) ScheduleAutoApplies(2000);
+        }
+
+        // ---- Performance mode across sleep / hibernate ----
+
+        private const int ResumeEcMs = 1500;                     // the EC needs a moment after waking up
+        private ShiftMode _shiftAtSleep = ShiftMode.Unknown;     // written and read on the SystemEvents thread
+        private PowerLineStatus _acAtSleep = PowerLineStatus.Unknown;
+
+        private void NoteModeBeforeSleep()
+        {
+            // During a game the game profile is re-applied instead (OnResumeGame).
+            bool can = !GameHoldsSettings && _acpi != null && _acpi.CanWrite && _settings.GetCategories().ShowPerformanceModes;
+            _shiftAtSleep = can ? ReadShiftNow() : ShiftMode.Unknown;
+            _acAtSleep = SystemInformation.PowerStatus.PowerLineStatus;
+        }
+
+        /// <summary>
+        /// Some firmware wakes up in its own mode. Puts the one from before the sleep back (the battery / plugged-in rule's if
+        /// the charger was connected or removed meanwhile), then the auto-applied CPU limits and fan curve: a mode switch would reset those.
+        /// </summary>
+        private void RestoreAfterSleep()
+        {
+            ShiftMode want = _shiftAtSleep;
+            _shiftAtSleep = ShiftMode.Unknown;
+            PowerLineStatus acBefore = _acAtSleep;
+            // Keeps the per-mode watcher from taking the firmware's mode for a switch by the user.
+            if (want != ShiftMode.Unknown) Interlocked.Exchange(ref MsiAcpi.ModeCycleQuietUntil, DateTime.UtcNow.AddMilliseconds(ResumeEcMs + 3000).Ticks);
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                bool switched = false;
+                try
+                {
+                    Thread.Sleep(ResumeEcMs);
+                    if (IsDisposed) return;
+                    // Same power source: a mode picked by hand stays, as it does without a sleep.
+                    ShiftMode rule = acBefore != PowerLineStatus.Unknown && SystemInformation.PowerStatus.PowerLineStatus != acBefore ? PowerRuleMode() : ShiftMode.Unknown;
+                    if (rule != ShiftMode.Unknown) want = rule;
+                    else if (SystemTuning.IsMsiHotkeyServiceRunning()) want = ShiftMode.Unknown;   // MSI Center sets its own mode
+                    if (want != ShiftMode.Unknown && !GameHoldsSettings && _acpi != null && _acpi.CanWrite)
+                    {
+                        ShiftMode now = ReadShiftNow();
+                        if (now != ShiftMode.Unknown && now != want)
+                        {
+                            switched = _acpi.SetShiftMode(want);
+                            if (!switched) { Thread.Sleep(200); switched = _acpi.SetShiftMode(want); }
+                            if (IsHandleCreated) BeginInvoke((Action)(() => { RefreshHardwareStateAsync(false); if (switched) ApplyGpuTuningAsync(2000); }));
+                        }
+                    }
+                }
+                catch { }
+                if (!IsDisposed) ScheduleAutoApplies(switched ? 2000 : 1000);
+            });
+        }
 
         private void CheckPowerSource(bool force)
         {

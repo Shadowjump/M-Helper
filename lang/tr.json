@@ -898,5 +898,10 @@
   "Max CPU clock saved.": "Maks. CPU hızı kaydedildi.",
   "Windows did not accept the max CPU clock.": "Windows maks. CPU hızını kabul etmedi.",
   "Wave and Cycle run a rainbow on this keyboard.": "Dalga ve Döngü bu klavyede gökkuşağı gösterir.",
-  "On this keyboard, brightness and colour follow the PC only with Static.": "Bu klavyede parlaklık ve renk yalnızca “Sabit” modunda PC'yi izler."
+  "On this keyboard, brightness and colour follow the PC only with Static.": "Bu klavyede parlaklık ve renk yalnızca “Sabit” modunda PC'yi izler.",
+  "Your settings file could not be read, so these are the defaults. The old file is kept as {0}.": "Ayar dosyası okunamadı, bu yüzden varsayılanlar kullanılıyor. Eski dosya {0} olarak saklanır.",
+  "Windows did not delete the task. Delete \"M-Helper\" in Task Scheduler.": "Windows görevi silmedi. Görev Zamanlayıcı'da \"M-Helper\" görevini silin.",
+  "Unticked limits may stay on until you restart Windows.": "İşareti kaldırılan sınırlar, Windows yeniden başlatılana kadar etkin kalabilir.",
+  "the laptop's own limits": "dizüstünün kendi sınırları",
+  "Temp limit: back to {0}°C": "Sıcaklık sınırı: {0}°C değerine döndü"
 }

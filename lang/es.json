@@ -898,5 +898,10 @@
   "Max CPU clock saved.": "Reloj máx. de CPU guardado.",
   "Windows did not accept the max CPU clock.": "Windows no aceptó el reloj máx. de CPU.",
   "Wave and Cycle run a rainbow on this keyboard.": "Onda y Ciclo muestran un arcoíris en este teclado.",
-  "On this keyboard, brightness and colour follow the PC only with Static.": "En este teclado, el brillo y el color siguen al PC solo con «Fijo»."
+  "On this keyboard, brightness and colour follow the PC only with Static.": "En este teclado, el brillo y el color siguen al PC solo con «Fijo».",
+  "Your settings file could not be read, so these are the defaults. The old file is kept as {0}.": "No se pudo leer el archivo de ajustes, así que se usan los valores predeterminados. El archivo anterior se guarda como {0}.",
+  "Windows did not delete the task. Delete \"M-Helper\" in Task Scheduler.": "Windows no eliminó la tarea. Elimina «M-Helper» en el Programador de tareas.",
+  "Unticked limits may stay on until you restart Windows.": "Los límites desmarcados pueden seguir activos hasta que reinicies Windows.",
+  "the laptop's own limits": "los límites propios del portátil",
+  "Temp limit: back to {0}°C": "Límite de temperatura: vuelve a {0}°C"
 }

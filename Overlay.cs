@@ -1163,6 +1163,7 @@ namespace MHelper
             _timer.Tick += delegate { DoTick(); };
             _timer.Start();
             _tick = 0;
+            _runId++;
             _running = true;
         }
 
@@ -1177,9 +1178,17 @@ namespace MHelper
 
         private static bool AnyGpuItem(OvlConfig c) { foreach (int i in c.Order[OvlConfig.RowGpu]) if (c.On[i]) return true; return false; }
 
+        private sealed class Reading { public OvlSnapshot S; public int? CpuTemp; public double? CpuPower; }
+
+        private volatile bool _reading;   // a reading is under way on a background thread
+        private bool _tickAgain;          // asked for meanwhile (settings changed)
+        private int _runId;               // a reading of an earlier run is thrown away
+
+        // Reads in the background and draws on the UI thread: a slow sensor must not make M-Helper's windows stutter.
         private void DoTick()
         {
             if (!_running || _cfg == null || _dcfg == null) return;
+            if (_reading) { _tickAgain = true; return; }
             try
             {
                 OvlConfig c = _cfg, d = _dcfg;
@@ -1187,11 +1196,52 @@ namespace MHelper
                 _sampler.DeskGpu = deskOn && AnyGpuItem(d);
                 _sampler.GameGpu = gameOn && AnyGpuItem(c);
                 _sampler.WantGpuVolt = (gameOn && c.On[OvlConfig.ItemGpuVolt]) || (deskOn && d.On[OvlConfig.ItemGpuVolt]);
-                OvlSnapshot s = _sampler.Sample();
-                int? ct = null; double? cp = null;
-                if (_cpuTempC != null && ((gameOn && c.On[1]) || (deskOn && d.On[1]))) { try { ct = _cpuTempC(); } catch { } }
-                if (_cpuPowerW != null && ((gameOn && c.On[2]) || (deskOn && d.On[2]))) { try { cp = _cpuPowerW(); } catch { } }
-                if (!cp.HasValue) cp = s.CpuPowerW;
+                bool wantTemp = (gameOn && c.On[1]) || (deskOn && d.On[1]), wantPower = (gameOn && c.On[2]) || (deskOn && d.On[2]);
+                OvlSampler sampler = _sampler;
+                System.Threading.SynchronizationContext ui = System.Threading.SynchronizationContext.Current;
+                if (ui == null) { Draw(Read(sampler, wantTemp, wantPower)); return; }
+
+                int run = _runId;
+                _tickAgain = false;
+                _reading = true;
+                System.Threading.ThreadPool.QueueUserWorkItem(delegate
+                {
+                    Reading r = null;
+                    try { r = Read(sampler, wantTemp, wantPower); } catch { }
+                    try
+                    {
+                        ui.Post(delegate
+                        {
+                            _reading = false;
+                            if (_disposed || !_running) return;
+                            if (r != null && run == _runId) Draw(r);
+                            if (_tickAgain) DoTick();
+                        }, null);
+                    }
+                    catch { _reading = false; }
+                });
+            }
+            catch { }
+        }
+
+        private Reading Read(OvlSampler sampler, bool wantTemp, bool wantPower)
+        {
+            var r = new Reading { S = sampler.Sample() };
+            if (_cpuTempC != null && wantTemp) { try { r.CpuTemp = _cpuTempC(); } catch { } }
+            if (_cpuPowerW != null && wantPower) { try { r.CpuPower = _cpuPowerW(); } catch { } }
+            if (!r.CpuPower.HasValue) r.CpuPower = r.S.CpuPowerW;
+            return r;
+        }
+
+        private void Draw(Reading reading)
+        {
+            try
+            {
+                OvlConfig c = _cfg, d = _dcfg;
+                bool gameOn = _win != null, deskOn = _desk != null;
+                OvlSnapshot s = reading.S;
+                int? ct = reading.CpuTemp;
+                double? cp = reading.CpuPower;
 
                 bool gameDrawn = false;
                 if (gameOn)

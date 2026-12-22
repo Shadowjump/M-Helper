@@ -898,5 +898,10 @@
   "Max CPU clock saved.": "Макс. частота CPU сохранена.",
   "Windows did not accept the max CPU clock.": "Windows не принял макс. частоту CPU.",
   "Wave and Cycle run a rainbow on this keyboard.": "«Волна» и «Цикл» на этой клавиатуре показывают радугу.",
-  "On this keyboard, brightness and colour follow the PC only with Static.": "На этой клавиатуре яркость и цвет следуют за ПК только в режиме «Статика»."
+  "On this keyboard, brightness and colour follow the PC only with Static.": "На этой клавиатуре яркость и цвет следуют за ПК только в режиме «Статика».",
+  "Your settings file could not be read, so these are the defaults. The old file is kept as {0}.": "Не удалось прочитать файл настроек, поэтому действуют значения по умолчанию. Старый файл сохраняется как {0}.",
+  "Windows did not delete the task. Delete \"M-Helper\" in Task Scheduler.": "Windows не удалила задачу. Удалите «M-Helper» в Планировщике заданий.",
+  "Unticked limits may stay on until you restart Windows.": "Снятые лимиты могут действовать до перезагрузки Windows.",
+  "the laptop's own limits": "заводские лимиты ноутбука",
+  "Temp limit: back to {0}°C": "Лимит температуры: снова {0}°C"
 }

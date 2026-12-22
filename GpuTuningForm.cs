@@ -21,7 +21,7 @@ namespace MHelper
         private static readonly Color AccentAmber = Color.FromArgb(245, 158, 11);
 
         private readonly AppSettings _settings;
-        private readonly Action _onChanged;
+        private readonly Action _onAsleep;   // Apply found the GPU asleep: MainForm sends the saved values once it wakes
         private readonly float _dpi;
         private readonly ToolTip _tips = new ToolTip();
 
@@ -34,11 +34,11 @@ namespace MHelper
 
         private int S(int px) { return (int)Math.Round(px * _dpi); }
 
-        public GpuTuningForm(AppSettings settings, Action onChanged)
+        public GpuTuningForm(AppSettings settings, Action onAsleep)
         {
             UiFit.Hook(this);
             _settings = settings;
-            _onChanged = onChanged;
+            _onAsleep = onAsleep;
 
             AutoScaleMode = AutoScaleMode.None;
             _dpi = UiDpi.GetScale(this);
@@ -380,7 +380,6 @@ namespace MHelper
             _settings.SetExtra(GpuTuning.KeyLimit, _chkLimit.Checked ? _sLimit.Value : 0);
             string err;
             if (!_settings.Save(out err)) SetStatus(L.F("Could not save: {0}", err), true);
-            if (_onChanged != null) _onChanged();
         }
 
         private void SetBusy(bool busy)
@@ -416,6 +415,7 @@ namespace MHelper
                 bool ok1 = GpuTuning.Apply(core, mem, out e1);
                 // Always set or clear the limit (null = -rgc), even if the offsets failed: else a removed cap stays on.
                 bool ok2 = GpuTuning.SetClockLimit(limit, out e2);
+                if (_onAsleep != null && ((!ok1 && GpuTuning.IsAsleepError(e1)) || (!ok2 && GpuTuning.IsAsleepError(e2)))) _onAsleep();
                 string msg; bool warn;
                 if (!ok1 && GpuTuning.IsAsleepError(e1))
                 {

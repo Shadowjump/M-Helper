@@ -993,11 +993,15 @@ namespace MHelper
                 }
             }
 
+            if (_settings.SettingsUnread)
+                SetStatus(L.F("Your settings file could not be read, so these are the defaults. The old file is kept as {0}.", AppSettings.SettingsFileName + AppSettings.UnreadCopySuffix), true);
+
             CustomFanSettings initFans = _settings.GetCustomFanSettings();
             if (initFans.Enabled && initCats.ShowCustomFanCurves && _acpi != null && _acpi.CanWrite)
             {
                 ScheduleAutoApplyCustomFan(tuneDelayMs);
             }
+            ScheduleFanCheckCleanup(tuneDelayMs);
             ScheduleReapplyFnWinSwap(500);
             ScheduleReapplyKeyboardRgb(1500);
 
@@ -1032,6 +1036,21 @@ namespace MHelper
             return text.Length > 63 ? text.Substring(0, 63) : text;
         }
 
+        /// <summary>Sends the auto-applied CPU limits and the custom fan curve again (after a wake-up, or a mode switch that reset them).</summary>
+        private void ScheduleAutoApplies(int delayMs)
+        {
+            RyzenSnapshotSettings snap = _settings.GetSnapshot();
+            UiCategorySettings cats = _settings.GetCategories();
+            if (snap.AutoApplyOnStartup && cats.ShowRyzenTuning && _smu != null && _smu.IsCpuSupported)
+                ScheduleAutoApplyRyzen(delayMs);
+            IntelSnapshotSettings intelSnap = _settings.GetIntelSnapshot();
+            if (intelSnap.AutoApplyOnStartup && cats.ShowRyzenTuning && _intel != null && _intel.IsCpuSupported)
+                ScheduleAutoApplyIntel(delayMs);
+            CustomFanSettings fanSnap = _settings.GetCustomFanSettings();
+            if (fanSnap.Enabled && cats.ShowCustomFanCurves && _acpi != null && _acpi.CanWrite)
+                ScheduleAutoApplyCustomFan(delayMs);
+        }
+
         private void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
         {
             if (e.Mode == PowerModes.StatusChange)
@@ -1043,27 +1062,13 @@ namespace MHelper
             {
                 // The firmware puts its own limits back across sleep; auto-apply on resume starts a new watch if wanted.
                 if (_smu != null) _smu.StopLimitWatch("stopped: sleep");
+                NoteModeBeforeSleep();
                 return;
             }
             if (e.Mode == PowerModes.Resume)
             {
                 try { BeginInvoke((Action)OnResumeGame); } catch { }
-                RyzenSnapshotSettings snap = _settings.GetSnapshot();
-                UiCategorySettings cats = _settings.GetCategories();
-                if (snap.AutoApplyOnStartup && cats.ShowRyzenTuning && _smu != null && _smu.IsCpuSupported)
-                {
-                    ScheduleAutoApplyRyzen(2500);
-                }
-                IntelSnapshotSettings intelSnap = _settings.GetIntelSnapshot();
-                if (intelSnap.AutoApplyOnStartup && cats.ShowRyzenTuning && _intel != null && _intel.IsCpuSupported)
-                {
-                    ScheduleAutoApplyIntel(2500);
-                }
-                CustomFanSettings fanSnap = _settings.GetCustomFanSettings();
-                if (fanSnap.Enabled && cats.ShowCustomFanCurves && _acpi != null && _acpi.CanWrite)
-                {
-                    ScheduleAutoApplyCustomFan(2500);
-                }
+                RestoreAfterSleep();   // the mode, then the CPU limits and the fan curve
                 ScheduleReapplyFnWinSwap(2500);
                 ScheduleReapplyKeyboardRgb(2500);
                 if (_rgbLive != null) _rgbLive.Resend(6000);   // after the SteelSeries re-send above and its retries
@@ -1160,6 +1165,28 @@ namespace MHelper
             });
         }
 
+        /// <summary>M-Helper ended in the middle of a fan check: takes the check's test speeds out of the EC again.</summary>
+        private void ScheduleFanCheckCleanup(int delayMs)
+        {
+            string saved = _settings.GetExtra(FanLink.KeyCheckBefore);
+            if (saved == null || _acpi == null || !_acpi.CanWrite) return;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    Thread.Sleep(delayMs);
+                    if (IsDisposed) return;
+                    // With a custom curve on, the startup re-apply writes that over the test speeds.
+                    CustomFanSettings fs = _settings.GetCustomFanSettings();
+                    if (!(fs.Enabled && _settings.GetCategories().ShowCustomFanCurves))
+                        WriteFansKeepingCoolerBoost(() => FanLink.UndoInterruptedCheck(_acpi, saved));
+                    _settings.SetExtra(FanLink.KeyCheckBefore, null);
+                    string e; _settings.Save(out e);
+                }
+                catch { }
+            });
+        }
+
         private void ScheduleAutoApplyCustomFan(int delayMs)
         {
             if (_acpi == null || !_acpi.CanWrite) return;
@@ -1178,8 +1205,8 @@ namespace MHelper
                     CustomFanSettings fs = _settings.GetCustomFanSettings();
                     if (!fs.Enabled || fs.CpuSpeeds == null || fs.GpuSpeeds == null) return;
 
-                    FanApplyResult res = _acpi.ApplyCustomFanSpeeds(fs.CpuSpeeds, fs.GpuSpeeds);
-                    if (res.Ok && !IsDisposed && IsHandleCreated)
+                    bool ok = WriteFansKeepingCoolerBoost(() => _acpi.ApplyCustomFanSpeeds(fs.CpuSpeeds, fs.GpuSpeeds).Ok);
+                    if (ok && !IsDisposed && IsHandleCreated)
                     {
                         try
                         {
@@ -1259,7 +1286,7 @@ namespace MHelper
         {
             base.OnHandleCreated(e);
             UiChrome.ApplyRoundedDarkBorder(Handle, BorderSubtle);
-            if (_commandServer == null && !_cleanedUp) _commandServer = new FanCurveCommand.Server(ApplyFanCurveFromCommand);
+            if (_commandServer == null && !_cleanedUp) _commandServer = new FanCurveCommand.Server(ApplyFanCurveFromCommand, RememberModeFromCommand);
         }
 
         // ---- --fancurve from the command line (GitHub #18): the request arrives on the pipe thread ----
@@ -1291,6 +1318,17 @@ namespace MHelper
                 done.WaitOne();   // started on the UI thread before the time-out: wait for its result
                 return Volatile.Read(ref reply);
             }
+        }
+
+        // --mode set the mode in its own process: remember it like a mode button, for the next start.
+        private string RememberModeFromCommand(string mode)
+        {
+            ShiftMode m = ParseShift(mode);
+            if (m == ShiftMode.Unknown) return FanCurveCommand.ReplyError + "\tUnknown mode.";
+            if (IsDisposed || !IsHandleCreated) return FanCurveCommand.ReplyError + "\tM-Helper is closing.";
+            try { BeginInvoke((Action)(() => { if (!_cleanedUp) { RememberShiftMode(m); RefreshHardwareStateAsync(false); } })); }
+            catch { return FanCurveCommand.ReplyError + "\tM-Helper is closing."; }
+            return FanCurveCommand.ReplyOk + "\t";
         }
 
         private string ApplyFanCurveOnUi(string name)
@@ -2166,6 +2204,7 @@ namespace MHelper
             }
 
             bool hadGpuBefore = _settings.GetCategories().ShowGpuMux;
+            bool curveWasOn = _settings.GetCategories().ShowCustomFanCurves && _settings.GetCustomFanSettings().Enabled;
             bool saved = false;
             bool languageChanged = false;
             bool portableChanged = false;
@@ -2200,9 +2239,33 @@ namespace MHelper
                 ApplyCategoryLayout();
                 ApplyHotkeyState();
                 UpdatePowerFeatures();
+                if (curveWasOn && !now.ShowCustomFanCurves) LeaveCustomCurve();
                 if (Visible) PositionAboveTray();
                 RefreshHardwareStateAsync(!hadGpuBefore && now.ShowGpuMux);
             }
+        }
+
+        /// <summary>Custom fan curves were switched off in Settings while one was running: back to the laptop's own (Auto).</summary>
+        private void LeaveCustomCurve()
+        {
+            if (_acpi == null || !_acpi.CanWrite) return;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    // A fan check puts the tables it found back at its end: not before that.
+                    for (int i = 0; i < 60 && FanLink.CheckRunning; i++) Thread.Sleep(500);
+                    if (IsDisposed || _settings.GetCategories().ShowCustomFanCurves) return;
+                    bool ok = WriteFansKeepingCoolerBoost(() => _acpi.RestoreAutoFanMode(FanMode.Auto));
+                    if (IsDisposed || !IsHandleCreated) return;
+                    BeginInvoke((Action)(() =>
+                    {
+                        if (!ok) SetStatus(L.T("Failed to switch back to automatic fan control."), true);
+                        RefreshHardwareStateAsync(false);
+                    }));
+                }
+                catch { }
+            });
         }
 
         private void OnStartupCheckedChanged()
@@ -3162,6 +3225,7 @@ namespace MHelper
             }
             string saveErr;
             _settings.Save(out saveErr);
+            RefreshOpenKeyboardWindow();
             string name;
             switch (next)
             {
@@ -3172,6 +3236,13 @@ namespace MHelper
                 default: name = L.T("Off"); break;
             }
             ShowOsd(osd, L.F("Keyboard: {0}", name), next == KeyboardRgbMode.Off ? AccentRed : AccentGreen);
+        }
+
+        // The lighting was changed from outside the Keyboard window: it must show that, or its next change sends the old state.
+        private void RefreshOpenKeyboardWindow()
+        {
+            var win = _activeModal as KeyboardRgbForm;
+            if (win != null && !win.IsDisposed) win.ReloadLighting();
         }
 
         private void TurnOffKeyboardRgb()
@@ -3204,6 +3275,7 @@ namespace MHelper
             }
             string saveErr;
             _settings.Save(out saveErr);
+            RefreshOpenKeyboardWindow();
             SetStatus(_rgb.SavesToFlash
                 ? L.T("Keyboard RGB turned OFF (saved to keyboard flash).")
                 : L.T("Keyboard RGB turned OFF."), false);
@@ -3820,6 +3892,9 @@ namespace MHelper
             if (!enable)
             {
                 RunSchtasks("/Delete /TN \"" + TaskName + "\" /F", out unused);
+                // The delete also fails when there was no task, so ask whether one is still there.
+                if (RunSchtasks("/Query /TN \"" + TaskName + "\"", out unused) == 0)
+                    return L.T("Windows did not delete the task. Delete \"M-Helper\" in Task Scheduler.");
                 return null;
             }
 

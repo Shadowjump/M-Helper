@@ -165,6 +165,7 @@ namespace MHelper.Hardware
         private readonly Dictionary<string, int> _msiServiceOriginalStart = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         // Namespaced feature settings ("Area.Key", e.g. "Gpu.CoreMhz", "Ovl.Row1Color"): kept as text, written back as-is.
         private bool _loadedFromFile;   // false = no ini yet, or it could not be read (then these are only defaults)
+        private string _unreadPath;     // the ini that exists but could not be read: kept as a copy before the first save over it
         private readonly SortedDictionary<string, string> _extra = new SortedDictionary<string, string>(StringComparer.Ordinal);
         private UiCategorySettings _categories = new UiCategorySettings();
         private Timer _stabilityTimer;
@@ -452,6 +453,14 @@ namespace MHelper.Hardware
             get { lock (_gate) return _crashGuardTriggered; }
         }
 
+        private const string KeyCpuTuneHeld = "Cpu.TuneHeld";
+
+        /// <summary>
+        /// The PC crashed right after CPU tuning: nothing sends it by itself any more (auto-apply, a mode change with
+        /// per-mode settings, Game mode) until the user presses Apply in Fans + Power. Kept across restarts.
+        /// </summary>
+        public bool CpuTuneHeld { get { return GetExtraBool(KeyCpuTuneHeld, false); } }
+
         public RyzenSnapshotSettings GetSnapshot()
         {
             lock (_gate)
@@ -482,6 +491,7 @@ namespace MHelper.Hardware
                 _ryzenTempEnabled = tempEn;
                 _ryzenTempLimitC = temp;
                 if (_ryzenAutoApplyOnStartup) _crashGuardTriggered = false;
+                _extra.Remove(KeyCpuTuneHeld);
             }
         }
 
@@ -519,6 +529,7 @@ namespace MHelper.Hardware
                 _intelTempEnabled = tempEn;
                 _intelTempLimitC = Math.Max(IntelMsrController.MinTempC, Math.Min(IntelMsrController.MaxTempC, temp));
                 if (_intelAutoApplyOnStartup) _intelCrashGuardTriggered = false;
+                _extra.Remove(KeyCpuTuneHeld);
             }
         }
 
@@ -587,10 +598,12 @@ namespace MHelper.Hardware
             "RyzenTdpEnabled", "RyzenTdpWatts", "RyzenTempEnabled", "RyzenTempLimitC"
         };
 
+        internal const string KeyPerMode = "Mode.PerMode";
+
         public bool PerModeEnabled
         {
-            get { return GetExtraBool("Mode.PerMode", false); }
-            set { SetExtra("Mode.PerMode", value); }
+            get { return GetExtraBool(KeyPerMode, false); }
+            set { SetExtra(KeyPerMode, value); }
         }
 
         /// <summary>Stores the current fan curve + CPU limits as the profile of this mode.</summary>
@@ -1249,6 +1262,33 @@ namespace MHelper.Hardware
             }
         }
 
+        /// <summary>
+        /// Remembers the categories, what switching one off clears (auto-apply, custom fan curve) and the given feature
+        /// settings. Calling the result puts them back: for a window whose save failed.
+        /// </summary>
+        public Action RememberForUndo(params string[] extraKeys)
+        {
+            lock (_gate)
+            {
+                UiCategorySettings cats = _categories.Clone();
+                bool ryzenAuto = _ryzenAutoApplyOnStartup, intelAuto = _intelAutoApplyOnStartup, fan = _customFanEnabled;
+                var old = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (string k in extraKeys) { string v; old[k] = _extra.TryGetValue(k, out v) ? v : null; }
+                return delegate
+                {
+                    lock (_gate)
+                    {
+                        _categories = cats;
+                        _ryzenAutoApplyOnStartup = ryzenAuto;
+                        _intelAutoApplyOnStartup = intelAuto;
+                        _customFanEnabled = fan;
+                        foreach (KeyValuePair<string, string> kv in old)
+                            if (kv.Value == null) _extra.Remove(kv.Key); else _extra[kv.Key] = kv.Value;
+                    }
+                };
+            }
+        }
+
         public void SetServiceOriginalStart(string serviceName, int startType)
         {
             if (string.IsNullOrEmpty(serviceName)) return;
@@ -1313,8 +1353,9 @@ namespace MHelper.Hardware
 
                 if (path == null) return s;
 
+                s._unreadPath = path;   // cleared once it was read
                 var lineList = new List<string>();
-                using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+                using (FileStream fs = OpenSettingsForRead(path))
                 {
                     if (fs.Length > 65536) return s;
                     byte[] rawBytes = new byte[65537];
@@ -1359,6 +1400,7 @@ namespace MHelper.Hardware
                     ParseKey(s, k, v);
                 }
                 s._loadedFromFile = true;
+                s._unreadPath = null;
                 ClampTempRange(s._rgbTempLowC, s._rgbTempHighC, out s._rgbTempLowC, out s._rgbTempHighC);
 
                 if (!s._categories.ShowRyzenTuning)
@@ -1387,6 +1429,7 @@ namespace MHelper.Hardware
                     s._crashGuardTriggered = true;
                     s._ryzenApplyPending = false;
                     s._ryzenAutoApplyOnStartup = false;
+                    s._extra[KeyCpuTuneHeld] = "True";
                     needsGuardSave = true;
                 }
                 if (s._intelApplyPending)
@@ -1394,6 +1437,7 @@ namespace MHelper.Hardware
                     s._intelCrashGuardTriggered = true;
                     s._intelApplyPending = false;
                     s._intelAutoApplyOnStartup = false;
+                    s._extra[KeyCpuTuneHeld] = "True";
                     needsGuardSave = true;
                 }
                 if (needsGuardSave)
@@ -1404,6 +1448,43 @@ namespace MHelper.Hardware
             }
             catch { }
             return s;
+        }
+
+        // A backup, sync or antivirus program can hold the file for a moment: wait for it (up to ~2 s) instead of
+        // starting on defaults.
+        private static FileStream OpenSettingsForRead(string path)
+        {
+            for (int attempt = 0; ; attempt++)
+            {
+                try { return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read); }
+                catch (FileNotFoundException) { throw; }
+                catch (DirectoryNotFoundException) { throw; }
+                catch (IOException) { if (attempt >= 10) throw; }
+                catch (UnauthorizedAccessException) { if (attempt >= 10) throw; }
+                Thread.Sleep(200);
+            }
+        }
+
+        /// <summary>True when the settings came from the ini (false = no ini yet, or it could not be read).</summary>
+        public bool LoadedFromFile { get { return _loadedFromFile; } }
+
+        /// <summary>The settings file is there but could not be read: these are defaults, not the user's settings.</summary>
+        public bool SettingsUnread { get { lock (_gate) return _unreadPath != null; } }
+
+        public const string UnreadCopySuffix = ".unread.bak";
+
+        // First save after a failed read: the user's own file is still there and about to be replaced by defaults.
+        // Keep a copy next to it; if that can't be made, don't save.
+        private void KeepUnreadFileLocked()
+        {
+            if (_unreadPath == null) return;
+            if (File.Exists(_unreadPath))   // also when saving elsewhere: turning portable mode off deletes the old file
+            {
+                string copy = _unreadPath + UnreadCopySuffix;
+                if (IsLinkReparsePoint(copy)) throw new InvalidOperationException(L.F("Refusing to overwrite reparse point / symlink at '{0}'.", copy));
+                File.Copy(_unreadPath, copy, true);
+            }
+            _unreadPath = null;
         }
 
         // ini numbers are invariant; the current-culture retry only reads files written by older versions.
@@ -1736,6 +1817,7 @@ namespace MHelper.Hardware
                 bool portableTarget = !RunsFromProtectedDir && string.Equals(target, PortableSettingsPath, StringComparison.OrdinalIgnoreCase);
                 if (portableTarget ? IsLinkReparsePoint(target) : IsReparsePointOrSymlink(target))
                     throw new InvalidOperationException(L.F("Refusing to overwrite reparse point / symlink at '{0}'.", target));
+                KeepUnreadFileLocked();
 
                 byte[] bytes = Encoding.UTF8.GetBytes(sb.ToString());
                 using (var fs = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
@@ -1819,11 +1901,57 @@ namespace MHelper.Hardware
             return res;
         }
 
+        private const string KeyIntelBaseline = "Intel.Baseline";
+
+        /// <summary>Gives the controller the laptop's own limits saved by an earlier run (they outlive M-Helper until a restart).</summary>
+        private void LoadIntelBaseline(IntelMsrController intel)
+        {
+            if (intel.Baseline == null) intel.Baseline = IntelBaseline.Parse(GetExtra(KeyIntelBaseline));
+        }
+
+        private bool NoteIntelBaseline(IntelMsrController intel)
+        {
+            string text = intel.Baseline.ToString();
+            if (GetExtra(KeyIntelBaseline) == text) return false;
+            SetExtra(KeyIntelBaseline, text);
+            return true;
+        }
+
+        /// <summary>A limit M-Helper wrote may still be in the CPU: an apply without it puts the laptop's own back.</summary>
+        internal bool IntelHasOurs(IntelMsrController intel)
+        {
+            if (intel == null) return false;
+            LoadIntelBaseline(intel);
+            return intel.Baseline.AnyOurs;
+        }
+
+        /// <summary>
+        /// Sends exactly the live Intel settings: what is ticked is applied, what isn't goes back to the laptop's own value.
+        /// Nothing ticked and nothing of ours left: does nothing. guard = false only when M-Helper quits (nothing would clear
+        /// the crash marker any more; these values ran before).
+        /// </summary>
+        internal void ApplyIntelSettings(IntelMsrController intel, bool guard)
+        {
+            IntelSnapshotSettings i = GetIntelSnapshot();
+            // It crashed the PC: not sent again until the user presses Apply.
+            if (CpuTuneHeld) i.Pl1Enabled = i.Pl2Enabled = i.TempEnabled = i.UvEnabled = false;
+            if (!i.Pl1Enabled && !i.Pl2Enabled && !i.TempEnabled && !i.UvEnabled && !IntelHasOurs(intel)) return;
+            int? pl1 = i.Pl1Enabled ? (int?)i.Pl1Watts : null, pl2 = i.Pl2Enabled ? (int?)i.Pl2Watts : null;
+            int? temp = i.TempEnabled ? (int?)i.TempLimitC : null;
+            int? uv = i.UvEnabled ? (int?)i.UvMv : null, uvCache = i.UvEnabled ? (int?)i.UvCacheMv : null;
+            if (guard) { ApplyIntelWithCrashGuard(intel, pl1, pl2, temp, uv, uvCache); return; }
+            LoadIntelBaseline(intel);
+            intel.ApplyTuning(pl1, pl2, temp, uv, uvCache);
+            string err;
+            if (NoteIntelBaseline(intel)) Save(out err);
+        }
+
         public IntelApplyResult ApplyIntelWithCrashGuard(IntelMsrController intel, int? pl1, int? pl2, int? temp, int? uvMv = null, int? uvCacheMv = null)
         {
             if (intel == null)
                 return new IntelApplyResult { Ok = false, Summary = L.T("Intel MSR controller unavailable.") };
 
+            LoadIntelBaseline(intel);
             string saveErr;
             bool wasPending;
             lock (_gate)
@@ -1848,6 +1976,8 @@ namespace MHelper.Hardware
 
             lock (_gate)
             {
+                string saveBaseErr;
+                if (NoteIntelBaseline(intel)) SaveLocked(out saveBaseErr);
                 // Disarm only when nothing reached the hardware; a partial apply stays guarded. An earlier
                 // apply's pending flag stays (the re-armed timer clears it when it fires).
                 if (!res.Ok && !res.AnythingApplied && !wasPending && _guardedApplies == 1)

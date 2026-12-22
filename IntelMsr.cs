@@ -11,11 +11,95 @@ using MHelper;
 
 namespace MHelper.Hardware
 {
+    /// <summary>
+    /// What the CPU's limits were before M-Helper changed them, so an unticked one can go back without a restart. Per limit:
+    /// Stock = the last value found that was not ours (the firmware's), Ours = the value we wrote. A register that no longer
+    /// holds Ours was changed by someone else since (restart, sleep, the laptop's power mode, another app): its value is then
+    /// the new Stock. Kept in the settings, because the limits outlive M-Helper itself.
+    /// </summary>
+    internal sealed class IntelBaseline
+    {
+        public const int Pl1 = 0, Pl2 = 1, Temp = 2, UvCore = 3, UvCache = 4;
+        private const int Count = 5;
+        private readonly long?[] _stock = new long?[Count], _ours = new long?[Count];
+
+        // Power limit fields are 24 bits (watts, enable, clamp, time window); watts + enable say whether it is still ours.
+        private static long Id(int item, long value) { return item <= Pl2 ? value & 0xFFFF : value; }
+
+        public bool HasOurs(int item) { return _ours[item].HasValue; }
+        public bool KnowsStock(int item) { return _stock[item].HasValue; }
+        public bool AnyOurs { get { for (int i = 0; i < Count; i++) if (_ours[i].HasValue) return true; return false; } }
+
+        /// <summary>The limit is still the one M-Helper wrote, and the value to go back to is known.</summary>
+        public bool CanRestore(int item, long current, out long stock)
+        {
+            stock = _stock[item] ?? 0;
+            return _ours[item].HasValue && _stock[item].HasValue && _ours[item].Value == Id(item, current);
+        }
+
+        /// <summary>Right before a write.</summary>
+        public void BeforeWrite(int item, long current, long next)
+        {
+            if (_ours[item].HasValue && _ours[item].Value == Id(item, current)) return;   // still ours: Stock stays
+            // Nothing known yet and it already holds this value: most likely our own from before the last update.
+            // (An undervolt still goes back to 0: that is always safe.)
+            if (!_ours[item].HasValue && !_stock[item].HasValue && Id(item, current) == Id(item, next))
+            {
+                if (item >= UvCore) _stock[item] = 0;
+                return;
+            }
+            _stock[item] = current;
+        }
+
+        public void Wrote(int item, long value)
+        {
+            // Without a value to go back to, or when it is that value, there is nothing to undo later.
+            _ours[item] = !_stock[item].HasValue || Id(item, _stock[item].Value) == Id(item, value) ? (long?)null : Id(item, value);
+        }
+
+        /// <summary>Back to Stock, or already replaced by someone else.</summary>
+        public void Forget(int item) { _ours[item] = null; }
+
+        public override string ToString()
+        {
+            var parts = new string[Count];
+            for (int i = 0; i < Count; i++)
+                parts[i] = (_stock[i].HasValue ? _stock[i].Value.ToString(CultureInfo.InvariantCulture) : "") + ":" + (_ours[i].HasValue ? _ours[i].Value.ToString(CultureInfo.InvariantCulture) : "");
+            return string.Join(",", parts);
+        }
+
+        public static IntelBaseline Parse(string text)
+        {
+            var b = new IntelBaseline();
+            string[] parts = (text ?? "").Split(',');
+            if (parts.Length != Count) return b;
+            for (int i = 0; i < Count; i++)
+            {
+                string[] p = parts[i].Split(':');
+                long v;
+                if (p.Length != 2) return new IntelBaseline();
+                if (long.TryParse(p[0], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out v) && Sane(i, v)) b._stock[i] = v;
+                if (long.TryParse(p[1], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out v) && Sane(i, v)) b._ours[i] = v;
+            }
+            return b;
+        }
+
+        // The settings file can be edited by hand: never write anything else than a value such a register can hold.
+        private static bool Sane(int item, long v)
+        {
+            if (item <= Pl2) return v >= 0 && v <= 0xFFFFFF;
+            if (item == Temp) return v >= 0 && v <= 63;
+            return v >= -300 && v <= 0;
+        }
+    }
+
     public sealed class IntelApplyResult
     {
         public bool Ok;
         public string Summary;
         public bool PowerLimitsChanged;
+        /// <summary>A limit that is not asked for any more could not be put back (locked meanwhile, or not readable).</summary>
+        public bool NotPutBack;
         /// <summary>Undervolt was requested but the CPU/BIOS refused it. Not counted as a failure when other options applied.</summary>
         public bool UndervoltBlocked;
         /// <summary>At least one MSR / OC-mailbox write may have changed the hardware (also when Ok is false: partial apply).</summary>
@@ -661,6 +745,12 @@ namespace MHelper.Hardware
             }
         }
 
+        /// <summary>
+        /// Set = a limit that is not asked for goes back to the laptop's own value if it still holds one M-Helper wrote.
+        /// Null (command line) = limits that are not asked for are left alone.
+        /// </summary>
+        internal IntelBaseline Baseline;
+
         public IntelApplyResult ApplyTuning(int? pl1Watts, int? pl2Watts, int? tempLimitC)
         {
             return ApplyTuning(pl1Watts, pl2Watts, tempLimitC, null);
@@ -676,7 +766,8 @@ namespace MHelper.Hardware
         {
             if (undervoltMv.HasValue && !cacheUndervoltMv.HasValue) cacheUndervoltMv = undervoltMv;
             if (!undervoltMv.HasValue && cacheUndervoltMv.HasValue) undervoltMv = cacheUndervoltMv;
-            if (!pl1Watts.HasValue && !pl2Watts.HasValue && !tempLimitC.HasValue && !undervoltMv.HasValue)
+            bool nothingAsked = !pl1Watts.HasValue && !pl2Watts.HasValue && !tempLimitC.HasValue && !undervoltMv.HasValue;
+            if (nothingAsked && (Baseline == null || !Baseline.AnyOurs))
                 return new IntelApplyResult { Ok = false, Summary = L.T("Select at least one option (PL1, PL2, Temp or Undervolt) to apply.") };
 
             lock (_sync)
@@ -694,9 +785,11 @@ namespace MHelper.Hardware
                 bool plChanged = false;
                 bool anyWritten = false;    // crash guard: a write went through, even if its read-back then failed
                 int? effectivePl2 = null;
+                bool notPutBack = false;
+                IntelBaseline known = Baseline ?? new IntelBaseline();   // empty: nothing is put back
 
                 // --- 1. PL1 / PL2 Power Limits (MSR 0x610) ---
-                if (pl1Watts.HasValue || pl2Watts.HasValue)
+                if (pl1Watts.HasValue || pl2Watts.HasValue || known.HasOurs(IntelBaseline.Pl1) || known.HasOurs(IntelBaseline.Pl2))
                 {
                     ulong r606, r610;
                     if (!ReadMsrLocked(MsrRaplPowerUnit, out r606) || !ReadMsrLocked(MsrPkgPowerLimit, out r610))
@@ -705,11 +798,25 @@ namespace MHelper.Hardware
                     }
                     else if (((r610 >> 63) & 1UL) != 0)
                     {
-                        failures.Add(L.T("Power limits are locked by the BIOS."));
-                        plBlocked = true;
+                        if (pl1Watts.HasValue || pl2Watts.HasValue)
+                        {
+                            failures.Add(L.T("Power limits are locked by the BIOS."));
+                            plBlocked = true;
+                        }
+                        else notPutBack = true;
                     }
                     else
                     {
+                        // Not asked for (any more) but still ours: start from the laptop's own value.
+                        ulong found610 = r610;
+                        long stock = 0;
+                        bool back1 = !pl1Watts.HasValue && known.CanRestore(IntelBaseline.Pl1, (long)(r610 & 0xFFFFFFUL), out stock);
+                        if (back1) r610 = (r610 & ~0xFFFFFFUL) | (ulong)stock;
+                        else if (!pl1Watts.HasValue) known.Forget(IntelBaseline.Pl1);
+                        bool back2 = !pl2Watts.HasValue && known.CanRestore(IntelBaseline.Pl2, (long)((r610 >> 32) & 0xFFFFFFUL), out stock);
+                        if (back2) r610 = (r610 & ~(0xFFFFFFUL << 32)) | ((ulong)stock << 32);
+                        else if (!pl2Watts.HasValue) known.Forget(IntelBaseline.Pl2);
+
                         int powerUnitBits = (int)(r606 & 0x0Fu);
                         double powerUnitW = powerUnitBits <= 16 ? (1.0 / (1 << powerUnitBits)) : 0.125;
 
@@ -721,9 +828,11 @@ namespace MHelper.Hardware
 
                         // PL2 (burst) must never be below PL1 (sustained): raise PL2 to match, even when only PL1 was set.
                         // Capped at MaxPl2W: an unrequested firmware PL1 (can be 0x7FFF = 4095 W) is not clamped above.
-                        // A PL1 the firmware left disabled (bit 15 off) isn't a limit at all: don't lift PL2 to it.
+                        // One the firmware left disabled (bit 15 / 47 off) isn't a limit at all: don't lift PL2 to such a
+                        // PL1, and don't switch on such a PL2.
                         bool pl1Active = pl1Watts.HasValue || ((r610 >> 15) & 1UL) != 0;
-                        if (pl1Active && targetPl2 < targetPl1)
+                        bool pl2Active = pl2Watts.HasValue || ((r610 >> 47) & 1UL) != 0;
+                        if (pl1Active && pl2Active && targetPl2 < targetPl1)
                         {
                             targetPl2 = Math.Min(targetPl1, MaxPl2W);
                             pl2Watts = targetPl2;
@@ -741,7 +850,14 @@ namespace MHelper.Hardware
                             next610 = (next610 & ~(0x7FFFUL << 32)) | (rawPl2 << 32) | (1UL << 47);
                         }
 
-                        if (!WriteMsrLocked(MsrPkgPowerLimit, next610))
+                        if (pl1Watts.HasValue) known.BeforeWrite(IntelBaseline.Pl1, (long)(found610 & 0xFFFFFFUL), (long)(next610 & 0xFFFFFFUL));
+                        if (pl2Watts.HasValue) known.BeforeWrite(IntelBaseline.Pl2, (long)((found610 >> 32) & 0xFFFFFFUL), (long)((next610 >> 32) & 0xFFFFFFUL));
+
+                        if (!pl1Watts.HasValue && !pl2Watts.HasValue && !back1 && !back2)
+                        {
+                            // Someone else already replaced ours: nothing to write.
+                        }
+                        else if (!WriteMsrLocked(MsrPkgPowerLimit, next610))
                         {
                             failures.Add(L.T("Power limits were rejected by the BIOS."));
                             plBlocked = true;
@@ -760,8 +876,14 @@ namespace MHelper.Hardware
                                 double rbPl2 = ((verify610 >> 32) & 0x7FFFu) * powerUnitW;
                                 bool pl1Match = !pl1Watts.HasValue || Math.Abs(rbPl1 - targetPl1) <= 1.5;
                                 bool pl2Match = !pl2Watts.HasValue || Math.Abs(rbPl2 - targetPl2) <= 1.5;
+                                if (back1 && (verify610 & 0xFFFFUL) != (next610 & 0xFFFFUL)) pl1Match = false;
+                                if (back2 && ((verify610 >> 32) & 0xFFFFUL) != ((next610 >> 32) & 0xFFFFUL)) pl2Match = false;
                                 if (pl1Match && pl2Match)
                                 {
+                                    if (pl1Watts.HasValue) known.Wrote(IntelBaseline.Pl1, (long)(verify610 & 0xFFFFFFUL));
+                                    else if (back1) known.Forget(IntelBaseline.Pl1);
+                                    if (pl2Watts.HasValue) known.Wrote(IntelBaseline.Pl2, (long)((verify610 >> 32) & 0xFFFFFFUL));
+                                    else if (back2) known.Forget(IntelBaseline.Pl2);
                                     // The CPU obeys the lower of MSR 0x610 and the firmware's MMIO copy: say so when that caps us.
                                     double m1, m2; bool m1On, m2On; ulong mRaw; string mErr;
                                     bool haveMmio = TryReadMmioPowerLimits(out m1, out m1On, out m2, out m2On, out mRaw, out mErr);
@@ -773,6 +895,7 @@ namespace MHelper.Hardware
                                         applied.Add(haveMmio && m2On && m2 > 0 && m2 + 1.5 < targetPl2
                                             ? L.FI("PL2 {0}W (laptop power mode caps it at {1:F0}W)", targetPl2, m2)
                                             : string.Format(CultureInfo.InvariantCulture, "PL2 {0}W", targetPl2));
+                                    if (back1 || (back2 && !pl2Watts.HasValue)) applied.Add(L.T("Power limit: back to the laptop's own"));
                                     plChanged = pl1Watts.HasValue || pl2Watts.HasValue;
                                     if (pl2Watts.HasValue) effectivePl2 = targetPl2;
                                 }
@@ -787,7 +910,7 @@ namespace MHelper.Hardware
                 }
 
                 // --- 2. CPU Temp Limit / PROCHOT TCC Offset (MSR 0x1A2) ---
-                if (tempLimitC.HasValue)
+                if (tempLimitC.HasValue || known.HasOurs(IntelBaseline.Temp))
                 {
                     ulong r1a2;
                     if (!ReadMsrLocked(MsrTemperatureTarget, out r1a2))
@@ -797,7 +920,14 @@ namespace MHelper.Hardware
                     else
                     {
                         int tjMax = (int)((r1a2 >> 16) & 0xFFu);
-                        if (tjMax < 70 || tjMax > 120)
+                        int curOffset = (int)((r1a2 >> 24) & 0x3Fu);
+                        long stockOffset;
+                        bool backTemp = known.CanRestore(IntelBaseline.Temp, curOffset, out stockOffset) && !tempLimitC.HasValue;
+                        if (!tempLimitC.HasValue && !backTemp)
+                        {
+                            known.Forget(IntelBaseline.Temp);   // someone else already replaced ours
+                        }
+                        else if (tjMax < 70 || tjMax > 120)
                         {
                             failures.Add(L.F("Unexpected TjMax ({0}°C) in MSR 0x1A2; temp limit skipped for safety.", tjMax));
                         }
@@ -806,8 +936,14 @@ namespace MHelper.Hardware
                             // No lock-bit pre-check (its position varies by source): a locked MSR rejects the write or
                             // ignores it, and the read-back below reports "locked". Only bits 29:24 change; all other
                             // bits are written back as read, so we never set a lock bit that was not already set.
-                            int reqTemp = Math.Max(MinTempC, Math.Min(tjMax, tempLimitC.Value));
-                            int offset = Math.Max(0, Math.Min(63, tjMax - reqTemp));
+                            int offset;
+                            if (backTemp) offset = (int)stockOffset;
+                            else
+                            {
+                                int reqTemp = Math.Max(MinTempC, Math.Min(tjMax, tempLimitC.Value));
+                                offset = Math.Max(0, Math.Min(63, tjMax - reqTemp));
+                                known.BeforeWrite(IntelBaseline.Temp, curOffset, offset);
+                            }
                             ulong next1a2 = (r1a2 & ~(0x3FUL << 24)) | ((ulong)offset << 24);
 
                             if (!WriteMsrLocked(MsrTemperatureTarget, next1a2))
@@ -828,7 +964,9 @@ namespace MHelper.Hardware
                                     int rbOff = (int)((verify1a2 >> 24) & 0x3Fu);
                                     if (rbOff == offset)
                                     {
-                                        applied.Add(L.FI("Temp {0}°C", tjMax - offset));
+                                        if (backTemp) known.Forget(IntelBaseline.Temp);
+                                        else known.Wrote(IntelBaseline.Temp, offset);
+                                        applied.Add(backTemp ? L.F("Temp limit: back to {0}°C", tjMax - offset) : L.FI("Temp {0}°C", tjMax - offset));
                                     }
                                     else
                                     {
@@ -844,10 +982,31 @@ namespace MHelper.Hardware
                 // --- 3. Core + cache voltage offset (undervolt) via OC mailbox (MSR 0x150) ---
                 bool uvBlocked = false;
                 string uvFailedPart = null;   // which step failed, for the message: read / core / cache
+                bool backUv = false;
+                if (!undervoltMv.HasValue && (known.HasOurs(IntelBaseline.UvCore) || known.HasOurs(IntelBaseline.UvCache)))
+                {
+                    // Unticked: the offsets found before ours (0 unless the BIOS sets its own).
+                    int nowCore, nowCache;
+                    if (ReadVoltageOffsetLocked(PlaneCore, out nowCore) && ReadVoltageOffsetLocked(PlaneCache, out nowCache))
+                    {
+                        long stockCore, stockCache;
+                        bool c = known.CanRestore(IntelBaseline.UvCore, nowCore, out stockCore), k = known.CanRestore(IntelBaseline.UvCache, nowCache, out stockCache);
+                        if (!c) known.Forget(IntelBaseline.UvCore);
+                        if (!k) known.Forget(IntelBaseline.UvCache);
+                        if (c || k)
+                        {
+                            backUv = true;
+                            undervoltMv = c ? (int)stockCore : nowCore;
+                            cacheUndervoltMv = k ? (int)stockCache : nowCache;
+                        }
+                    }
+                    else notPutBack = true;
+                }
                 if (undervoltMv.HasValue)
                 {
-                    int target = Math.Max(MinUvMv, Math.Min(MaxUvMv, undervoltMv.Value));
-                    int targetCache = Math.Max(MinUvMv, Math.Min(MaxUvMv, cacheUndervoltMv.Value));
+                    // The firmware's own offset can be outside our slider's range.
+                    int target = backUv ? undervoltMv.Value : Math.Max(MinUvMv, Math.Min(MaxUvMv, undervoltMv.Value));
+                    int targetCache = backUv ? cacheUndervoltMv.Value : Math.Max(MinUvMv, Math.Min(MaxUvMv, cacheUndervoltMv.Value));
                     int oldCore, oldCache;
                     if (!ReadVoltageOffsetLocked(PlaneCore, out oldCore) || !ReadVoltageOffsetLocked(PlaneCache, out oldCache))
                     {
@@ -857,6 +1016,11 @@ namespace MHelper.Hardware
                     else
                     {
                         anyWritten = true;   // from here a failed write or a best-effort restore may still have landed
+                        if (!backUv)
+                        {
+                            known.BeforeWrite(IntelBaseline.UvCore, oldCore, target);
+                            known.BeforeWrite(IntelBaseline.UvCache, oldCache, targetCache);
+                        }
                         if (!WriteVoltageOffsetLocked(PlaneCore, target))
                         {
                             WriteVoltageOffsetLocked(PlaneCore, oldCore); // best-effort restore
@@ -872,6 +1036,13 @@ namespace MHelper.Hardware
                         }
                         else
                         {
+                            if (backUv) { known.Forget(IntelBaseline.UvCore); known.Forget(IntelBaseline.UvCache); }
+                            else
+                            {
+                                int isCore, isCache;   // as read back: the offset is stored in steps of ~1 mV
+                                if (ReadVoltageOffsetLocked(PlaneCore, out isCore)) known.Wrote(IntelBaseline.UvCore, isCore);
+                                if (ReadVoltageOffsetLocked(PlaneCache, out isCache)) known.Wrote(IntelBaseline.UvCache, isCache);
+                            }
                             applied.Add(target == targetCache
                                 ? L.FI("Undervolt {0} mV", target)
                                 : L.FI("Undervolt core {0} / cache {1} mV", target, targetCache));
@@ -896,8 +1067,10 @@ namespace MHelper.Hardware
                         uvNote = " " + L.T(UvLockedHint) + " (" + part + ")";
                     }
                 }
+                if (nothingAsked && failures.Count == 0 && applied.Count == 0 && !uvBlocked)
+                    return new IntelApplyResult { Ok = true, Summary = "", NotPutBack = notPutBack };   // ours were already gone
                 if (failures.Count == 0 && applied.Count > 0)
-                    return new IntelApplyResult { Ok = true, Summary = string.Join(", ", applied.ToArray()) + (uvBlocked ? "." : "") + uvNote, PowerLimitsChanged = plChanged, UndervoltBlocked = uvBlocked, AnythingApplied = true, EffectivePl2W = effectivePl2 };
+                    return new IntelApplyResult { Ok = true, Summary = string.Join(", ", applied.ToArray()) + (uvBlocked ? "." : "") + uvNote, PowerLimitsChanged = plChanged, UndervoltBlocked = uvBlocked, AnythingApplied = true, EffectivePl2W = effectivePl2, NotPutBack = notPutBack };
                 if (applied.Count > 0)
                 {
                     string appliedText = string.Join(", ", applied.ToArray());
@@ -905,7 +1078,7 @@ namespace MHelper.Hardware
                     // PL1/PL2 and the temp limit each add at most one failure, so equal counts = only BIOS refusals.
                     bool onlyRefusals = failures.Count == (plBlocked ? 1 : 0) + (tempBlocked ? 1 : 0);
                     return new IntelApplyResult { Ok = false, Summary = L.F("Partly applied ({0}). {1}", appliedText, refusedText), PowerLimitsChanged = plChanged, UndervoltBlocked = uvBlocked, AnythingApplied = true, EffectivePl2W = effectivePl2,
-                        PowerLimitsBlocked = plBlocked, TempBlocked = tempBlocked, PartlyApplied = onlyRefusals, AppliedText = appliedText, RefusedText = refusedText };
+                        NotPutBack = notPutBack, PowerLimitsBlocked = plBlocked, TempBlocked = tempBlocked, PartlyApplied = onlyRefusals, AppliedText = appliedText, RefusedText = refusedText };
                 }
                 return new IntelApplyResult { Ok = false, Summary = (string.Join(" ", failures.ToArray()) + biosHint + uvNote).Trim(), UndervoltBlocked = uvBlocked, AnythingApplied = anyWritten };
             }

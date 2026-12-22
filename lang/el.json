@@ -898,5 +898,10 @@
   "Max CPU clock saved.": "Το μέγ. ρολόι CPU αποθηκεύτηκε.",
   "Windows did not accept the max CPU clock.": "Τα Windows δεν δέχτηκαν το μέγ. ρολόι CPU.",
   "Wave and Cycle run a rainbow on this keyboard.": "Τα εφέ Κύμα και Κύκλος δείχνουν ουράνιο τόξο σε αυτό το πληκτρολόγιο.",
-  "On this keyboard, brightness and colour follow the PC only with Static.": "Σε αυτό το πληκτρολόγιο, η φωτεινότητα και το χρώμα ακολουθούν το PC μόνο στο «Στατικό»."
+  "On this keyboard, brightness and colour follow the PC only with Static.": "Σε αυτό το πληκτρολόγιο, η φωτεινότητα και το χρώμα ακολουθούν το PC μόνο στο «Στατικό».",
+  "Your settings file could not be read, so these are the defaults. The old file is kept as {0}.": "Το αρχείο ρυθμίσεων δεν διαβάστηκε, οπότε ισχύουν οι προεπιλογές. Το παλιό αρχείο κρατιέται ως {0}.",
+  "Windows did not delete the task. Delete \"M-Helper\" in Task Scheduler.": "Τα Windows δεν διέγραψαν την εργασία. Διαγράψτε το «M-Helper» από τον Χρονοδιακόπτη εργασιών.",
+  "Unticked limits may stay on until you restart Windows.": "Τα όρια που ξετσεκάρατε μπορεί να ισχύουν μέχρι να επανεκκινήσετε τα Windows.",
+  "the laptop's own limits": "τα αρχικά όρια του laptop",
+  "Temp limit: back to {0}°C": "Όριο θερμοκρασίας: πίσω στους {0}°C"
 }

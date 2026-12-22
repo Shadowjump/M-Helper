@@ -898,5 +898,10 @@
   "Max CPU clock saved.": "已儲存 CPU 最高時脈。",
   "Windows did not accept the max CPU clock.": "Windows 未接受 CPU 最高時脈。",
   "Wave and Cycle run a rainbow on this keyboard.": "在此鍵盤上,波浪與循環會顯示彩虹色。",
-  "On this keyboard, brightness and colour follow the PC only with Static.": "在此鍵盤上,只有「靜態」模式下亮度與色彩才會跟隨電腦狀態。"
+  "On this keyboard, brightness and colour follow the PC only with Static.": "在此鍵盤上,只有「靜態」模式下亮度與色彩才會跟隨電腦狀態。",
+  "Your settings file could not be read, so these are the defaults. The old file is kept as {0}.": "無法讀取設定檔，因此目前使用預設值。舊檔案保留為 {0}。",
+  "Windows did not delete the task. Delete \"M-Helper\" in Task Scheduler.": "Windows 未刪除該工作。請在工作排程器中刪除「M-Helper」。",
+  "Unticked limits may stay on until you restart Windows.": "取消勾選的限制可能會保留到重新啟動 Windows 為止。",
+  "the laptop's own limits": "筆電本身的限制",
+  "Temp limit: back to {0}°C": "溫度限制：已恢復為 {0}°C"
 }

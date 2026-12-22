@@ -531,6 +531,9 @@ namespace MHelper
                 ShowHotkeys = _chkHotkeys.Checked
             };
 
+            Action undo = _settings.RememberForUndo(MainForm.KeyCatGpu, MainForm.KeyCatOverlay, AppSettings.KeyPerMode,
+                MainForm.KeyAutoEnabled, MainForm.KeyAutoBatMode, MainForm.KeyAutoAcMode, MainForm.KeyAutoBatHz, MainForm.KeyAutoAcHz,
+                GameWatcher.KeyEnabled, GameWatcher.KeyOnlyAc, L.SettingKey);
             _settings.UpdateCategories(updated);
             _settings.SetExtra(MainForm.KeyCatGpu, _chkGpuBtn.Checked);
             _settings.SetExtra(MainForm.KeyCatOverlay, _chkOverlayBtn.Checked);
@@ -555,6 +558,8 @@ namespace MHelper
                 // file leaves Run on startup as it was.
                 if (!_settings.SetPortable(portable, out err))
                 {
+                    undo();   // not saved: not in use either
+                    LanguageChanged = false;
                     _lblStatus.Text = L.F("Failed to save settings: {0}", err);
                     _lblStatus.ForeColor = AccentAmber;
                     return;
@@ -566,6 +571,8 @@ namespace MHelper
                     {
                         // The task would start the Program Files copy without these settings: back to non-portable.
                         string undoErr;
+                        undo();
+                        LanguageChanged = false;
                         _settings.SetPortable(false, out undoErr);
                         _lblStatus.Text = L.F("Startup task error: {0}", taskErr);
                         _lblStatus.ForeColor = AccentAmber;
@@ -576,6 +583,8 @@ namespace MHelper
             }
             else if (!_settings.Save(out err))
             {
+                undo();
+                LanguageChanged = false;
                 _lblStatus.Text = L.F("Failed to save settings: {0}", err);
                 _lblStatus.ForeColor = AccentAmber;
                 return;
