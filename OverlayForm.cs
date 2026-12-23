@@ -375,7 +375,8 @@ namespace MHelper
 
         private const int PerLine = 3;   // items side by side; a longer row goes on in the next line
 
-        private static int RowLines(int row) { return (OvlConfig.RowLength(row) + PerLine - 1) / PerLine; }
+        // The FPS row also holds the graphics API box, after its items.
+        private static int RowLines(int row) { return (OvlConfig.RowLength(row) + (row == OvlConfig.RowFps ? 1 : 0) + PerLine - 1) / PerLine; }
 
         private int RowTop(int row)
         {

@@ -70,12 +70,12 @@ M-Helper follows your Windows display language. To pick another one, open `⚙ S
   - Show / hide with a hotkey you pick (click the hotkey button, press your combo).
   - Three fonts (Default, Orbitron, Tomorrow) with a live preview; crisp letters with a smooth black outline.
   - FPS from Windows' own DXGI kernel events (ETW), with no injection into games. CPU watts from Windows' built-in RAPL energy meter. The NVIDIA GPU is only read while it has been awake for a few seconds, so a sleeping GPU stays asleep.
-  - Optional GPU voltage (mV, NVIDIA) and RAM row (used GB, load %). Drag the items of a row into the order you want.
+  - Optional: CPU clock (fastest core), GPU clock and GPU voltage (NVIDIA), average FPS since the game started, RAM row (used GB, load %). Drag the items of a row into the order you want.
   - **Desktop overlay:** a small floating panel for outside games: drag it anywhere, pin it on top, its own hotkey and items.
 - **GPU Tuning (NVIDIA):** core and memory clock offsets plus a max-clock limit, with its own button.
   - **[GPU Curve Lab](https://github.com/Shadowjump/GpuCurveLab)** (automatic GPU undervolting, a separate app by the same author) comes in the release zip, in a `GpuCurveLab` folder. The GPU tuning window has a **GPU Curve Lab** card that opens it (or downloads the latest release if it isn't there, checked against its SHA-256) and shows the curve it applied. M-Helper never writes the lab's curve itself; the lab updates itself.
   - **Using GPU Curve Lab for an undervolt?** M-Helper detects it: while a lab curve or memory clock is applied or a lab scan runs, the GPU tuning window shows an amber *GPU Curve Lab is controlling this GPU* notice and pauses M-Helper's offsets, clock limit and *Apply on startup*, because M-Helper's offset write would wipe the lab's settings. Your saved values are kept. To use M-Helper's GPU tuning again, press **Reset to stock** in the lab. Fan curves, modes and everything else in M-Helper work as usual next to the lab.
-- **Automation:** separate fan curve and CPU limits per performance mode, plus automatic mode and refresh-rate switching on battery / plugged in (both optional).
+- **Automation:** separate fan curve and CPU limits per performance mode, plus automatic mode and refresh-rate switching on battery / plugged in, also when the charger changed during sleep (both optional).
 - **Game mode:** switches to your game settings (mode, fans, CPU limits, undervolt) while a game runs and back when it closes. Detects fullscreen and library games, or add your own; a program you pick (e.g. Steam) can turn it on as soon as it starts, and detecting other fullscreen programs can be switched off (optional).
 - **BIOS & Driver Update Check:** queries MSI's support site for your exact model.
 - **`⚙ Settings` — Modular Per-Category UI**

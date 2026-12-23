@@ -215,7 +215,9 @@ Tick **Portable mode (settings next to M-Helper.exe)** in **`⚙ Settings`** and
 
 ### In-game overlay
 Click **Overlay** on the main popup and pick the **In game** tab. Like RivaTuner, it draws outlined text inside the game window (top left or top right), only while the game is in front:
-- Row 1: CPU temp, CPU watts, CPU usage. Row 2: GPU temp, GPU watts, VRAM, and GPU voltage in mV (NVIDIA, off until you tick it). Row 3: RAM used (GB) and RAM load (%), off until you tick them. Row 4: FPS, labelled with the graphics API (DX12, DX11, DX9, Vulkan, OpenGL...), or just "FPS" when it can't tell. The number is averaged over the last second, like RTSS.
+- Row 1: CPU temp, CPU watts, CPU usage, CPU clock. Row 2: GPU temp, GPU watts, VRAM, GPU clock, and GPU voltage in mV (NVIDIA). The clocks and the voltage are off until you tick them. Row 3: RAM used (GB) and RAM load (%), off until you tick them. Row 4: FPS, labelled with the graphics API (DX12, DX11, DX9, Vulkan, OpenGL...), or just "FPS" when it can't tell. The number is averaged over the last second, like RTSS.
+- **CPU clock** is the fastest core right now, not an average over all cores.
+- **Average FPS** (off until you tick it) counts from the start of the game, or from when you turned the overlay on. Only the time with the game in front counts: alt-tab and loading screens without frames are left out. Turn the overlay off and on (the hotkey does it) to start a new average, e.g. for a benchmark run.
 - Each item can be turned on or off, and dragged to another place in its row (by its name or the dots in front of it; Esc while dragging puts it back). **Reset order** brings back the original order. You can set the text size, a colour per row (the label) or per item (the value), and an optional background.
 - Pick a font (Default, Orbitron or Tomorrow). The Overlay window shows a live preview of how it will look.
 - A hotkey you pick (default **Ctrl+Shift+Alt+O**) shows or hides it: click the hotkey button, then press your combo.
@@ -241,7 +243,7 @@ Click **GPU** on the main popup (shown only on laptops with an NVIDIA GPU): core
 ### Automation (⚙ Settings → AUTOMATION)
 Both are off by default:
 - **Separate settings per performance mode:** fan curve and CPU limits are saved per mode (Eco / Balanced / Extreme) and swap in when the mode changes.
-- **Switch automatically on battery / plugged in:** pick a performance mode and a screen refresh rate for each.
+- **Switch automatically on battery / plugged in:** pick a performance mode and a screen refresh rate for each. If the charger was connected or removed during sleep, the rate changes when the screen comes back on. A rate you set by hand stays until the charger changes. The rate M-Helper sets is a fixed one, so don't combine it with Windows' own **Dynamic refresh rate** (Settings → System → Display → Advanced display), which picks the rate by itself.
 
 ### Game mode (⚙ Settings → AUTOMATION)
 Off by default. When it's on, M-Helper switches to your **game settings** while a game runs and puts your everyday settings back when you close it.
