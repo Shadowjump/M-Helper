@@ -19,7 +19,10 @@ namespace MHelper
         public double? VramGB;
         public int? GpuVoltMv;   // NVIDIA core voltage
         public double? CpuPowerW;
+        public int? CpuMhz;      // the fastest core right now
+        public int? GpuMhz;      // NVIDIA core clock
         public double? Fps;
+        public double? FpsAvg;   // since the game was first seen, only while it is in front
         public string Api = "";
         public int GamePid;
         public double? RamUsedGB, RamPercent;
@@ -132,7 +135,7 @@ namespace MHelper
         // with 200 ms batches swung 55-62 on a locked 60 (porkmanager #20, RTSS steady 60).
         // ProcessTrace without PROCESS_TRACE_MODE_RAW_TIMESTAMP gives the timestamp as FILETIME (100 ns, UTC).
         private volatile bool _timesWanted;
-        private sealed class Stamps { public readonly Queue<long> Q = new Queue<long>(); public long Last; }
+        private sealed class Stamps { public readonly Queue<long> Q = new Queue<long>(); public long Last, Total; }
         private readonly Dictionary<uint, Stamps> _times = new Dictionary<uint, Stamps>();
         private readonly Dictionary<uint, Stamps> _times9 = new Dictionary<uint, Stamps>();   // Direct3D 9 presents only
         private volatile bool _d3d9On;
@@ -175,7 +178,21 @@ namespace MHelper
             if (ts < t.Last) return;
             t.Q.Enqueue(ts);
             t.Last = ts;
+            t.Total++;
             while (t.Q.Count > 1 && (ts - t.Q.Peek() > KeepTicks || t.Q.Count > 4096)) t.Q.Dequeue();
+        }
+
+        /// <summary>Frames of a process so far and the time of the last one (100 ns). False: none seen.</summary>
+        public bool Progress(uint pid, out long frames, out long last)
+        {
+            lock (_lk)
+            {
+                Stamps t;
+                bool ok = _times.TryGetValue(pid, out t);
+                frames = ok ? t.Total : 0;
+                last = ok ? t.Last : 0;
+                return ok;
+            }
         }
 
         /// <summary>FPS of a process from its present timestamps over the last ~1 s (null: too few, or none for 1.5 s).</summary>
@@ -393,6 +410,7 @@ namespace MHelper
         [DllImport("pdh.dll")] private static extern uint PdhCloseQuery(IntPtr q);
         [StructLayout(LayoutKind.Sequential)] private struct FMT { public uint status; public double v; }
         [DllImport("pdh.dll")] private static extern uint PdhGetFormattedCounterValue(IntPtr c, uint fmt, out uint type, out FMT val);
+        [DllImport("pdh.dll", CharSet = CharSet.Unicode)] private static extern uint PdhGetFormattedCounterArrayW(IntPtr c, uint fmt, ref uint size, out uint count, IntPtr buf);
         [DllImport("ntdll.dll")] private static extern int NtQuerySystemInformation(int cls, byte[] buf, int len, out int ret);
 
         /// <summary>Busy % of each logical processor over the time since the previous call (SystemProcessorPerformanceInformation:
@@ -429,6 +447,19 @@ namespace MHelper
         /// <summary>CPU package power from Windows' built-in energy meter (RAPL, works on AMD and Intel), or null.</summary>
         public double? PowerW;
         private bool _pdhOk;
+
+        /// <summary>An overlay shows the CPU clock: read it too (two values per thread, so not without need).</summary>
+        public bool WantMhz;
+        /// <summary>
+        /// Clock of the fastest core in MHz, or null. Per thread: "% Processor Performance" x its base clock. Task Manager's
+        /// "Speed" is the same over all cores together, which hides the fast ones (A18 under load: 5000 there, cores
+        /// 4350-5320). The base clock is read per thread as well: P- and E-cores of an Intel CPU have different ones.
+        /// </summary>
+        public int? Mhz;
+        private IntPtr _corePerf, _coreBase, _arr;
+        private uint _arrSize;
+        private bool _mhzTried, _mhzOk;
+        private readonly Dictionary<string, double> _base = new Dictionary<string, double>();
         private long _i0, _k0, _u0;
         private const int SwitchReads = 5;
         private int _streak;          // reads in a row that disagree with the source in use
@@ -487,8 +518,15 @@ namespace MHelper
             {
                 try
                 {
+                    if (WantMhz && !_mhzTried)
+                    {
+                        _mhzTried = true;   // its first value comes with the next read
+                        _mhzOk = PdhAddEnglishCounterW(_q, @"\Processor Information(*)\% Processor Performance", IntPtr.Zero, out _corePerf) == 0
+                              && PdhAddEnglishCounterW(_q, @"\Processor Information(*)\Processor Frequency", IntPtr.Zero, out _coreBase) == 0;
+                    }
                     PdhCollectQueryData(_q);
                     time = Get(_c, false);
+                    Mhz = WantMhz && _mhzOk ? FastestCore() : null;
                     if (_ratioOk) { util = Get(_util, true); perf = Get(_perf, true); }
                     PowerW = null;
                     double? pw = _pwOk ? Get(_pw, true) : null;
@@ -511,11 +549,66 @@ namespace MHelper
             return Math.Max(0.0, Math.Min(100.0, v.Value));
         }
 
+        private int? FastestCore()
+        {
+            _base.Clear();
+            EachThread(_coreBase, (name, mhz) => { if (mhz > 100 && mhz < 20000) _base[name] = mhz; });
+            double top = 0;
+            EachThread(_corePerf, (name, perf) =>
+            {
+                double b;
+                if (perf > 0 && perf < 1000 && _base.TryGetValue(name, out b)) top = Math.Max(top, perf * b / 100.0);
+            });
+            return top > 0 ? (int?)Math.Round(top) : null;
+        }
+
+        /// <summary>For the hardware report: the clock and the base clocks Windows gives (P- and E-cores differ).</summary>
+        public string MhzDiag
+        {
+            get
+            {
+                if (!Mhz.HasValue) return "not available";
+                var b = new SortedDictionary<int, int>();
+                foreach (double v in _base.Values) { int k = (int)Math.Round(v), n; b.TryGetValue(k, out n); b[k] = n + 1; }
+                var l = new List<string>();
+                foreach (KeyValuePair<int, int> kv in b) l.Add(kv.Value + " x " + kv.Key);
+                return "fastest thread " + Mhz + " MHz, base clocks (threads x MHz): " + string.Join(", ", l.ToArray());
+            }
+        }
+
+        // Values of a "(*)" counter per thread ("0,0", "0,1"...), without the _Total ones.
+        private void EachThread(IntPtr counter, Action<string, double> use)
+        {
+            const uint Fmt = 0x200 | 0x8000;   // DOUBLE | NOCAP100
+            uint size = _arrSize, count;
+            uint rc = PdhGetFormattedCounterArrayW(counter, Fmt, ref size, out count, _arr);
+            if (rc == 0x800007D2)   // PDH_MORE_DATA
+            {
+                if (_arr != IntPtr.Zero) Marshal.FreeHGlobal(_arr);
+                _arr = IntPtr.Zero;
+                _arrSize = size + 1024;
+                _arr = Marshal.AllocHGlobal((int)_arrSize);
+                size = _arrSize;
+                rc = PdhGetFormattedCounterArrayW(counter, Fmt, ref size, out count, _arr);
+            }
+            if (rc != 0) return;
+            int itemSize = IntPtr.Size + Marshal.SizeOf(typeof(FMT));   // PDH_FMT_COUNTERVALUE_ITEM_W: name, value
+            for (int i = 0; i < count; i++)
+            {
+                IntPtr it = new IntPtr(_arr.ToInt64() + (long)i * itemSize);
+                string name = Marshal.PtrToStringUni(Marshal.ReadIntPtr(it));
+                if (name == null || name.IndexOf("_Total", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                FMT v = (FMT)Marshal.PtrToStructure(new IntPtr(it.ToInt64() + IntPtr.Size), typeof(FMT));
+                if ((v.status == 0 || v.status == 1) && !double.IsNaN(v.v)) use(name, v.v);
+            }
+        }
+
         private static string F(double? v) { return v.HasValue ? v.Value.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) : "-"; }
 
         public void Close()
         {
             if (_q != IntPtr.Zero) { try { PdhCloseQuery(_q); } catch { } _q = IntPtr.Zero; }
+            if (_arr != IntPtr.Zero) { Marshal.FreeHGlobal(_arr); _arr = IntPtr.Zero; _arrSize = 0; }
             _pdhOk = false;
         }
     }
@@ -538,6 +631,7 @@ namespace MHelper
         [DllImport("nvml.dll")] private static extern int nvmlDeviceGetHandleByIndex_v2(uint i, out IntPtr h);
         [DllImport("nvml.dll")] private static extern int nvmlDeviceGetTemperature(IntPtr h, int sensor, out uint t);
         [DllImport("nvml.dll")] private static extern int nvmlDeviceGetPowerUsage(IntPtr h, out uint mW);
+        [DllImport("nvml.dll")] private static extern int nvmlDeviceGetClockInfo(IntPtr h, int type, out uint mhz);   // type 0 = graphics (core)
         [StructLayout(LayoutKind.Sequential)] private struct NvMem { public ulong total, free, used; }
         [DllImport("nvml.dll")] private static extern int nvmlDeviceGetMemoryInfo(IntPtr h, out NvMem m);
 
@@ -605,16 +699,17 @@ namespace MHelper
         }
 
         // Call only when the dGPU is in D0. Returns false when NVML is unavailable.
-        public bool Read(out int? tempC, out double? powerW, out double? vramGB)
+        public bool Read(out int? tempC, out double? powerW, out double? vramGB, out int? coreMhz)
         {
-            tempC = null; powerW = null; vramGB = null;
+            tempC = null; powerW = null; vramGB = null; coreMhz = null;
             try
             {
                 if (!EnsureInit()) return false;
-                uint t, mw; NvMem m;
+                uint t, mw, clk; NvMem m;
                 if (nvmlDeviceGetTemperature(_h, 0, out t) == 0) tempC = (int)t;
                 if (nvmlDeviceGetPowerUsage(_h, out mw) == 0) powerW = mw / 1000.0;
                 if (nvmlDeviceGetMemoryInfo(_h, out m) == 0) vramGB = m.used / 1073741824.0;
+                if (nvmlDeviceGetClockInfo(_h, 0, out clk) == 0 && clk > 0 && clk < 10000) coreMhz = (int)clk;
                 if (tempC == null && powerW == null && vramGB == null)
                 {
                     // Every query failed (driver reset / update, GPU lost): open NVML again later, the handle is stale.
@@ -745,6 +840,38 @@ namespace MHelper
         }
     }
 
+    /// <summary>
+    /// Average FPS per game: its frames over the time they span while it is in front (frame timestamps, not overlay ticks: ETW
+    /// hands frames over in late batches). Alt-tab, a loading screen without frames and sleep don't count; coming back goes on with the same average. Forgotten when the overlay stops, so turning it off and on
+    /// starts a new measurement.
+    /// </summary>
+    internal sealed class OvlFpsAverage
+    {
+        private sealed class Sum { public double Frames, Sec; }
+        private readonly Dictionary<string, Sum> _games = new Dictionary<string, Sum>();
+        private const double MaxGapSec = 3.0;   // longer without a frame: loading or sleep, not a slow game
+        private const double MinSec = 3.0;      // no number from the first moments
+
+        public void Add(uint pid, string name, long frames, double sec)
+        {
+            if (frames <= 0 || sec <= 0 || sec > MaxGapSec) return;
+            if (_games.Count >= 32) _games.Clear();
+            string key = pid + " " + name;   // Windows reuses process ids
+            Sum s;
+            if (!_games.TryGetValue(key, out s)) _games[key] = s = new Sum();
+            s.Frames += frames;
+            s.Sec += sec;
+        }
+
+        public double? Get(uint pid, string name)
+        {
+            Sum s;
+            return _games.TryGetValue(pid + " " + name, out s) && s.Sec >= MinSec ? s.Frames / s.Sec : (double?)null;
+        }
+
+        public void Clear() { _games.Clear(); }
+    }
+
     // ---- Ties it together: one Sample() per overlay tick ----
     internal sealed class OvlSampler : IDisposable
     {
@@ -765,6 +892,9 @@ namespace MHelper
         private double _gpuD0Since = -1;
         private readonly OvlApiDetector _api = new OvlApiDetector();
         private readonly Queue<Win> _win = new Queue<Win>();
+        private readonly OvlFpsAverage _avg = new OvlFpsAverage();
+        private uint _frontBefore;   // game in front at the last tick (0 = none), its frames and last frame time then
+        private long _framesBefore, _frameAt;
         private readonly Dictionary<uint, string> _names = new Dictionary<uint, string>();
         private int _namesAt;
         private OvlCpuMeter _cpu;
@@ -784,6 +914,8 @@ namespace MHelper
         public bool GameGpu = true;
         /// <summary>A running overlay shows the GPU voltage (NVAPI, read along with the NVML values only).</summary>
         public bool WantGpuVolt;
+        /// <summary>A running overlay shows the CPU clock.</summary>
+        public bool WantCpuMhz;
 
         /// <summary>CPU sources at the last tick with a game in front (hardware report; the report is saved after alt-tab).</summary>
         public static volatile string GameCpuDiag = "";
@@ -800,6 +932,7 @@ namespace MHelper
         {
             if (want == _wantFps) return;
             _wantFps = want;
+            _avg.Clear();
             if (!_started) return;
             if (want) { _etwId = _etw.Acquire(); _win.Clear(); _etw.TimesWanted = _etwId != 0; }
             else { _etw.TimesWanted = false; _etw.Release(_etwId); _etwId = 0; _win.Clear(); }
@@ -813,6 +946,7 @@ namespace MHelper
             _started = true;
             _cpu = new OvlCpuMeter();
             _win.Clear();
+            _avg.Clear();
             _etwId = _wantFps ? _etw.Acquire() : 0;
             _etw.TimesWanted = _etwId != 0;
             _sw = Stopwatch.StartNew();
@@ -923,11 +1057,26 @@ namespace MHelper
                 // Presents per tick only pick the game; the shown FPS comes from the present timestamps (see OvlEtwFps).
                 s.Fps = _etw.FpsOf(game) ?? fps;
                 s.Api = _api.Get(game, NameOf(game), _etw.DrawsWithD3D9(game));
+                if (game == fg)
+                {
+                    long n, at;
+                    if (_etw.Progress(game, out n, out at))
+                    {
+                        // From one tick in front to the next. Not from before it came to the front.
+                        if (_frontBefore == game) _avg.Add(game, NameOf(game), n - _framesBefore, (at - _frameAt) / 1e7);
+                        _framesBefore = n;
+                        _frameAt = at;
+                    }
+                    s.FpsAvg = _avg.Get(game, NameOf(game));
+                }
             }
+
+            _frontBefore = game == fg ? game : 0;
 
             if (_cpu != null)
             {
-                s.CpuPercent = _cpu.Read(); s.CpuPowerW = _cpu.PowerW;
+                _cpu.WantMhz = WantCpuMhz;
+                s.CpuPercent = _cpu.Read(); s.CpuPowerW = _cpu.PowerW; s.CpuMhz = _cpu.Mhz;
                 if (game != 0 && game == fg) { GameCpuDiag = OvlCpuMeter.LastDiag; GameCpuAt = DateTime.Now; }
             }
 
@@ -947,8 +1096,8 @@ namespace MHelper
             else _gpuD0Since = -1;
             if (wantGpu && ps == 1 && (_gpu.NvmlActive || now - _gpuD0Since >= GpuAwakeHoldSec))
             {
-                int? t; double? p, v;
-                if (_gpu.Read(out t, out p, out v)) { s.GpuTempC = t; s.GpuPowerW = p; s.VramGB = v; if (WantGpuVolt) s.GpuVoltMv = GpuTuning.ReadVoltageMv(); }
+                int? t, mhz; double? p, v;
+                if (_gpu.Read(out t, out p, out v, out mhz)) { s.GpuTempC = t; s.GpuPowerW = p; s.VramGB = v; s.GpuMhz = mhz; if (WantGpuVolt) s.GpuVoltMv = GpuTuning.ReadVoltageMv(); }
             }
             else
             {

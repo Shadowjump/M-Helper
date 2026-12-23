@@ -212,6 +212,20 @@ namespace MHelper
                     rgb.LightbarVendorId, rgb.LightbarProductId, rgb.LightbarDeviceName));
             w.WriteLine();
 
+            w.WriteLine("[Refresh rate: battery / plugged in]");
+            Section(w, () =>
+            {
+                string dev = DisplayRefresh.InternalDisplayName();
+                bool? dyn = DisplayRefresh.DynamicRate();
+                w.WriteLine("  Built-in      : {0}", dev == null ? "not active" : string.Format(CultureInfo.InvariantCulture, "{0} Hz now, offers {1}",
+                    DisplayRefresh.CurrentHz(dev), string.Join(" / ", DisplayRefresh.AvailableHz(dev))));
+                w.WriteLine("  Dynamic rate  : {0}", dyn == null ? "can't tell" : dyn.Value ? "ON (Windows picks the rate)" : "off");
+                string[] log = RefreshRateRule.Log();
+                w.WriteLine("  Events        : {0}", log.Length > 0 ? "" : "none in this M-Helper process");
+                foreach (string l in log) w.WriteLine("    " + l);
+            });
+            w.WriteLine();
+
             // #20: which graphics DLLs the overlay saw in the game, and every CPU usage source side by side.
             w.WriteLine("[In-game overlay]");
             Section(w, () =>
@@ -223,11 +237,13 @@ namespace MHelper
                     : "no game in front with the overlay on, in this M-Helper process");
                 byte[] cores = null;
                 OvlCpuMeter.PerCore(ref cores);
-                OvlCpuMeter m = new OvlCpuMeter();
+                OvlCpuMeter m = new OvlCpuMeter { WantMhz = true };
+                m.Read();   // starts the clock counters
                 try { System.Threading.Thread.Sleep(1000); m.Read(); }
                 finally { m.Close(); }
                 w.WriteLine("  CPU now (1 s) : {0}", OvlCpuMeter.LastDiag);
                 w.WriteLine("  Per thread    : {0}", OvlCpuMeter.PerCore(ref cores));
+                w.WriteLine("  CPU clock     : {0}", m.MhzDiag);
             });
             w.WriteLine();
 

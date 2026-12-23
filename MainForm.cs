@@ -1448,6 +1448,7 @@ namespace MHelper
         private const int WM_QUERYENDSESSION = 0x0011;
         private volatile bool _windowsEnding;   // restart / shutdown / sign-out under way: no waits on the way out
         private const int WM_ENDSESSION = 0x0016;
+        private const int WM_DISPLAYCHANGE = 0x007E;
 
         protected override void WndProc(ref Message m)
         {
@@ -1460,6 +1461,8 @@ namespace MHelper
             }
             // The shutdown was cancelled (another program refused it): M-Helper keeps running as before.
             else if (m.Msg == WM_ENDSESSION) _windowsEnding = false;
+            // The built-in screen came back (lid opened, external screen removed): a waiting refresh rate goes on now.
+            else if (m.Msg == WM_DISPLAYCHANGE && _hzRule != null) _hzRule.Nudge();
             base.WndProc(ref m);
         }
 

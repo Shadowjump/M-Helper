@@ -913,5 +913,11 @@
   "Brightness follows the CPU temperature": "亮度跟隨 CPU 溫度",
   "Dimmest below °C": "最暗：低於 °C",
   "Brightest from °C": "最亮：達到 °C",
-  "Off instead of Low while the CPU is cool": "CPU 溫度低時關閉背光，而不是「低」"
+  "Off instead of Low while the CPU is cool": "CPU 溫度低時關閉背光，而不是「低」",
+  "CPU clock": "CPU 時脈",
+  "GPU clock": "GPU 時脈",
+  "Average FPS": "平均 FPS",
+  "The fastest core right now.": "目前最快的核心。",
+  "Since the game started. Only counts while the game is in front.": "從遊戲啟動開始計算，僅在遊戲位於前景時統計。",
+  "To start again, turn the overlay off and on.": "要重新統計，請關閉再開啟覆蓋層。"
 }

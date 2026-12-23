@@ -913,5 +913,11 @@
   "Brightness follows the CPU temperature": "밝기를 CPU 온도에 맞추기",
   "Dimmest below °C": "가장 어둡게: °C 미만",
   "Brightest from °C": "가장 밝게: °C 이상",
-  "Off instead of Low while the CPU is cool": "CPU가 차가울 때 낮음 대신 끄기"
+  "Off instead of Low while the CPU is cool": "CPU가 차가울 때 낮음 대신 끄기",
+  "CPU clock": "CPU 클럭",
+  "GPU clock": "GPU 클럭",
+  "Average FPS": "평균 FPS",
+  "The fastest core right now.": "지금 가장 빠른 코어입니다.",
+  "Since the game started. Only counts while the game is in front.": "게임 시작부터의 평균입니다. 게임이 앞에 있을 때만 측정합니다.",
+  "To start again, turn the overlay off and on.": "다시 측정하려면 오버레이를 껐다가 켜세요."
 }

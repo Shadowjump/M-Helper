@@ -913,5 +913,11 @@
   "Brightness follows the CPU temperature": "Jasność zależy od temperatury CPU",
   "Dimmest below °C": "Najciemniej poniżej °C",
   "Brightest from °C": "Najjaśniej od °C",
-  "Off instead of Low while the CPU is cool": "Wył. zamiast Słabo, gdy CPU jest chłodny"
+  "Off instead of Low while the CPU is cool": "Wył. zamiast Słabo, gdy CPU jest chłodny",
+  "CPU clock": "Zegar CPU",
+  "GPU clock": "Zegar GPU",
+  "Average FPS": "Średni FPS",
+  "The fastest core right now.": "Najszybszy rdzeń w tej chwili.",
+  "Since the game started. Only counts while the game is in front.": "Od startu gry. Liczy tylko, gdy gra jest na pierwszym planie.",
+  "To start again, turn the overlay off and on.": "Aby zacząć od nowa, wyłącz i włącz nakładkę."
 }

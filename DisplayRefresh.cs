@@ -148,8 +148,12 @@ namespace MHelper
         }
 
         /// <summary>Sets the built-in panel to hz (0 = leave, -1 = lowest, -2 = highest). True when it is at the wanted rate.</summary>
-        public static bool SetInternal(int hz, out string result)
+        public static bool SetInternal(int hz, out string result) { bool changed; return SetInternal(hz, out result, out changed); }
+
+        /// <param name="changed">The rate was switched by this call (false: it was already right, or it failed).</param>
+        public static bool SetInternal(int hz, out string result, out bool changed)
         {
+            changed = false;
             result = null;
             if (hz == 0) return true;
             string dev = InternalDisplayName();
@@ -157,14 +161,38 @@ namespace MHelper
             List<int> rates = AvailableHz(dev);
             if (rates.Count == 0) { result = L.T("no refresh rates found"); return false; }
             int target = hz == -1 ? rates[0] : hz == -2 ? rates[rates.Count - 1] : Nearest(rates, hz);
-            if (CurrentHz(dev) == target) { result = target + " Hz"; return true; }
+            if (Math.Abs(CurrentHz(dev) - target) <= 1) { result = target + " Hz"; return true; }   // 59 and 60 can both mean 59.94
             DEVMODE cur = NewMode();
             if (!EnumDisplaySettings(dev, ENUM_CURRENT_SETTINGS, ref cur)) { result = L.T("could not read display mode"); return false; }
             cur.dmDisplayFrequency = target;
             cur.dmFields = DM_DISPLAYFREQUENCY;
             int rc = ChangeDisplaySettingsEx(dev, ref cur, IntPtr.Zero, CDS_UPDATEREGISTRY, IntPtr.Zero);
             result = rc == DISP_CHANGE_SUCCESSFUL ? target + " Hz" : L.F("display refused {0} Hz ({1})", target, rc);
-            return rc == DISP_CHANGE_SUCCESSFUL;
+            changed = rc == DISP_CHANGE_SUCCESSFUL;
+            return changed;
+        }
+
+        private const uint QDC_VIRTUAL_MODE_AWARE = 0x10, QDC_VIRTUAL_REFRESH_RATE_AWARE = 0x40;
+        private const int PATH_BOOST_REFRESH_RATE = 0x10, TargetTech = 36, PathFlags = 68;
+
+        /// <summary>Windows 11's "Dynamic refresh rate" on the built-in panel; null = can't tell (Windows 10, panel off).</summary>
+        public static bool? DynamicRate()
+        {
+            uint np, nm, q = QDC_ONLY_ACTIVE_PATHS | QDC_VIRTUAL_MODE_AWARE | QDC_VIRTUAL_REFRESH_RATE_AWARE;
+            if (GetDisplayConfigBufferSizes(q, out np, out nm) != 0 || np == 0) return null;
+            IntPtr paths = Marshal.AllocHGlobal((int)(np * PathSize)), modes = Marshal.AllocHGlobal((int)(Math.Max(1, nm) * ModeSize));
+            try
+            {
+                if (QueryDisplayConfig(q, ref np, paths, ref nm, modes, IntPtr.Zero) != 0) return null;
+                for (int i = 0; i < np; i++)
+                {
+                    uint tech = (uint)Marshal.ReadInt32(paths, i * PathSize + TargetTech);
+                    if (tech == TechInternal || tech == TechDpEmbedded || tech == TechUdiEmbedded)
+                        return (Marshal.ReadInt32(paths, i * PathSize + PathFlags) & PATH_BOOST_REFRESH_RATE) != 0;
+                }
+                return null;
+            }
+            finally { Marshal.FreeHGlobal(paths); Marshal.FreeHGlobal(modes); }
         }
 
         private static int Nearest(List<int> rates, int hz)

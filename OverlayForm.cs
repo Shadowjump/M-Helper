@@ -45,6 +45,7 @@ namespace MHelper
         private readonly Button[] _btnFont = new Button[3];
         private PictureBox _preview;
         private OvlPainter _prevPainter;
+        private readonly ToolTip _tip = new ToolTip { AutoPopDelay = 15000 };
         private Label _lblFont, _lblOpacity, _lblStatus;
 
         private int S(int px) { return (int)Math.Round(px * _dpi); }
@@ -274,6 +275,9 @@ namespace MHelper
             _chkApi.Checked = cfg.ShowApi;
             _chkApi.CheckedChanged += delegate { if (!_loading) Change("Ovl.ShowApi", _chkApi.Checked, null); };
             c3.Controls.Add(_chkApi);
+            _swRow[OvlConfig.RowFps].BringToFront();   // the API box sits right next to it
+            _tip.SetToolTip(_chkItem[OvlConfig.ItemCpuClock], L.T("The fastest core right now."));
+            _tip.SetToolTip(_chkItem[OvlConfig.ItemFpsAvg], L.T("Since the game started. Only counts while the game is in front.") + "\n" + L.T("To start again, turn the overlay off and on."));
             int footY = S(30) + lines * S(32);
             c3.Controls.Add(new Label
             {
@@ -360,7 +364,7 @@ namespace MHelper
             _lblOpacity.Text = c.Opacity + " %";
             for (int i = 0; i < OvlConfig.ItemCount; i++) _chkItem[i].Checked = c.On[i];
             bool fps = !_desk;
-            _lblFpsRow.Visible = _chkItem[OvlConfig.ItemFps].Visible = _chkApi.Visible = fps;
+            _lblFpsRow.Visible = _chkItem[OvlConfig.ItemFps].Visible = _chkItem[OvlConfig.ItemFpsAvg].Visible = _chkApi.Visible = fps;
             LayoutItems(c);
             _loading = false;
             RefreshColors();
@@ -611,7 +615,7 @@ namespace MHelper
                 g.FillRectangle(sky, r);
             using (var sun = new SolidBrush(Color.FromArgb(235, 240, 245))) g.FillEllipse(sun, r.Width * 2 / 3, -r.Height / 3, r.Height, r.Height);
             OvlConfig c = OvlConfig.Read(_settings, _desk);
-            var snap = new OvlSnapshot { CpuPercent = 37, GpuTempC = 68, GpuPowerW = 112, VramGB = 6.4, GpuVoltMv = 885, CpuPowerW = 54, Fps = 144, Api = "DX12", RamUsedGB = 11.8, RamPercent = 37 };
+            var snap = new OvlSnapshot { CpuPercent = 37, GpuTempC = 68, GpuPowerW = 112, VramGB = 6.4, GpuVoltMv = 885, CpuPowerW = 54, Fps = 144, FpsAvg = 138, Api = "DX12", RamUsedGB = 11.8, RamPercent = 37, CpuMhz = 4950, GpuMhz = 2310 };
             List<List<OvlSeg>> rows = OverlayService.Compose(c, snap, 78, 54);
             if (rows.Count == 0) return;
             using (Bitmap b = _prevPainter.Draw(rows, c, 0))
@@ -671,7 +675,7 @@ namespace MHelper
             for (int i = 0; i < OvlConfig.ItemCount; i++)
             {
                 _swItem[i].BackColor = c.ColorOf(i);
-                _swItem[i].Visible = c.PerItem && (i != OvlConfig.ItemFps || !_desk);
+                _swItem[i].Visible = c.PerItem && !(_desk && OvlConfig.GameOnly(i));
             }
         }
 

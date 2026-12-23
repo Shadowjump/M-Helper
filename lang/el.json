@@ -913,5 +913,11 @@
   "Brightness follows the CPU temperature": "Η φωτεινότητα ακολουθεί τη θερμοκρασία της CPU",
   "Dimmest below °C": "Πιο χαμηλή κάτω από °C",
   "Brightest from °C": "Πιο δυνατή από °C",
-  "Off instead of Low while the CPU is cool": "Σβηστό αντί για Χαμηλή όσο η CPU είναι κρύα"
+  "Off instead of Low while the CPU is cool": "Σβηστό αντί για Χαμηλή όσο η CPU είναι κρύα",
+  "CPU clock": "Συχνότητα CPU",
+  "GPU clock": "Συχνότητα GPU",
+  "Average FPS": "Μέσο FPS",
+  "The fastest core right now.": "Ο πιο γρήγορος πυρήνας αυτή τη στιγμή.",
+  "Since the game started. Only counts while the game is in front.": "Από την αρχή του παιχνιδιού. Μετράει μόνο όσο το παιχνίδι είναι μπροστά.",
+  "To start again, turn the overlay off and on.": "Για νέα μέτρηση, κλείσε και άνοιξε ξανά την επικάλυψη."
 }

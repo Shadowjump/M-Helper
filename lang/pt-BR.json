@@ -913,5 +913,11 @@
   "Brightness follows the CPU temperature": "O brilho segue a temperatura da CPU",
   "Dimmest below °C": "Mínimo abaixo de °C",
   "Brightest from °C": "Máximo a partir de °C",
-  "Off instead of Low while the CPU is cool": "Apagado em vez de Baixa enquanto a CPU estiver fria"
+  "Off instead of Low while the CPU is cool": "Apagado em vez de Baixa enquanto a CPU estiver fria",
+  "CPU clock": "Clock da CPU",
+  "GPU clock": "Clock da GPU",
+  "Average FPS": "FPS médio",
+  "The fastest core right now.": "O núcleo mais rápido neste momento.",
+  "Since the game started. Only counts while the game is in front.": "Desde o início do jogo. Só conta enquanto o jogo está em primeiro plano.",
+  "To start again, turn the overlay off and on.": "Para recomeçar, desligue e ligue o overlay."
 }

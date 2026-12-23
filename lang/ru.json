@@ -913,5 +913,11 @@
   "Brightness follows the CPU temperature": "Яркость зависит от температуры CPU",
   "Dimmest below °C": "Минимум ниже °C",
   "Brightest from °C": "Максимум от °C",
-  "Off instead of Low while the CPU is cool": "Выкл. вместо «Слабо», пока CPU холодный"
+  "Off instead of Low while the CPU is cool": "Выкл. вместо «Слабо», пока CPU холодный",
+  "CPU clock": "Частота CPU",
+  "GPU clock": "Частота GPU",
+  "Average FPS": "Средний FPS",
+  "The fastest core right now.": "Самое быстрое ядро в данный момент.",
+  "Since the game started. Only counts while the game is in front.": "С начала игры. Считается, только пока игра на переднем плане.",
+  "To start again, turn the overlay off and on.": "Чтобы начать заново, выключите и включите оверлей."
 }

@@ -913,5 +913,11 @@
   "Brightness follows the CPU temperature": "明るさを CPU 温度に合わせる",
   "Dimmest below °C": "最も暗い: °C 未満",
   "Brightest from °C": "最も明るい: °C 以上",
-  "Off instead of Low while the CPU is cool": "CPU が低温の間は「弱」ではなくオフにする"
+  "Off instead of Low while the CPU is cool": "CPU が低温の間は「弱」ではなくオフにする",
+  "CPU clock": "CPU クロック",
+  "GPU clock": "GPU クロック",
+  "Average FPS": "平均 FPS",
+  "The fastest core right now.": "現在最も速いコアの値です。",
+  "Since the game started. Only counts while the game is in front.": "ゲーム開始からの平均。ゲームが前面にある間だけ計測します。",
+  "To start again, turn the overlay off and on.": "最初から計測し直すには、オーバーレイをオフにしてからオンにします。"
 }

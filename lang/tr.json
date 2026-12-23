@@ -913,5 +913,11 @@
   "Brightness follows the CPU temperature": "Parlaklık CPU sıcaklığını izlesin",
   "Dimmest below °C": "En kısık: °C altı",
   "Brightest from °C": "En parlak: °C üstü",
-  "Off instead of Low while the CPU is cool": "CPU soğukken Düşük yerine Kapalı"
+  "Off instead of Low while the CPU is cool": "CPU soğukken Düşük yerine Kapalı",
+  "CPU clock": "CPU hızı",
+  "GPU clock": "GPU hızı",
+  "Average FPS": "Ortalama FPS",
+  "The fastest core right now.": "Şu anda en hızlı çekirdek.",
+  "Since the game started. Only counts while the game is in front.": "Oyun başladığından beri. Yalnızca oyun öndeyken sayılır.",
+  "To start again, turn the overlay off and on.": "Yeniden başlatmak için bindirmeyi kapatıp açın."
 }

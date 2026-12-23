@@ -19,6 +19,7 @@ namespace MHelper
         private KeyboardRgbLive _rgbLive;
         private KeyboardLightFollow _kbdLight;   // single-colour EC backlight that follows the CPU temperature
         private ShiftMode _gameShiftPick = ShiftMode.Unknown;   // mode the user picked during the running game
+        private RefreshRateRule _hzRule;
         private bool _powerModeDeferred;       // a battery / plugged-in mode was skipped while a game held the settings
 
         internal const string KeyAutoEnabled = "Auto.Enabled";
@@ -29,6 +30,13 @@ namespace MHelper
 
         private void InitPowerFeatures()
         {
+            _hzRule = new RefreshRateRule(WantedHz, delegate(int hz)
+            {
+                var o = new RefreshRateRule.Outcome();
+                o.Ok = DisplayRefresh.SetInternal(hz, out o.Text, out o.Changed);
+                return o;
+            });
+            RegisterScreenNotice();
             _modeWatch = new System.Windows.Forms.Timer { Interval = 3000 };
             _modeWatch.Tick += delegate { PollShiftMode(); };
             if (_acpi != null) _fanFollow = new FanFollowHotter(_acpi, _settings);
@@ -124,6 +132,8 @@ namespace MHelper
 
         private void DisposePowerFeatures()
         {
+            UnregisterScreenNotice();
+            if (_hzRule != null) _hzRule.Dispose();
             EndGameOnExit();
             StopGpuWait();
             if (_modeWatch != null) { _modeWatch.Stop(); _modeWatch.Dispose(); _modeWatch = null; }
@@ -351,6 +361,49 @@ namespace MHelper
             _sleepNoticeHandle = IntPtr.Zero;
         }
 
+        // Screen on / off, from Windows: with the charger changed during sleep, the refresh rate waits for the screen.
+        private const uint PbtPowerSettingChange = 0x8013;
+        private static readonly Guid ConsoleDisplayState = new Guid("6fe69556-704a-47a0-8f24-c28d936fda47");
+        [DllImport("powrprof.dll")]
+        private static extern uint PowerSettingRegisterNotification(ref Guid setting, uint flags, ref SleepNoticeParams recipient, out IntPtr handle);
+        [DllImport("powrprof.dll")]
+        private static extern uint PowerSettingUnregisterNotification(IntPtr handle);
+        private SleepNoticeCallback _screenNotice;   // kept referenced: Windows calls it
+        private IntPtr _screenNoticeHandle;
+
+        private void RegisterScreenNotice()
+        {
+            try
+            {
+                _screenNotice = OnScreenNotice;
+                var p = new SleepNoticeParams { Callback = _screenNotice };
+                Guid g = ConsoleDisplayState;
+                if (PowerSettingRegisterNotification(ref g, DeviceNotifyCallback, ref p, out _screenNoticeHandle) != 0) _screenNoticeHandle = IntPtr.Zero;
+            }
+            catch { _screenNoticeHandle = IntPtr.Zero; }   // the rule then takes the screen as on and just retries
+        }
+
+        private void UnregisterScreenNotice()
+        {
+            if (_screenNoticeHandle == IntPtr.Zero) return;
+            try { PowerSettingUnregisterNotification(_screenNoticeHandle); } catch { }
+            _screenNoticeHandle = IntPtr.Zero;
+        }
+
+        // POWERBROADCAST_SETTING: the setting's id (16 bytes), data length (4), data: 0 = off, 1 = on, 2 = dimmed.
+        private uint OnScreenNotice(IntPtr context, uint type, IntPtr setting)
+        {
+            try
+            {
+                if (type != PbtPowerSettingChange || setting == IntPtr.Zero || Marshal.ReadInt32(setting, 16) < 4) return 0;
+                bool on = Marshal.ReadInt32(setting, 20) != 0;
+                RefreshRateRule.Note(on ? "screen on" : "screen off");
+                if (_hzRule != null) _hzRule.SetScreenOn(on);
+            }
+            catch { }
+            return 0;
+        }
+
         // On a Windows thread: an exception here would end the program.
         private uint OnSleepNotice(IntPtr context, uint type, IntPtr setting)
         {
@@ -374,6 +427,7 @@ namespace MHelper
                 // The firmware puts its own limits back across sleep; auto-apply on resume starts a new watch if wanted.
                 if (_smu != null) _smu.StopLimitWatch("stopped: sleep");
                 NoteModeBeforeSleep();
+                RefreshRateRule.Note("sleep, " + _acAtSleep);
             }
         }
 
@@ -420,6 +474,7 @@ namespace MHelper
             ShiftMode want = _shiftAtSleep;
             _shiftAtSleep = ShiftMode.Unknown;
             PowerLineStatus acBefore = _acAtSleep;
+            RefreshRateRule.Note("wake, " + SystemInformation.PowerStatus.PowerLineStatus);
             // Keeps the per-mode watcher from taking the firmware's mode for a switch by the user.
             if (want != ShiftMode.Unknown) Interlocked.Exchange(ref MsiAcpi.ModeCycleQuietUntil, DateTime.UtcNow.AddMilliseconds(ResumeEcMs + 3000).Ticks);
             ThreadPool.QueueUserWorkItem(delegate
@@ -445,8 +500,35 @@ namespace MHelper
                     }
                 }
                 catch { }
-                if (!IsDisposed) ScheduleAutoApplies(switched ? 2000 : 1000);
+                if (IsDisposed) return;
+                CheckPowerSourceAfterWake(acBefore);
+                ScheduleAutoApplies(switched ? 2000 : 1000);
+                // The battery driver can still give the old answer right after waking up.
+                Thread.Sleep(5000); CheckPowerSourceAfterWake(PowerLineStatus.Unknown);
+                Thread.Sleep(10000); CheckPowerSourceAfterWake(PowerLineStatus.Unknown);
             });
+        }
+
+        /// <summary>
+        /// Windows does not always report a charger that was connected or removed during sleep. Same power source as before:
+        /// nothing is set, so a refresh rate picked by hand stays.
+        /// </summary>
+        private void CheckPowerSourceAfterWake(PowerLineStatus before)
+        {
+            try
+            {
+                if (IsDisposed || !IsHandleCreated) return;
+                BeginInvoke((Action)(() =>
+                {
+                    PowerLineStatus now = SystemInformation.PowerStatus.PowerLineStatus;
+                    CheckPowerSource(false);
+                    if (_hzRule == null) return;
+                    // Reported during the sleep already: its rate may have been set while the panel was off.
+                    if (before != PowerLineStatus.Unknown && now != PowerLineStatus.Unknown && now != before) _hzRule.Request(null);
+                    else _hzRule.Nudge();
+                }));
+            }
+            catch { }
         }
 
         private void CheckPowerSource(bool force)
@@ -468,6 +550,15 @@ namespace MHelper
             CheckPowerSource(true);
         }
 
+        /// <summary>The refresh rate for the power source right now (0 = leave it, -1 = lowest, -2 = highest, null = not known yet).</summary>
+        private int? WantedHz()
+        {
+            if (!_settings.GetExtraBool(KeyAutoEnabled, false)) return 0;
+            PowerLineStatus pls = SystemInformation.PowerStatus.PowerLineStatus;
+            if (pls == PowerLineStatus.Unknown) return null;
+            return _settings.GetExtraInt(pls == PowerLineStatus.Online ? KeyAutoAcHz : KeyAutoBatHz, 0);
+        }
+
         // Display name of a performance mode on the battery / plugged-in OSD (English = the enum name).
         private static string PowerSourceModeName(ShiftMode m)
         {
@@ -484,7 +575,6 @@ namespace MHelper
         {
             if (!_settings.GetExtraBool(KeyAutoEnabled, false)) return;
             string modeName = _settings.GetExtra(pluggedIn ? KeyAutoAcMode : KeyAutoBatMode, "None");
-            int hz = _settings.GetExtraInt(pluggedIn ? KeyAutoAcHz : KeyAutoBatHz, 0);
 
             ShiftMode mode = ShiftMode.Unknown;
             if (modeName == "Eco") mode = ShiftMode.Eco;
@@ -499,15 +589,9 @@ namespace MHelper
             if (mode != ShiftMode.Unknown && _acpi != null && _acpi.CanWrite && ReadShiftNow() != mode) ApplyShiftMode(mode);
 
             bool osd = announce && _settings.GetHotkeySettings().ShowOsd;
-            ThreadPool.QueueUserWorkItem(delegate
+            if (_hzRule == null) return;   // still starting: CheckPowerSourceAtStartup does it
+            _hzRule.Request(delegate(string hzText)
             {
-                string hzText = null;
-                try
-                {
-                    string r;
-                    if (hz != 0 && DisplayRefresh.SetInternal(hz, out r)) hzText = r;
-                }
-                catch { }
                 if (!osd || IsDisposed || !IsHandleCreated) return;
                 string modeText = mode != ShiftMode.Unknown ? PowerSourceModeName(mode) : null;
                 string text;
