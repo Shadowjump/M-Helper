@@ -116,7 +116,7 @@ namespace MHelper
             lock (_log)
             {
                 _log.Enqueue(DateTime.Now.ToString("MM-dd HH:mm:ss ", CultureInfo.InvariantCulture) + text);
-                while (_log.Count > 12) _log.Dequeue();
+                while (_log.Count > 24) _log.Dequeue();
             }
         }
 
