@@ -2556,8 +2556,7 @@ namespace MHelper
                 Size = new Size(sz, sz),
                 BackColor = BgCard
             };
-            _toolTip.SetToolTip(badge, tipText);
-            badge.Click += delegate { _toolTip.Show(tipText, badge, badge.Width / 2, badge.Height + S(4), 12000); };
+            badge.SetTip(_toolTip, tipText, _dpi);
             return badge;
         }
 

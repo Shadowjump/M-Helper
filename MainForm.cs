@@ -713,6 +713,96 @@ namespace MHelper
             TabStop = false;
         }
 
+        private const int ClickTipMs = 12000;
+
+        /// <summary>
+        /// The explanation behind the (i): on hover, and for 12 s on a click. The text is wrapped, and a clicked tip is
+        /// placed inside the screen: M-Helper sits in the corner, where a long line ran over the right edge (GitHub #24).
+        /// </summary>
+        internal void SetTip(ToolTip tip, string text, float dpi)
+        {
+            Font font = SystemFonts.StatusFont;   // what Windows draws tooltips with
+            string wrapped = WrapTip(text, font, (int)Math.Round(380 * dpi));
+            Size size = TextRenderer.MeasureText(wrapped, font, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPrefix);
+            size = new Size(size.Width + (int)Math.Round(10 * dpi), size.Height + (int)Math.Round(8 * dpi));   // the tip's own border
+            tip.SetToolTip(this, wrapped);
+            bool shown = false;
+            Click += delegate
+            {
+                Rectangle badge = RectangleToScreen(ClientRectangle);
+                Point at = TipLocation(badge, size, Screen.FromControl(this).WorkingArea, (int)Math.Round(4 * dpi));
+                shown = true;
+                tip.Show(wrapped, this, at.X - badge.Left, at.Y - badge.Top, ClickTipMs);
+            };
+            // The tip's own timer hides it after 12 s and would ask this badge for its window again. When the badge went away
+            // before that (the aA button builds the window again), that was a crash: stop the timer while the window still exists.
+            HandleDestroyed += delegate
+            {
+                if (!shown) return;
+                shown = false;
+                try { tip.Hide(this); } catch { }
+            };
+        }
+
+        /// <summary>Where a tip of this size goes (screen): under the badge, moved left / above it as far as the screen needs.</summary>
+        internal static Point TipLocation(Rectangle badge, Size tip, Rectangle area, int gap)
+        {
+            int x = Math.Max(area.Left + gap, Math.Min(badge.Left + badge.Width / 2, area.Right - gap - tip.Width));
+            int y = badge.Bottom + gap;
+            if (y + tip.Height > area.Bottom - gap) y = Math.Max(area.Top + gap, badge.Top - gap - tip.Height);
+            return new Point(x, y);
+        }
+
+        /// <summary>
+        /// Breaks lines wider than maxWidth at spaces, or between characters in Chinese and Japanese (no spaces there).
+        /// The rest of a "•" line is indented under its text.
+        /// </summary>
+        internal static string WrapTip(string text, Font font, int maxWidth)
+        {
+            var sb = new System.Text.StringBuilder();
+            foreach (string line in (text ?? "").Split('\n'))
+            {
+                if (sb.Length > 0) sb.Append('\n');
+                string indent = line.StartsWith("•", StringComparison.Ordinal) ? "   " : "";
+                string cur = "";
+                int i = 0;
+                while (i < line.Length)
+                {
+                    int end = i;
+                    // One unit: a word with the spaces after it, or a single CJK character with the punctuation that follows it.
+                    if (IsCjk(line[end])) { end++; while (end < line.Length && NoLineStart(line[end])) end++; }
+                    else while (end < line.Length && line[end] != ' ' && !IsCjk(line[end])) end++;
+                    while (end < line.Length && line[end] == ' ') end++;
+                    string unit = line.Substring(i, end - i);
+                    i = end;
+                    if (cur.Trim().Length > 0 && TipWidth(cur + unit.TrimEnd(), font) > maxWidth)
+                    {
+                        sb.Append(cur.TrimEnd()).Append('\n');
+                        cur = indent;
+                    }
+                    cur += unit;
+                }
+                sb.Append(cur.TrimEnd());
+            }
+            return sb.ToString();
+        }
+
+        private static int TipWidth(string s, Font font)
+        {
+            return TextRenderer.MeasureText(s, font, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding).Width;
+        }
+
+        // Korean is not here: it has spaces between its words.
+        private static bool IsCjk(char c)
+        {
+            return (c >= '\u2E80' && c <= '\u9FFF') || (c >= '\uF900' && c <= '\uFAFF') || (c >= '\uFF00' && c <= '\uFFEF');
+        }
+
+        private static bool NoLineStart(char c)
+        {
+            return "、。，．：；！？）」』】》〉・ー%°".IndexOf(c) >= 0;
+        }
+
         protected override void OnMouseEnter(EventArgs e)
         {
             base.OnMouseEnter(e);
@@ -2425,8 +2515,7 @@ namespace MHelper
                 Size = new Size(sz, sz),
                 BackColor = BgCard
             };
-            _toolTip.SetToolTip(badge, tipText);
-            badge.Click += delegate { _toolTip.Show(tipText, badge, badge.Width / 2, badge.Height + S(4), 12000); };
+            badge.SetTip(_toolTip, tipText, _dpi);
             return badge;
         }
 
