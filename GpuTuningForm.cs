@@ -57,7 +57,8 @@ namespace MHelper
             ClientSize = new Size(S(452), S(400));
 
             BuildUi();
-            Shown += delegate { ReadGpu(false); };
+            // Not from BuildUi: a lab found before the window exists had its answer thrown away (OnUi), button grey for good.
+            Shown += delegate { ReadGpu(false); RefreshLab(); };
         }
 
         protected override void OnHandleCreated(EventArgs e)
@@ -215,7 +216,6 @@ namespace MHelper
             Controls.Add(labCard);
             y += labCard.Height + S(10);
             _tips.SetToolTip(_btnLab, L.T("Automatic undervolting for NVIDIA RTX GPUs, a separate free app by the same author.\nM-Helper only starts it and shows what it applied."));
-            RefreshLab();
 
             UiScroll.SetHeight(this, y, null);
 
