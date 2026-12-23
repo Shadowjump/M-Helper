@@ -1,11 +1,11 @@
 # M-Helper
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-[![Release](https://img.shields.io/badge/Release-v1.0.52-E11D48)](https://github.com/Shadowjump/M-Helper/releases/latest)
+[![Release](https://img.shields.io/badge/Release-v1.0.53-E11D48)](https://github.com/Shadowjump/M-Helper/releases/latest)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D4)](https://github.com/Shadowjump/M-Helper)
 [![HVCI Compatible](https://img.shields.io/badge/HVCI%20%2F%20Core%20Isolation-Compatible-10B981)](SECURITY.md)
 
-**M-Helper** is a small (**~1.7 MB** EXE, 14 languages built in), zero-bloat system tray replacement for **MSI Center** and **Universal x86 Tuning Utility (UXTU)** on MSI WMI v2 laptops with AMD Ryzen or Intel CPUs.
+**M-Helper** is a small (**~2 MB** EXE, 14 languages built in), zero-bloat system tray replacement for **MSI Center** and **Universal x86 Tuning Utility (UXTU)** on MSI WMI v2 laptops with AMD Ryzen or Intel CPUs.
 
 Inspired by **[G-Helper](https://github.com/seerge/g-helper)** (for ASUS laptops), M-Helper puts performance modes, fan control & custom EC fan curves, GPU MUX switching, battery charge limits, native USB HID keyboard RGB lighting, MSI Fn hotkeys (mic mute, mode key…) without MSI Center, Ryzen Curve Optimizer / TDP tuning or Intel PL1 / PL2 power, temp limits & undervolt, a RivaTuner-style in-game overlay, a Game mode, an MSI Center service killer, and a one-click way into **[GPU Curve Lab](https://github.com/Shadowjump/GpuCurveLab)** (automatic NVIDIA undervolting, included in the zip) into one fast, native dark popup — **without ever waking your discrete NVIDIA GPU in the background**.
 
@@ -38,7 +38,7 @@ M-Helper follows your Windows display language. To pick another one, open `⚙ S
 
 | Metric | MSI Center (+ UXTU) | M-Helper (`--tray` Idle) |
 | :--- | :--- | :--- |
-| **Disk Footprint** | ~1.5 GB+ | **~1.8 MB** (`M-Helper.exe` + PawnIO modules; the optional GPU Curve Lab adds 0.3 MB) |
+| **Disk Footprint** | ~1.5 GB+ | **~2 MB** (`M-Helper.exe` + PawnIO modules; the optional GPU Curve Lab adds 0.3 MB) |
 | **Background Processes** | **9 processes** (`DCv2`, `NVChecker`, `MSI.CentralServer`, 4 services…) | **1 process** (0 extra background services) |
 | **RAM (working set)** | **~500 MB** | **~26 MB** (~19× lighter; ~16 MB in Task Manager after a day in the tray) |
 | **Idle CPU Usage** | Continuous polling | **0.0% CPU** (live readings stop when the tray popup closes) |
@@ -138,6 +138,8 @@ M-Helper follows your Windows display language. To pick another one, open `⚙ S
 | **MSI Stealth A16 AI+ A3XWIG** | `MS-15FL` / `15FLIMS1.107` | Ryzen AI 9 HX 370 + RTX 5080 | `v2` | ✅ | ✅ `StrixPoint` (TDP held by the limit watch, v1.0.46) | ✅ `1038:1122` (SteelSeries) | Community verified ([#4](https://github.com/Shadowjump/M-Helper/issues/4)) |
 | **MSI Raider 18 HX A14VIG** | `MS-1822` / `1822EMS1.312` | Intel Core i9-14900HX + RTX 4090 | `v2` | 🧪 EC, fans and MUX read, not confirmed in use | 🧪 Intel PL1/PL2 | ✅ `1038:1122` (SteelSeries) | Community verified ([#6](https://github.com/Shadowjump/M-Helper/issues/6)) |
 | **MSI Titan 18 HX Dragon Edition Draco Epic A2WJ** | `MS-1824` / `1824EMS1.509` | Intel Core Ultra 9 290HX Plus + RTX 5090 | `v2.8` | 🧪 EC, fans and MUX read, not confirmed in use | 🧪 Intel limits read, not tried | ✅ `1038:1122` (SteelSeries, `Static` only) + touchpad light `1038:1169` | Community verified: keyboard and touchpad light ([#4](https://github.com/Shadowjump/M-Helper/issues/4)) |
+| **MSI Titan 18 HX AI A2XWJG** | `MS-1824` / `1824EMS1.108` | Intel Core Ultra 9 285HX + RTX 5090 | `v2` | 🧪 EC and MUX read, nothing tried yet | 🧪 not tried | 🧪 SteelSeries `1038:1122` (`Static` since v1.0.29, not tried on this model yet) | Hardware report only (Reddit) |
+| **MSI Stealth 16 AI A2HWFG** | `MS-15F5` / `15F5EMS1.103` | Intel Core Ultra 9 285H + RTX 5060 | `v2` | 🧪 EC and MUX read, nothing tried yet | 🧪 not tried | 🧪 SteelSeries `1038:1122` (`Static` since v1.0.29, not tried on this model yet) | Hardware report only (Reddit) |
 | **MSI Vector 16 HX AI A2XWIG** | `MS-15M3` / `15M3EMS1.113` | Intel Core Ultra 9 275HX + RTX 5080 | `v2.8` | ✅ | 🧪 Intel controls unlocked (undervolt not landing yet) | ✅ `1462:1603` | Community tested (Reddit) |
 | **MSI Thin 15 B13VF** | `MS-16R8` / `16R8IMS2.117` | Intel Core i5-13420H + RTX 4060 | `v2.8` | ✅ fans, Fn keys, mic key | ✅ Intel PL1/PL2 | – | Community verified (Reddit) |
 | **MSI Katana GF66 12UG** | `MS-1583` / `1583EMS1.111` | Intel Core i7-12700H + RTX 3070 | `v2.8` | ✅ fan curves (up to 150%); no GPU switching (not supported by the laptop) | – | ✅ single-colour backlight (`EC 0xD3`, 4 levels) | Community verified: keyboard light, portable mode, fan curves ([#16](https://github.com/Shadowjump/M-Helper/issues/16), [#17](https://github.com/Shadowjump/M-Helper/issues/17), [#18](https://github.com/Shadowjump/M-Helper/issues/18), [#19](https://github.com/Shadowjump/M-Helper/issues/19)) |
@@ -146,6 +148,7 @@ M-Helper follows your Windows display language. To pick another one, open `⚙ S
 | **MSI Raider 16 Max HX B2WI** (OLED) | `MS-2651` / `2651EMS1.111` | Intel Core Ultra 9 290HX Plus + RTX 5080 | `v2` | 🧪 Fn/Win swap works; EC, fans and MUX read | 🧪 Intel limits read, not tried | ❌ SteelSeries `1038:2062` not supported yet ([#13](https://github.com/Shadowjump/M-Helper/issues/13)) | Community testing (Reddit) |
 | **MSI Raider GE68HX 13VF** | `MS-15M2` / `15M2IMS1.114` | Intel Core i9-13950HX + RTX 4060 | `v2.8` | ✅ (EC dump & mic LED verified) | ✅ Intel PL1/PL2 | ✅ `1038:113A` (SteelSeries) + front lightbar `1038:114B` | Community verified ([#9](https://github.com/Shadowjump/M-Helper/issues/9), [#12](https://github.com/Shadowjump/M-Helper/pull/12)) |
 | **MSI Alpha 17 C7VG** | `MS-17KK` / `17KKIMS1.115` | Ryzen 9 7945HX or Ryzen 7 7840HX + RTX 4070 | `v2` | 🧪 EC and fans read; GPU mode shown, MUX switching not unlocked yet | 🧪 Ryzen 9 7945HX detected, not tried | 🧪 SteelSeries `1038:113A` (supported since v1.0.37, not tried on this model yet) | Community testing ([#8](https://github.com/Shadowjump/M-Helper/issues/8)) |
+| **MSI GF65 Thin 9SEXR** | `MS-16W1` | Intel Core i7-9750H + RTX 2060 | no `v2` | ❌ not supported yet: this older generation needs its own code | 🧪 not tried | – | Hardware report only (Reddit) |
 | **MSI Alpha 15 B5EEK** | `MS-158L` / `158LEMS1.103` | Ryzen 7 5800H + RX 6600M | `v1` data blocks | ✅ modes, fans, curves, Cooler Boost, charge limit, Fn/Win swap, mic LED | ❌ | ✅ `1462:1562` (one zone) | Community verified (Reddit), since v1.0.25 (all EC features since v1.0.36) |
 
 > [!NOTE]
@@ -238,21 +241,23 @@ Thank you to everyone who tries M-Helper on their own laptop and reports back:
 - **[GrinchZab](https://github.com/GrinchZab)** (Titan 18 HX Dragon Edition): SteelSeries keyboard report, the capture that decoded the touchpad light, and its test ([#4](https://github.com/Shadowjump/M-Helper/issues/4))
 - **[airmax34](https://github.com/airmax34)** (Alpha 17): GPU mode display and MUX research ([#8](https://github.com/Shadowjump/M-Helper/issues/8))
 - **[Dinesh-Saripalli](https://github.com/Dinesh-Saripalli)** (Raider GE68HX): code for the GE68HX mic LED ([#10](https://github.com/Shadowjump/M-Helper/pull/10)), SteelSeries `113A` keyboard ([#11](https://github.com/Shadowjump/M-Helper/pull/11)) and the front lightbar ([#12](https://github.com/Shadowjump/M-Helper/pull/12)), plus their hardware report ([#9](https://github.com/Shadowjump/M-Helper/issues/9))
-- **[nirvanhaa](https://github.com/nirvanhaa)** (Katana 15 HX): GPU switch report and test ([#22](https://github.com/Shadowjump/M-Helper/issues/22))
-- **[porkmanager](https://github.com/porkmanager)** (Katana GF66): single-colour keyboard backlight, portable mode, the fan curve command and in-game overlay fixes ([#16](https://github.com/Shadowjump/M-Helper/issues/16), [#17](https://github.com/Shadowjump/M-Helper/issues/17), [#18](https://github.com/Shadowjump/M-Helper/issues/18), [#20](https://github.com/Shadowjump/M-Helper/issues/20))
+- **[nirvanhaa](https://github.com/nirvanhaa)** (Katana 15 HX): GPU switch report and test ([#22](https://github.com/Shadowjump/M-Helper/issues/22)), text size crash report ([#24](https://github.com/Shadowjump/M-Helper/issues/24))
+- **[porkmanager](https://github.com/porkmanager)** (Katana GF66): single-colour keyboard backlight, portable mode, the fan curve command, in-game overlay fixes and ideas for Game mode and the keyboard light ([#16](https://github.com/Shadowjump/M-Helper/issues/16), [#17](https://github.com/Shadowjump/M-Helper/issues/17), [#18](https://github.com/Shadowjump/M-Helper/issues/18), [#20](https://github.com/Shadowjump/M-Helper/issues/20), [#25](https://github.com/Shadowjump/M-Helper/issues/25), [#26](https://github.com/Shadowjump/M-Helper/issues/26))
 - **[sakakibara](https://github.com/sakakibara)** and **[WolfzillaNZ](https://github.com/WolfzillaNZ)** (Vector 16): code, idea and test for keyboard lighting that follows the PC ([#21](https://github.com/Shadowjump/M-Helper/pull/21))
 - **[henriquezero](https://github.com/henriquezero)** (Vector A16 HX): idea for the max CPU clock limit ([#23](https://github.com/Shadowjump/M-Helper/issues/23))
 - **[pixelhackZ](https://github.com/pixelhackZ)** (u/hydroiam, Vector 16 HX AI): GPU mode switching, undervolt, performance mode after a restart and GPU Curve Lab feedback
 - **[u/TechUnsupport](https://www.reddit.com/user/TechUnsupport/)** (Prestige 16 AI+): Fn/Win key swap, large text, touchpad scrolling and OLED pixel shift
 - **[u/Adorable_Forever5037](https://www.reddit.com/user/Adorable_Forever5037/)** (Vector 16 HX AI): fan control feedback
 - **[u/apav](https://www.reddit.com/user/apav/)** (Prestige 16 AI+): asked for OLED pixel shift
-- **[u/Batracho](https://www.reddit.com/user/Batracho/)** (Raider 16 Max HX): first Raider 16 Max report, Fn/Win key swap, keyboard IDs
+- **[u/Batracho](https://www.reddit.com/user/Batracho/)** (Raider 16 Max HX): first Raider 16 Max report, Fn/Win key swap, keyboard IDs, refresh rate after sleep
 - **[u/ColdAd6815](https://www.reddit.com/user/ColdAd6815/)** (Vector 16 HX AI): Intel controls and undervolt tests
 - **[u/Competitive-Tutor919](https://www.reddit.com/user/Competitive-Tutor919/)** (Thin 15): first Thin: power limits, fan limits, Fn and mic keys
-- **[u/DimensionPlastic2271](https://www.reddit.com/user/DimensionPlastic2271/)** (Stealth A16 AI+): Strix Point power limit and Curve Optimizer tests
+- **[u/DimensionPlastic2271](https://www.reddit.com/user/DimensionPlastic2271/)** (Stealth A16 AI+): Strix Point power limit and Curve Optimizer tests, idea for the clocks in the overlay
 - **[u/Hot-Pie-800](https://www.reddit.com/user/Hot-Pie-800/)** (Vector 16 HX AI): undervolt tests
+- **[u/itsallennn](https://www.reddit.com/user/itsallennn/)** (GF65 Thin): hardware report
 - **[u/Linkyop_Official](https://www.reddit.com/user/Linkyop_Official/)** (Alpha 17): GPU mode display and MUX research
 - **[u/maulik12v](https://www.reddit.com/user/maulik12v/)** (Alpha 15): Alpha 15 support: fans, Cooler Boost, charge limit, keyboard lighting, through many test builds
+- **[u/Niko70370](https://www.reddit.com/user/Niko70370/)**: idea for the clocks and average FPS in the overlay
 - **[u/Screwedrum](https://www.reddit.com/user/Screwedrum/)** (Stealth 14): power limit report
 - **[u/Tibe_db](https://www.reddit.com/user/Tibe_db/)** (Vector 16 HX AI): power and temperature limits, fan curve, Cooler Boost
 - **[u/Windgazer01](https://www.reddit.com/user/Windgazer01/)** (Titan 18 HX AI, Stealth 16 AI): hardware reports
