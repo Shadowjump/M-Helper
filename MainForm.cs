@@ -3149,7 +3149,7 @@ namespace MHelper
         {
             // The EC window only when the byte really holds 0x80..0x83 now: RGB laptops share these EC layouts.
             if (UseEcKeyboardBacklight && _acpi.ReadKbdBacklightLevel().HasValue)
-                OpenSubWindow(() => new KeyboardBacklightForm(_acpi));
+                OpenSubWindow(() => new KeyboardBacklightForm(_acpi, _settings, _kbdLight, UpdateKbdLight));
             else
                 OpenSubWindow(() => new KeyboardRgbForm(_rgb, _settings, UpdateRgbLive, _rgbLive));
         }

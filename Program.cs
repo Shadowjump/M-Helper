@@ -170,6 +170,7 @@ namespace MHelper
             writer.WriteLine("  M-Helper.exe --coolerboost <on|off>");
             writer.WriteLine("  M-Helper.exe --fancurve [<saved curve name>]         Switch to a saved fan curve (no name = list them)");
             writer.WriteLine("  M-Helper.exe --rgb <off|static|breath|cycle|wave> [--color=#RRGGBB] [--brightness=0..100] [--speed=slow|medium|fast|0..100]");
+            writer.WriteLine("  M-Helper.exe --kbdlight [<off|low|medium|high>]      Single-colour keyboard backlight (no level = show it)");
             writer.WriteLine("  M-Helper.exe --lightbar <off|static> [--color=#RRGGBB] [--brightness=0..100]");
             writer.WriteLine("  M-Helper.exe --ryzen [--co=-30..0] [--tdp=15..115] [--temp=65..95]");
             writer.WriteLine("  M-Helper.exe --intel [--pl1=15..175] [--pl2=15..200] [--temp=65..105] [--uv=-125..0] [--uv-cache=-125..0]");
@@ -457,6 +458,11 @@ namespace MHelper
                     return 0;
                 }
 
+                if (cmd == "--kbdlight")
+                {
+                    return RunKbdLightCli(args, acpi, rgb);
+                }
+
                 if (cmd == "--mode")
                 {
                     if (args.Length != 2)
@@ -564,6 +570,55 @@ namespace MHelper
                 PrintUsage(Console.Error);
                 return 2;
             }
+        }
+
+        /// <summary>
+        /// --kbdlight [off|low|medium|high] (GitHub #26): the single-colour EC backlight, on the same laptops as the Keyboard light
+        /// window. Written straight to the EC, so it works with and without M-Helper in the tray, like the laptop's own key.
+        /// </summary>
+        private static int RunKbdLightCli(string[] args, MsiAcpi acpi, KeyboardRgbController rgb)
+        {
+            string[] names = { "off", "low", "medium", "high" };
+            int level = -1;
+            if (args.Length == 2)
+            {
+                string v = args[1].ToLowerInvariant();
+                level = v == "med" ? 2 : Array.IndexOf(names, v);
+                if (level < 0 && v.Length == 1 && v[0] >= '0' && v[0] <= '3') level = v[0] - '0';
+            }
+            if (args.Length > 2 || (args.Length == 2 && level < 0))
+            {
+                Console.Error.WriteLine("ERROR: --kbdlight takes one of: off | low | medium | high (or 0-3).");
+                return 2;
+            }
+            if (rgb != null && rgb.IsSupported)
+            {
+                Console.Error.WriteLine("ERROR: This laptop has an RGB keyboard (" + rgb.DeviceName + "). Use --rgb.");
+                return 1;
+            }
+            int? now = acpi.ReadKbdBacklightLevel();
+            if (!now.HasValue)
+            {
+                Console.Error.WriteLine("ERROR: No single-colour keyboard backlight known on this laptop.");
+                return 1;
+            }
+            if (level < 0)
+            {
+                Console.WriteLine("Keyboard backlight: " + names[now.Value] + ".");
+                return 0;
+            }
+            if (!acpi.SetKbdBacklightLevel(level))
+            {
+                Console.Error.WriteLine("ERROR: Failed to set the keyboard backlight.");
+                return 1;
+            }
+            Console.WriteLine("Keyboard backlight set to " + names[level] + ".");
+            using (AppSettings ro = AppSettings.LoadReadOnly())
+            {
+                if (ro.GetExtraBool(KeyboardLightFollow.KeyOn, false))
+                    Console.WriteLine("Note: \"Brightness follows the CPU temperature\" is on, so M-Helper changes it again at the next temperature step.");
+            }
+            return 0;
         }
 
         private static int RunRgbCli(string[] args)

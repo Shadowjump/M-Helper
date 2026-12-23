@@ -7,8 +7,8 @@ namespace MHelper
 {
     /// <summary>
     /// Single-colour keyboard backlight through the EC (msi-ec kbd_bl: 0xD3 = 0x80 + level 0..3), for laptops with no USB
-    /// RGB keyboard (Katana GF66 12UG, issue #17). Nothing is saved: the EC keeps the level and the laptop's own Fn key
-    /// changes it too, so the window reads it when it opens.
+    /// RGB keyboard (Katana GF66 12UG, issue #17). The level is not saved: the EC keeps it and the laptop's own Fn key
+    /// changes it too, so the window reads it when it opens. The brightness can follow the CPU temperature (issue #26).
     /// </summary>
     public sealed class KeyboardBacklightForm : Form
     {
@@ -28,13 +28,24 @@ namespace MHelper
         private readonly Button[] _levelBtns = new Button[MsiAcpi.KbdBacklightMaxLevel + 1];
         private Label _lblStatus;
         private int? _level;
+        private readonly AppSettings _settings;
+        private readonly KeyboardLightFollow _follow;
+        private readonly Action _followChanged;
+        private CheckBox _chkFollow, _chkOff;
+        private Label _lblLow, _lblHigh;
+        private NumericUpDown _numLow, _numHigh;
+        private Timer _live;
+        private bool _loading;
 
         private int S(int px) { return (int)Math.Round(px * _dpi); }
 
-        public KeyboardBacklightForm(MsiAcpi acpi)
+        internal KeyboardBacklightForm(MsiAcpi acpi, AppSettings settings, KeyboardLightFollow follow, Action followChanged)
         {
             UiFit.Hook(this);
             _acpi = acpi;
+            _settings = settings;
+            _follow = follow;
+            _followChanged = followChanged;
 
             AutoScaleMode = AutoScaleMode.None;
             _dpi = UiDpi.GetScale(this);
@@ -50,13 +61,61 @@ namespace MHelper
             DoubleBuffered = true;
             KeyPreview = true;
             KeyDown += (s, e) => { if (e.KeyCode == Keys.Escape) Close(); };
-            ClientSize = new Size(S(444), S(176));
+            ClientSize = new Size(S(444), S(296));
 
             BuildUi();
             _level = _acpi != null ? _acpi.ReadKbdBacklightLevel() : null;
             RefreshUi();
             if (_level.HasValue) SetStatus(L.T("The laptop's own backlight key changes it too."), false, true);
             else SetStatus(L.T("Could not read the keyboard backlight."), true, false);
+
+            // While it follows the temperature: show the level and the reading as they change.
+            _live = new Timer { Interval = 1000 };
+            _live.Tick += delegate { if (Following) ShowFollowing(); };
+            _live.Start();
+            Disposed += delegate { _live.Dispose(); };
+            if (Following) ShowFollowing();
+        }
+
+        private bool Following { get { return _chkFollow.Checked && _level.HasValue; } }
+
+        private void ShowFollowing()
+        {
+            int? now = _acpi != null ? _acpi.ReadKbdBacklightLevel() : null;
+            if (now.HasValue) _level = now;
+            RefreshUi();
+            int? t = _follow != null ? _follow.ShownTempC : null;
+            string reading = t.HasValue && _level.HasValue ? L.F("CPU {0} °C", t.Value) + " → " + _levelBtns[_level.Value].Text + ". " : "";
+            SetStatus(reading + L.T("The laptop's own backlight key works too, until the temperature reaches the next step."), false, true);
+        }
+
+        private void SaveFollow()
+        {
+            if (_loading) return;
+            // The two temperatures stay at least MinRangeC apart: the one not being changed moves along.
+            _loading = true;
+            if (_numHigh.Value < _numLow.Value + KeyboardLightFollow.MinRangeC)
+            {
+                if (_numHigh.Focused || _numHigh.ContainsFocus) _numLow.Value = _numHigh.Value - KeyboardLightFollow.MinRangeC;
+                else _numHigh.Value = _numLow.Value + KeyboardLightFollow.MinRangeC;
+            }
+            _loading = false;
+            _settings.SetExtra(KeyboardLightFollow.KeyOn, _chkFollow.Checked);
+            _settings.SetExtra(KeyboardLightFollow.KeyLow, (int)_numLow.Value);
+            _settings.SetExtra(KeyboardLightFollow.KeyHigh, (int)_numHigh.Value);
+            _settings.SetExtra(KeyboardLightFollow.KeyOff, _chkOff.Checked);
+            string err;
+            bool saved = _settings.Save(out err);
+            if (_followChanged != null) _followChanged();
+            if (_follow != null) _follow.Resend(0);
+            if (Following) ShowFollowing();
+            else
+            {
+                if (_acpi != null) _level = _acpi.ReadKbdBacklightLevel();
+                RefreshUi();
+                SetStatus(L.T("The laptop's own backlight key changes it too."), false, true);
+            }
+            if (!saved) SetStatus(L.F("Could not save the settings: {0}", err), true, false);
         }
 
         protected override void OnHandleCreated(EventArgs e)
@@ -148,6 +207,30 @@ namespace MHelper
             Controls.Add(card);
             y = card.Bottom + S(10);
 
+            // --- follow the CPU temperature ---
+            int low, high; bool off;
+            KeyboardLightFollow.GetRange(_settings, out low, out high, out off);
+            _loading = true;
+            var auto = new Panel { Location = new Point(pad, y), Size = new Size(w, S(110)), BackColor = BgCard };
+            auto.Paint += (s, e) => { using (var pen = new Pen(BorderSubtle, 1)) e.Graphics.DrawRectangle(pen, 0, 0, auto.Width - 1, auto.Height - 1); };
+            _chkFollow = CreateCheck(L.T("Brightness follows the CPU temperature"), cpad, S(8), w - cpad * 2);
+            _chkFollow.Checked = _settings.GetExtraBool(KeyboardLightFollow.KeyOn, false);
+            int half = (w - cpad * 2 - S(16)) / 2, numW = S(58);
+            _lblLow = CreateLabel(L.T("Dimmest below °C"), cpad, S(41), half - numW - S(6));
+            _numLow = CreateNumber(cpad + half - numW, S(38), numW, KeyboardLightFollow.MinC, KeyboardLightFollow.MaxC - KeyboardLightFollow.MinRangeC, low);
+            _lblHigh = CreateLabel(L.T("Brightest from °C"), cpad + half + S(16), S(41), half - numW - S(6));
+            _numHigh = CreateNumber(w - cpad - numW, S(38), numW, KeyboardLightFollow.MinC + KeyboardLightFollow.MinRangeC, KeyboardLightFollow.MaxC, high);
+            _chkOff = CreateCheck(L.T("Off instead of Low while the CPU is cool"), cpad, S(76), w - cpad * 2);
+            _chkOff.Checked = off;
+            auto.Controls.AddRange(new Control[] { _chkFollow, _lblLow, _numLow, _lblHigh, _numHigh, _chkOff });
+            Controls.Add(auto);
+            _loading = false;
+            _chkFollow.CheckedChanged += delegate { SaveFollow(); };
+            _chkOff.CheckedChanged += delegate { SaveFollow(); };
+            _numLow.ValueChanged += delegate { SaveFollow(); };
+            _numHigh.ValueChanged += delegate { SaveFollow(); };
+            y = auto.Bottom + S(10);
+
             _lblStatus = new Label
             {
                 Font = UiFonts.Regular80,
@@ -174,13 +257,47 @@ namespace MHelper
             for (int i = 0; i < _levelBtns.Length; i++)
             {
                 Button b = _levelBtns[i];
-                b.Enabled = _level.HasValue;
+                b.Enabled = _level.HasValue && !_chkFollow.Checked;   // the temperature picks it then
                 bool active = _level.HasValue && _level.Value == i;
                 b.BackColor = active ? AccentBlue : BgButton;
                 b.FlatAppearance.MouseOverBackColor = active ? AccentBlue : BgButtonHover;
                 b.FlatAppearance.BorderColor = active ? AccentBlue : BorderSubtle;
-                b.ForeColor = b.Enabled ? TextPrimary : TextMuted;
+                b.ForeColor = b.Enabled || active ? TextPrimary : TextMuted;
             }
+            _chkFollow.Enabled = _level.HasValue || _chkFollow.Checked;
+            bool on = _chkFollow.Checked;
+            _numLow.Enabled = _numHigh.Enabled = _chkOff.Enabled = on;
+            _lblLow.ForeColor = _lblHigh.ForeColor = on ? TextPrimary : TextMuted;
+        }
+
+        private CheckBox CreateCheck(string text, int x, int y, int w)
+        {
+            return new DarkCheckBox
+            {
+                Text = text, Location = new Point(x, y), Size = new Size(w, S(24)), AutoEllipsis = true,
+                ForeColor = TextPrimary, BackColor = BgCard, Font = UiFonts.Regular83, Cursor = Cursors.Hand, TabStop = false, UseMnemonic = false
+            };
+        }
+
+        private Label CreateLabel(string text, int x, int y, int w)
+        {
+            return new Label
+            {
+                Text = text, Location = new Point(x, y), Size = new Size(w, S(20)), AutoEllipsis = true,
+                ForeColor = TextPrimary, Font = UiFonts.Regular83, UseMnemonic = false
+            };
+        }
+
+        private NumericUpDown CreateNumber(int x, int y, int w, int min, int max, int value)
+        {
+            var n = new NumericUpDown
+            {
+                Minimum = min, Maximum = max, Increment = 5, Value = Math.Max(min, Math.Min(max, value)),
+                Location = new Point(x, y), Size = new Size(w, S(24)), BackColor = BgButton, ForeColor = TextPrimary,
+                BorderStyle = BorderStyle.FixedSingle, TextAlign = HorizontalAlignment.Center
+            };
+            UiScroll.KeepWheelOff(n);
+            return n;
         }
 
         private void SetStatus(string msg, bool warn, bool muted)

@@ -17,6 +17,7 @@ namespace MHelper
         private int _modeWatchBusy;
         private FanFollowHotter _fanFollow;
         private KeyboardRgbLive _rgbLive;
+        private KeyboardLightFollow _kbdLight;   // single-colour EC backlight that follows the CPU temperature
         private ShiftMode _gameShiftPick = ShiftMode.Unknown;   // mode the user picked during the running game
         private bool _powerModeDeferred;       // a battery / plugged-in mode was skipped while a game held the settings
 
@@ -32,6 +33,7 @@ namespace MHelper
             _modeWatch.Tick += delegate { PollShiftMode(); };
             if (_acpi != null) _fanFollow = new FanFollowHotter(_acpi, _settings);
             if (_rgb != null && _rgb.IsSupported) _rgbLive = new KeyboardRgbLive(_rgb, _acpi, _settings);
+            if (UseEcKeyboardBacklight) _kbdLight = new KeyboardLightFollow(_acpi, _settings);
             InitGameMode();
             UpdatePowerFeatures();   // also starts the overlay (if its category is on)
 
@@ -46,6 +48,7 @@ namespace MHelper
         {
             UpdateFanFollow();
             UpdateRgbLive();
+            UpdateKbdLight();
             UpdateGameMode();
             if (_modeWatch == null) return;
             UpdateOverlay();
@@ -127,12 +130,19 @@ namespace MHelper
             DisposeOverlay();
             if (_fanFollow != null) { try { _fanFollow.Dispose(); } catch { } _fanFollow = null; }
             if (_rgbLive != null) { try { _rgbLive.Dispose(); } catch { } _rgbLive = null; }
+            if (_kbdLight != null) { try { _kbdLight.Dispose(); } catch { } _kbdLight = null; }
         }
 
         /// <summary>Starts / stops keyboard lighting that follows load or temperature, to match the settings.</summary>
         private void UpdateRgbLive()
         {
             if (_rgbLive != null) { try { _rgbLive.Update(); } catch { } }
+        }
+
+        /// <summary>Starts / stops the single-colour backlight that follows the CPU temperature.</summary>
+        private void UpdateKbdLight()
+        {
+            if (_kbdLight != null) { try { _kbdLight.Update(_settings.GetCategories().ShowKeyboardRgb); } catch { } }
         }
 
         /// <summary>Starts / stops "both fans follow the hotter chip" to match the settings.</summary>
@@ -383,6 +393,7 @@ namespace MHelper
             ScheduleReapplyFnWinSwap(2500);
             ScheduleReapplyKeyboardRgb(2500);
             if (_rgbLive != null) _rgbLive.Resend(6000);   // after the SteelSeries re-send above and its retries
+            if (_kbdLight != null) _kbdLight.Resend(4000);
             ApplyGpuTuningAsync(2500);   // skipped while the GPU sleeps or GPU Curve Lab owns the clocks
         }
 

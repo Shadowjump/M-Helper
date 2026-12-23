@@ -903,5 +903,15 @@
   "Windows did not delete the task. Delete \"M-Helper\" in Task Scheduler.": "Windows n’a pas supprimé la tâche. Supprimez « M-Helper » dans le Planificateur de tâches.",
   "Unticked limits may stay on until you restart Windows.": "Les limites décochées peuvent rester actives jusqu'au redémarrage de Windows.",
   "the laptop's own limits": "les limites propres au portable",
-  "Temp limit: back to {0}°C": "Limite de température : retour à {0}°C"
+  "Temp limit: back to {0}°C": "Limite de température : retour à {0}°C",
+  "as soon as it starts": "dès son lancement",
+  "Selected program: turn on as soon as it starts": "Programme sélectionné : activer dès son lancement",
+  "No game or fullscreen window needed, e.g. for Steam. Game mode stays on until the program closes.": "Pas besoin d’un jeu ni d’une fenêtre plein écran, par ex. pour Steam. Le mode jeu reste actif jusqu’à la fermeture du programme.",
+  "Also detect fullscreen programs that are not on this list": "Détecter aussi les programmes plein écran absents de cette liste",
+  "Off: only games from the Steam, Epic, GOG… folders and the programs ticked here.": "Désactivé : seulement les jeux des dossiers Steam, Epic, GOG… et les programmes cochés ici.",
+  "The laptop's own backlight key works too, until the temperature reaches the next step.": "La touche de rétroéclairage du portable fonctionne aussi, jusqu’à ce que la température atteigne le palier suivant.",
+  "Brightness follows the CPU temperature": "La luminosité suit la température du CPU",
+  "Dimmest below °C": "Minimum sous °C",
+  "Brightest from °C": "Maximum dès °C",
+  "Off instead of Low while the CPU is cool": "Éteint au lieu de Faible tant que le CPU est froid"
 }

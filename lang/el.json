@@ -903,5 +903,15 @@
   "Windows did not delete the task. Delete \"M-Helper\" in Task Scheduler.": "Τα Windows δεν διέγραψαν την εργασία. Διαγράψτε το «M-Helper» από τον Χρονοδιακόπτη εργασιών.",
   "Unticked limits may stay on until you restart Windows.": "Τα όρια που ξετσεκάρατε μπορεί να ισχύουν μέχρι να επανεκκινήσετε τα Windows.",
   "the laptop's own limits": "τα αρχικά όρια του laptop",
-  "Temp limit: back to {0}°C": "Όριο θερμοκρασίας: πίσω στους {0}°C"
+  "Temp limit: back to {0}°C": "Όριο θερμοκρασίας: πίσω στους {0}°C",
+  "as soon as it starts": "μόλις ξεκινήσει",
+  "Selected program: turn on as soon as it starts": "Επιλεγμένο πρόγραμμα: ενεργοποίηση μόλις ξεκινήσει",
+  "No game or fullscreen window needed, e.g. for Steam. Game mode stays on until the program closes.": "Δεν χρειάζεται παιχνίδι ή πλήρης οθόνη, π.χ. για το Steam. Η λειτουργία παιχνιδιού μένει ενεργή μέχρι να κλείσει το πρόγραμμα.",
+  "Also detect fullscreen programs that are not on this list": "Και προγράμματα πλήρους οθόνης εκτός λίστας",
+  "Off: only games from the Steam, Epic, GOG… folders and the programs ticked here.": "Χωρίς τικ: μόνο παιχνίδια από τους φακέλους Steam, Epic, GOG… και τα προγράμματα με τικ εδώ.",
+  "The laptop's own backlight key works too, until the temperature reaches the next step.": "Το πλήκτρο φωτισμού του φορητού λειτουργεί επίσης, μέχρι η θερμοκρασία να φτάσει στο επόμενο βήμα.",
+  "Brightness follows the CPU temperature": "Η φωτεινότητα ακολουθεί τη θερμοκρασία της CPU",
+  "Dimmest below °C": "Πιο χαμηλή κάτω από °C",
+  "Brightest from °C": "Πιο δυνατή από °C",
+  "Off instead of Low while the CPU is cool": "Σβηστό αντί για Χαμηλή όσο η CPU είναι κρύα"
 }

@@ -140,6 +140,7 @@ On Intel laptops the same card shows **Intel CPU Tuning** instead. It uses the s
 ## 4. Keyboard RGB Window
 
 **Single-colour backlight (e.g. Katana GF66):** laptops with no USB RGB keyboard, whose EC firmware the Linux msi-ec driver lists with a backlight register, get a **Keyboard light** button instead: `Off`, `Low`, `Medium`, `High`. The laptop keeps the level itself and its own backlight key still works.
+- **Brightness follows the CPU temperature** (off by default): dimmest while the CPU is cool, brightest when it is hot, in steps between the two temperatures you set (45 and 85 °C to start with). **Off instead of Low while the CPU is cool** turns the light off below the first one. It works while M-Helper runs; a level you set with the laptop's key stays until the temperature reaches the next step, and the level from before comes back when you switch it off or quit.
 
 Click **Keyboard RGB** on the main popup to configure MSI Mystic Light USB keyboards on demand (uses zero background memory when closed):
 - **Modes:** `Off`, `Static`, `Breath`, `Cycle`, or `Wave`.
@@ -248,7 +249,9 @@ Off by default. When it's on, M-Helper switches to your **game settings** while 
 - **Setting it up:** set things the way you like to play, then click **Use my current settings**. If you never do this, the first game uses your current settings with Extreme mode.
 - **Changes during a game are kept:** if you change something while playing, the game settings remember it for next time.
 - **What counts as a game:** a program in front that draws at least 10 frames a second for 10 seconds, and is either fullscreen, installed in a game library (Steam, Epic, GOG, Xbox, Riot, Ubisoft, EA) or added by you. Browsers, video players and chat apps are ignored.
-- **Games…** lists the games M-Helper has seen. Untick one that isn't a game, or **Add a game…** to pick a game's .exe yourself (useful for windowed games).
+- **Games…** lists the games M-Helper has seen. Untick one that isn't a game, or **Add a game…** to pick a game's .exe yourself (useful for windowed games). Click a name to select it, click its box to tick it.
+  - **Selected program: turn on as soon as it starts:** game mode doesn't wait for a game or a fullscreen window, e.g. for Steam. It stays on until that program closes, so not for one that always runs. Changes you make meanwhile go into the game settings.
+  - **Also detect fullscreen programs that are not on this list** (on by default): untick it and only games from the library folders above and the programs ticked in the list count.
 - **Only plugged in** (on by default): game mode stays off on battery, and ends if you unplug.
 - If the PC crashes or M-Helper is closed during a game, your everyday settings come back on the next start. A crash right after CPU tuning was applied turns off the game settings' CPU tuning.
 
@@ -309,6 +312,8 @@ You can also automate M-Helper from scripts, shortcuts, or PowerShell:
 .\M-Helper.exe --fancurve              # list your saved fan curves
 .\M-Helper.exe --fancurve "Quiet"      # switch to a saved fan curve
 .\M-Helper.exe --rgb static --color=#3B82F6 --brightness=80
+.\M-Helper.exe --kbdlight             # one-colour keyboards: show the backlight level
+.\M-Helper.exe --kbdlight medium      # off, low, medium or high
 .\M-Helper.exe --ryzen --co=-25 --tdp=45 --temp=80
 .\M-Helper.exe --intel --pl1=45 --pl2=65 --temp=85 --uv=-50   # add --uv-cache=-30 for a different cache offset
 ```
