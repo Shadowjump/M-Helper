@@ -1,3 +1,8 @@
+## 2026-12-24 (Release v1.0.56: the (i) tips show the right text and stay on the screen)
+- **(i) tips** (main window and Fans + Power, #24): M-Helper draws them itself now instead of the Windows tooltip. One tip at a time, only while the mouse is on its (i); a click opens it at once. Before, a clicked tip stayed for 12 seconds, so the next (i) could show the old text, and it stayed on the desktop when M-Helper hid to the tray.
+- The tip is measured in the font it is drawn with, so no line runs over the right edge of the screen. Its text now grows with the aA button.
+- Tested: real windows with simulated mouse moves, 14 languages, 125 % and 150 % scaling (simulated), both text sizes. NOT tested: on a laptop whose Windows really runs at 150 %.
+
 ## 2026-12-24 (Release v1.0.55: GPU usage in the overlay, Curve Optimizer -40 on the Stealth A16 AI+, active undervolt on Intel)
 - **Overlay:** new **GPU usage** item (NVIDIA, `nvmlDeviceGetUtilizationRates`), in the GPU row after GPU power. Off until ticked, in-game and desktop.
 - **Curve Optimizer:** range -40..0 on the Stealth A16 AI+ (Ryzen AI 9 HX 370) only, in the window and with `--ryzen --co=`; other CPUs stay at -30. Nothing below -30 has been tested.

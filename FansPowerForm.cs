@@ -2628,7 +2628,7 @@ namespace MHelper
                 Size = new Size(sz, sz),
                 BackColor = BgCard
             };
-            badge.SetTip(_toolTip, tipText, _dpi);
+            badge.SetTip(tipText, _dpi);
             return badge;
         }
 

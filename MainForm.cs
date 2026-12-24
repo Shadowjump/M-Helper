@@ -696,6 +696,143 @@ namespace MHelper
         }
     }
 
+    /// <summary>
+    /// The one tip window of all (i) badges, drawn by us. The Windows tooltip kept a clicked tip open next to the hover tip of
+    /// another (i), left it on the desktop when M-Helper hid, and was sometimes wider than we measured it, so it ran over the
+    /// screen edge (GitHub #24). Here one tip at a time, only while the mouse is on its (i), in the font it was measured with.
+    /// UI thread only.
+    /// </summary>
+    internal sealed class InfoTip : Form
+    {
+        private static readonly Color Back = Color.FromArgb(38, 43, 53);
+        private static readonly Color Edge = Color.FromArgb(78, 86, 102);
+        private static readonly Color Fore = Color.FromArgb(242, 244, 248);
+        private const TextFormatFlags Flags = TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine;
+
+        private static InfoTip _open;
+        private static Control _owner;      // the (i) whose tip is open or about to open
+        private static Form _window;        // the window that (i) is in, while its tip is open
+        private static System.Windows.Forms.Timer _timer;        // first the short wait before a hover tip, then the check that the mouse is still there
+        private static string _text;
+        private static float _dpi;
+
+        private readonly string[] _lines;
+        private readonly int _pad, _lineH;
+
+        private InfoTip(string text, Font font, float dpi, Rectangle area)
+        {
+            FormBorderStyle = FormBorderStyle.None;
+            AutoScaleMode = AutoScaleMode.None;
+            StartPosition = FormStartPosition.Manual;
+            ShowInTaskbar = false;
+            ControlBox = false;
+            BackColor = Back;
+            Font = font;
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
+
+            int margin = (int)Math.Round(4 * dpi);
+            _pad = (int)Math.Round(8 * dpi);
+            int maxText = Math.Min((int)Math.Round(380 * dpi), area.Width - 2 * (margin + _pad));
+            _lines = InfoBadge.WrapTip(text, font, maxText).Split('\n');
+            _lineH = TextRenderer.MeasureText("Ag", font, new Size(int.MaxValue, int.MaxValue), Flags).Height;
+            int w = 0;
+            foreach (string line in _lines) w = Math.Max(w, InfoBadge.TipWidth(line, font));
+            Size = new Size(w + 2 * _pad, _lines.Length * _lineH + 2 * _pad);
+        }
+
+        protected override bool ShowWithoutActivation { get { return true; } }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                CreateParams cp = base.CreateParams;
+                cp.ExStyle |= 0x08000000 | 0x00000080 | 0x00000008;   // NOACTIVATE | TOOLWINDOW | TOPMOST (M-Helper's windows are topmost)
+                return cp;
+            }
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == 0x0084) { m.Result = (IntPtr)(-1); return; }   // WM_NCHITTEST -> HTTRANSPARENT: the mouse goes through it
+            base.WndProc(ref m);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.Clear(Back);
+            using (var pen = new Pen(Edge)) e.Graphics.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
+            for (int i = 0; i < _lines.Length; i++)
+                TextRenderer.DrawText(e.Graphics, _lines[i], Font, new Point(_pad, _pad + i * _lineH), Fore, Flags);
+        }
+
+        internal static void Show(Control badge, string text, float dpi, int delayMs)
+        {
+            if (_owner == badge && _open != null) return;
+            CloseOpen();
+            _owner = badge;
+            _text = text;
+            _dpi = dpi;
+            if (_timer == null)
+            {
+                _timer = new System.Windows.Forms.Timer();
+                _timer.Tick += delegate { OnTick(); };
+            }
+            _timer.Stop();
+            if (delayMs > 0) { _timer.Interval = delayMs; _timer.Start(); }
+            else Open();
+        }
+
+        /// <summary>Closes the tip of this (i); another one's stays.</summary>
+        internal static void Hide(Control badge)
+        {
+            if (_owner == badge) CloseOpen();
+        }
+
+        private static void OnTick()
+        {
+            if (!MouseOn(_owner)) CloseOpen();
+            else if (_open == null) Open();
+        }
+
+        private static bool MouseOn(Control badge)
+        {
+            return badge != null && !badge.IsDisposed && badge.IsHandleCreated && badge.Visible
+                && badge.RectangleToScreen(badge.ClientRectangle).Contains(Cursor.Position);
+        }
+
+        private static void Open()
+        {
+            Control badge = _owner;
+            if (badge == null || badge.IsDisposed || !badge.IsHandleCreated || !badge.Visible) { CloseOpen(); return; }
+            Rectangle area = Screen.FromControl(badge).WorkingArea;
+            var tip = new InfoTip(_text, UiFonts.Regular85, _dpi, area);
+            tip.Location = InfoBadge.TipLocation(badge.RectangleToScreen(badge.ClientRectangle), tip.Size, area, (int)Math.Round(4 * _dpi));
+            _open = tip;
+            _window = badge.FindForm();
+            if (_window != null) _window.VisibleChanged += OnWindowVisibleChanged;   // a child gets no event when its window hides
+            tip.Show();
+            _timer.Interval = 200;   // a mouse-leave can get lost (scrolling, another window on top)
+            _timer.Start();
+        }
+
+        private static void OnWindowVisibleChanged(object sender, EventArgs e)
+        {
+            CloseOpen();
+        }
+
+        private static void CloseOpen()
+        {
+            if (_timer != null) _timer.Stop();
+            if (_window != null) _window.VisibleChanged -= OnWindowVisibleChanged;
+            _window = null;
+            _owner = null;
+            InfoTip tip = _open;
+            _open = null;
+            if (tip != null) tip.Dispose();
+        }
+    }
+
     internal sealed class InfoBadge : Control
     {
         private static readonly Color BorderSubtle = Color.FromArgb(56, 62, 74);
@@ -713,35 +850,26 @@ namespace MHelper
             TabStop = false;
         }
 
-        private const int ClickTipMs = 12000;
+        private string _tipText;
+        private float _tipDpi = 1f;
 
-        /// <summary>
-        /// The explanation behind the (i): on hover, and for 12 s on a click. The text is wrapped, and a clicked tip is
-        /// placed inside the screen: M-Helper sits in the corner, where a long line ran over the right edge (GitHub #24).
-        /// </summary>
-        internal void SetTip(ToolTip tip, string text, float dpi)
+        /// <summary>The explanation behind the (i): while the mouse is on it, at once on a click.</summary>
+        internal void SetTip(string text, float dpi)
         {
-            Font font = SystemFonts.StatusFont;   // what Windows draws tooltips with
-            string wrapped = WrapTip(text, font, (int)Math.Round(380 * dpi));
-            Size size = TextRenderer.MeasureText(wrapped, font, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPrefix);
-            size = new Size(size.Width + (int)Math.Round(10 * dpi), size.Height + (int)Math.Round(8 * dpi));   // the tip's own border
-            tip.SetToolTip(this, wrapped);
-            bool shown = false;
-            Click += delegate
-            {
-                Rectangle badge = RectangleToScreen(ClientRectangle);
-                Point at = TipLocation(badge, size, Screen.FromControl(this).WorkingArea, (int)Math.Round(4 * dpi));
-                shown = true;
-                tip.Show(wrapped, this, at.X - badge.Left, at.Y - badge.Top, ClickTipMs);
-            };
-            // The tip's own timer hides it after 12 s and would ask this badge for its window again. When the badge went away
-            // before that (the aA button builds the window again), that was a crash: stop the timer while the window still exists.
-            HandleDestroyed += delegate
-            {
-                if (!shown) return;
-                shown = false;
-                try { tip.Hide(this); } catch { }
-            };
+            _tipText = text;
+            _tipDpi = dpi;
+        }
+
+        protected override void OnClick(EventArgs e)
+        {
+            base.OnClick(e);
+            if (_tipText != null) InfoTip.Show(this, _tipText, _tipDpi, 0);
+        }
+
+        protected override void OnHandleDestroyed(EventArgs e)
+        {
+            InfoTip.Hide(this);
+            base.OnHandleDestroyed(e);
         }
 
         /// <summary>Where a tip of this size goes (screen): under the badge, moved left / above it as far as the screen needs.</summary>
@@ -787,7 +915,7 @@ namespace MHelper
             return sb.ToString();
         }
 
-        private static int TipWidth(string s, Font font)
+        internal static int TipWidth(string s, Font font)
         {
             return TextRenderer.MeasureText(s, font, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding).Width;
         }
@@ -808,6 +936,7 @@ namespace MHelper
             base.OnMouseEnter(e);
             _hover = true;
             Invalidate();
+            if (_tipText != null) InfoTip.Show(this, _tipText, _tipDpi, 150);
         }
 
         protected override void OnMouseLeave(EventArgs e)
@@ -815,6 +944,7 @@ namespace MHelper
             base.OnMouseLeave(e);
             _hover = false;
             Invalidate();
+            InfoTip.Hide(this);
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -2523,7 +2653,7 @@ namespace MHelper
                 Size = new Size(sz, sz),
                 BackColor = BgCard
             };
-            badge.SetTip(_toolTip, tipText, _dpi);
+            badge.SetTip(tipText, _dpi);
             return badge;
         }
 
