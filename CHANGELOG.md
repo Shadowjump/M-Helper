@@ -1,3 +1,36 @@
+## 2026-12-24 (Release v1.0.54: fan sliders show the right speed, Disable Windows Key, speaker mute light)
+- **Fan sliders:** they could stay at 150 % after Cooler Boost, and showed the first point of a custom curve as a manual speed. Now a fixed speed shows the speed you set, and a custom curve shows `Custom Curve (x%)` and follows the fans. "Lock both fans to the same speed" no longer replaces a running curve. The % is the speed asked for, not the measured RPM.
+- **Disable Windows Key** (Extra window): blocks both Windows keys while M-Helper runs, by keyboard hook, no EC write. Optional hotkey you can record yourself (default Ctrl + Shift + Alt + W, off), and a "Windows key on / off" action for MSI Fn keys.
+- **Speaker mute key light** (F1 on the Vector A18 HX): EC `0x2D` bit 1 follows the mute state of the default speakers. Only on firmware where msi-ec lists the light; shares its tick box with the mic key light.
+- Tested on the A18 (9955HX): mute light on / off, hotkey, slider states (simulated). NOT tested: laptops with two separate fans, the Windows key block in a game, the mute light after sleep.
+- The v1.0.54 download was replaced the same day; the hotkey and the speaker mute light are only in the second one.
+
+## 2026-12-16 to 2026-12-24 (Releases v1.0.31 - v1.0.53, short list)
+Full notes: `.github/release-notes/` or the [releases page](https://github.com/Shadowjump/M-Helper/releases).
+- **v1.0.53** (12-24): refresh rate follows the charger during sleep; overlay CPU / GPU clock and average FPS; Game mode from a program's start (#25); one-colour keyboard light by CPU temperature and `--kbdlight` (#26); crash after the aA button fixed (#24).
+- **v1.0.52** (12-23): the "Open GPU Curve Lab" button no longer stays grey.
+- **v1.0.51** (12-23): settings come back after Modern Standby; unticked Intel limits go back to the laptop's own values.
+- **v1.0.50** (12-20): max CPU clock limit (#23); Breath, Cycle and Wave on the Stealth A16 AI+ keyboard (#4).
+- **v1.0.49** (12-20): version shown in the header and tray tooltip.
+- **v1.0.48** (12-20): GPU voltage in the overlay; drag overlay items into your own order.
+- **v1.0.47** (12-20): the last performance mode you picked comes back at startup.
+- **v1.0.46** (12-20): power limit, temperature limit and Curve Optimizer on the Stealth A16 AI+.
+- **v1.0.45** (12-20): keyboard lighting can follow CPU / GPU load or temperature; speed slider.
+- **v1.0.44** (12-19): DX9 games no longer shown as DX12 in the overlay.
+- **v1.0.43** (12-19): GPU switch on the Katana 15 HX B14WFK; SteelSeries touchpad light `1038:1169`.
+- **v1.0.42** (12-19): steps aside for a memory overclock set in GPU Curve Lab.
+- **v1.0.41** (12-19): SteelSeries front lightbar `1038:114B`; readable greyed-out buttons.
+- **v1.0.40** (12-18): overlay FPS from frame times, right graphics API, CPU usage fix.
+- **v1.0.39** (12-18): Cooler Boost stays on after a mode switch; fan check and `--fancurve` guards.
+- **v1.0.38** (12-17): crash log `M-Helper-crash.log`.
+- **v1.0.37** (12-17): one-colour keyboard light; portable mode; `--fancurve`.
+- **v1.0.36** (12-17): Alpha 15: Cooler Boost, charge limit, Fn/Win swap, mic light and keyboard lighting.
+- **v1.0.35** (12-17): driver search tries again after an HTTP 403.
+- **v1.0.34** (12-17): overlay CPU usage shows how busy the CPU is; GPU values stay when you alt-tab.
+- **v1.0.33** (12-16): round of fixes for fans, Ryzen limit watch and overlay.
+- **v1.0.32** (12-16): desktop overlay; saved fan curves.
+- **v1.0.31** (12-16): GPU Curve Lab card in the GPU window.
+
 ## 2026-12-15 (Release v1.0.30: Ryzen power limit watch)
 - After a Ryzen Apply with a TDP, `RyzenSmu` reads the PM table every 250 ms and re-sends the TDP (STAPM / fast / slow / PPT) when the firmware puts a higher limit back; stops on a new Apply, untick, M-Helper mode switch, another limit set, 3 refused re-sends or 30 s unreadable table. Starts only if 0x000 / 0x008 / 0x010 show the asked W right after Apply. Report: `[AMD CPU power table + limit watch]` (30 s Apply trace + watch stats).
 - Confirmed: Crosshair A16 HX (8940HX, #7) on test 1.0.28.2: 95 % of reads at 35 W over 24 min, Cinebench 36 W vs 51 W stock. A18 (9955HX) report: same table layout; the watch itself not run there. Not tested: desktop AM5, Extreme / games.
