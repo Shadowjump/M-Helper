@@ -1,7 +1,7 @@
 # M-Helper
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-[![Release](https://img.shields.io/badge/Release-v1.0.53-E11D48)](https://github.com/Shadowjump/M-Helper/releases/latest)
+[![Release](https://img.shields.io/badge/Release-v1.0.54-E11D48)](https://github.com/Shadowjump/M-Helper/releases/latest)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D4)](https://github.com/Shadowjump/M-Helper)
 [![HVCI Compatible](https://img.shields.io/badge/HVCI%20%2F%20Core%20Isolation-Compatible-10B981)](SECURITY.md)
 
@@ -258,6 +258,7 @@ Thank you to everyone who tries M-Helper on their own laptop and reports back:
 - **[u/Linkyop_Official](https://www.reddit.com/user/Linkyop_Official/)** (Alpha 17): GPU mode display and MUX research
 - **[u/maulik12v](https://www.reddit.com/user/maulik12v/)** (Alpha 15): Alpha 15 support: fans, Cooler Boost, charge limit, keyboard lighting, through many test builds
 - **[u/Niko70370](https://www.reddit.com/user/Niko70370/)**: idea for the clocks and average FPS in the overlay
+- **[u/ImNotAPersonAnymore](https://www.reddit.com/user/ImNotAPersonAnymore/)**: found the fan sliders that showed a wrong speed
 - **[u/Screwedrum](https://www.reddit.com/user/Screwedrum/)** (Stealth 14): power limit report
 - **[u/Tibe_db](https://www.reddit.com/user/Tibe_db/)** (Vector 16 HX AI): power and temperature limits, fan curve, Cooler Boost
 - **[u/Windgazer01](https://www.reddit.com/user/Windgazer01/)** (Titan 18 HX AI, Stealth 16 AI): hardware reports
