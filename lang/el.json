@@ -923,5 +923,9 @@
   "Disable Windows Key": "Απενεργοποίηση πλήκτρου Windows",
   "Windows key OFF.": "Πλήκτρο Windows: ΑΝΕΝΕΡΓΟ.",
   "Windows key ON.": "Πλήκτρο Windows: ΕΝΕΡΓΟ.",
-  "Shortcuts like Win + D stop too. Only while M-Helper runs.": "Σταματούν και οι συντομεύσεις (Win + D). Μόνο όσο τρέχει το M-Helper."
+  "Shortcuts like Win + D stop too. Only while M-Helper runs.": "Σταματούν και οι συντομεύσεις (Win + D). Μόνο όσο τρέχει το M-Helper.",
+  "Switch it with a hotkey": "Αλλαγή με συντόμευση",
+  "Windows key on / off": "Πλήκτρο Windows ναι / όχι",
+  "An overlay already uses that key. Pick another one.": "Μια επικάλυψη έχει ήδη αυτό το πλήκτρο. Διάλεξε άλλο.",
+  "Tick Hardware Switches in Settings first.": "Ενεργοποίησε πρώτα τους διακόπτες υλικού στις Ρυθμίσεις."
 }

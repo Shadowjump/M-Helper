@@ -923,5 +923,9 @@
   "Disable Windows Key": "禁用 Windows 键",
   "Windows key OFF.": "Windows 键已关闭。",
   "Windows key ON.": "Windows 键已开启。",
-  "Shortcuts like Win + D stop too. Only while M-Helper runs.": "Win + D 等快捷键也会失效。仅在 M-Helper 运行时。"
+  "Shortcuts like Win + D stop too. Only while M-Helper runs.": "Win + D 等快捷键也会失效。仅在 M-Helper 运行时。",
+  "Switch it with a hotkey": "用快捷键切换",
+  "Windows key on / off": "Windows 键 开 / 关",
+  "An overlay already uses that key. Pick another one.": "叠加层已在使用该按键，请换一个。",
+  "Tick Hardware Switches in Settings first.": "请先在设置中启用硬件开关。"
 }

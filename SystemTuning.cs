@@ -156,6 +156,16 @@ namespace MHelper.Hardware
         public const int StabilityGuardWindowMs = 60000;
         public const string KeyFnWinSwap = "Kbd.FnWinSwap";   // absent until the user touches the switch
         public const string KeyWinKeyOff = "Kbd.WinKeyOff";   // True = HotkeyService swallows the Windows keys
+        public const string KeyWinKeyHotkey = "Kbd.WinKeyHotkey", KeyWinKeyHotkeyMods = "Kbd.WinKeyHotkeyMods", KeyWinKeyHotkeyVk = "Kbd.WinKeyHotkeyVk";
+
+        /// <summary>The key combination that switches the Windows key (Win32 MOD_* bits + virtual key). Default Ctrl+Shift+Alt+W, off.</summary>
+        public bool GetWinKeyHotkey(out int mods, out int vk)
+        {
+            mods = GetExtraInt(KeyWinKeyHotkeyMods, 7);
+            vk = GetExtraInt(KeyWinKeyHotkeyVk, 0x57);
+            if (vk <= 0 || vk > 255 || (mods & ~7) != 0) { mods = 7; vk = 0x57; }
+            return GetExtraBool(KeyWinKeyHotkey, false);
+        }
 
         public const string KeyLastMode = "Perf.LastMode";    // Eco / Balanced / Extreme the user picked; absent until they pick one
         public const string KeyLiveMode = "Mode.Live";        // per-mode settings: the mode the live fan curve + CPU limits belong to

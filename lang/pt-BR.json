@@ -923,5 +923,9 @@
   "Disable Windows Key": "Desativar a tecla Windows",
   "Windows key OFF.": "Tecla Windows DESATIVADA.",
   "Windows key ON.": "Tecla Windows ATIVADA.",
-  "Shortcuts like Win + D stop too. Only while M-Helper runs.": "Atalhos como Win + D também param. Só com o M-Helper aberto."
+  "Shortcuts like Win + D stop too. Only while M-Helper runs.": "Atalhos como Win + D também param. Só com o M-Helper aberto.",
+  "Switch it with a hotkey": "Alternar com um atalho",
+  "Windows key on / off": "Tecla Windows lig. / desl.",
+  "An overlay already uses that key. Pick another one.": "Um overlay já usa essa tecla. Escolha outra.",
+  "Tick Hardware Switches in Settings first.": "Ative antes os interruptores de hardware nas Configurações."
 }

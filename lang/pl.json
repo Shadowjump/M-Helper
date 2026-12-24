@@ -923,5 +923,9 @@
   "Disable Windows Key": "Wyłącz klawisz Windows",
   "Windows key OFF.": "Klawisz Windows WYŁ.",
   "Windows key ON.": "Klawisz Windows WŁ.",
-  "Shortcuts like Win + D stop too. Only while M-Helper runs.": "Skróty typu Win + D też nie działają. Tylko gdy działa M-Helper."
+  "Shortcuts like Win + D stop too. Only while M-Helper runs.": "Skróty typu Win + D też nie działają. Tylko gdy działa M-Helper.",
+  "Switch it with a hotkey": "Przełączaj skrótem",
+  "Windows key on / off": "Klawisz Windows wł. / wył.",
+  "An overlay already uses that key. Pick another one.": "Nakładka już używa tego klawisza. Wybierz inny.",
+  "Tick Hardware Switches in Settings first.": "Najpierw włącz przełączniki sprzętowe w Ustawieniach."
 }

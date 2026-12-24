@@ -185,7 +185,7 @@ Without MSI Center, some MSI `Fn` keys do nothing. Click **Hotkeys** on the main
 Click **Extra** on the main popup:
 - **Webcam Hardware Power:** Disconnects or reconnects the built-in webcam at the hardware level.
 - **Swap Fn ↔ Windows Key:** Swaps the left `Fn` and `Windows` keys to match desktop keyboards. M-Helper remembers your choice and re-applies it when it starts and after sleep, so tick **Run on Startup** if your laptop resets it at every reboot.
-- **Disable Windows Key:** The Windows keys do nothing, so a stray press can't throw you out of a game. Shortcuts such as `Win + D`, `Win + L` and `Win + P` stop too. It lasts until you untick it and only works while M-Helper runs. It is remembered: tick **Run on Startup** to have it after a restart. Keys sent by other programs still work.
+- **Disable Windows Key:** The Windows keys do nothing, so a stray press can't throw you out of a game. Shortcuts such as `Win + D`, `Win + L` and `Win + P` stop too. It lasts until you untick it and only works while M-Helper runs. It is remembered: tick **Run on Startup** to have it after a restart. Keys sent by other programs still work. Tick **Switch it with a hotkey** to turn it on and off from inside a game, and click the button next to it to record your own combination (default `Ctrl + Shift + Alt + W`). You can also put **Windows key on / off** on an MSI `Fn` key in the **Hotkeys** window.
 - **Stop & Disable MSI / Restore MSI:** Safely pauses or restores MSI Center background services.
 
 ---

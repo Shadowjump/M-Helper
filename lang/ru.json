@@ -923,5 +923,9 @@
   "Disable Windows Key": "Отключить клавишу Windows",
   "Windows key OFF.": "Клавиша Windows ВЫКЛ.",
   "Windows key ON.": "Клавиша Windows ВКЛ.",
-  "Shortcuts like Win + D stop too. Only while M-Helper runs.": "Win + D и т. п. тоже не работают. Только пока открыт M-Helper."
+  "Shortcuts like Win + D stop too. Only while M-Helper runs.": "Win + D и т. п. тоже не работают. Только пока открыт M-Helper.",
+  "Switch it with a hotkey": "Горячая клавиша",
+  "Windows key on / off": "Клавиша Windows вкл. / выкл.",
+  "An overlay already uses that key. Pick another one.": "Эту клавишу уже использует оверлей. Выберите другую.",
+  "Tick Hardware Switches in Settings first.": "Сначала включите аппаратные переключатели в настройках."
 }

@@ -27,7 +27,10 @@ namespace MHelper
         private readonly float _dpi;
         private CheckBox _chkWebcam;
         private CheckBox _chkFnWinSwap;
-        private readonly Func<bool> _applyKeyListener;
+        private CheckBox _chkWinKey, _chkWinHotkey;
+        private Button _btnWinHotkey;
+        private bool _recording;
+        private readonly Func<bool, string> _applyWinKey;   // argument: hold the hotkey back while recording; returns an error or null
         private Label _lblMsiSvc;
         private Button _btnStopSvc;
         private Button _btnStartSvc;
@@ -51,9 +54,9 @@ namespace MHelper
             _settings.Save(out ignoreErr);
         }
 
-        public ExtraForm(MsiAcpi acpi, AppSettings settings, Func<bool> applyKeyListener)
+        public ExtraForm(MsiAcpi acpi, AppSettings settings, Func<bool, string> applyWinKey)
         {
-            _applyKeyListener = applyKeyListener;
+            _applyWinKey = applyWinKey;
             UiFit.Hook(this);
             _acpi = acpi;
             _settings = settings;
@@ -151,7 +154,7 @@ namespace MHelper
             // --- CARD 1: VERIFIED EC HARDWARE SWITCHES ---
             if (_cats.ShowHardwareSwitches)
             {
-                var cardHw = CreateCard(pad, y, w, S(164), L.T("HARDWARE SWITCHES"));
+                var cardHw = CreateCard(pad, y, w, S(196), L.T("HARDWARE SWITCHES"));
                 _chkWebcam = new DarkCheckBox
                 {
                     Text = L.T("Webcam Hardware Power"),
@@ -188,7 +191,7 @@ namespace MHelper
                 };
 
                 // Not an EC switch: M-Helper's key listener does it, so it works on every laptop.
-                var chkWinKey = new DarkCheckBox
+                _chkWinKey = new DarkCheckBox
                 {
                     Text = L.T("Disable Windows Key"),
                     ForeColor = TextPrimary,
@@ -197,21 +200,36 @@ namespace MHelper
                     UseMnemonic = false,
                     Checked = _settings.GetExtraBool(AppSettings.KeyWinKeyOff, false)
                 };
-                chkWinKey.CheckedChanged += delegate
+                _chkWinKey.CheckedChanged += delegate
                 {
-                    _settings.SetExtra(AppSettings.KeyWinKeyOff, chkWinKey.Checked);
-                    string err;
-                    bool saved = _settings.Save(out err);
-                    bool ok = _applyKeyListener == null || _applyKeyListener();
-                    SetStatus(!ok ? L.T("Could not start the hotkey listener.") : !saved ? L.T("Could not save the setting.")
-                        : chkWinKey.Checked ? L.T("Windows key OFF.") : L.T("Windows key ON."), !ok || !saved);
+                    if (_loading) return;
+                    _settings.SetExtra(AppSettings.KeyWinKeyOff, _chkWinKey.Checked);
+                    SaveWinKey(_chkWinKey.Checked ? L.T("Windows key OFF.") : L.T("Windows key ON."));
                 };
+                int hkMods, hkVk;
+                _chkWinHotkey = new DarkCheckBox
+                {
+                    Text = L.T("Switch it with a hotkey"),
+                    ForeColor = TextPrimary,
+                    Location = new Point(cpad, S(116)),
+                    AutoSize = true,
+                    UseMnemonic = false,
+                    Checked = _settings.GetWinKeyHotkey(out hkMods, out hkVk)
+                };
+                _chkWinHotkey.CheckedChanged += delegate
+                {
+                    if (_loading) return;
+                    _settings.SetExtra(AppSettings.KeyWinKeyHotkey, _chkWinHotkey.Checked);
+                    SaveWinKey(_chkWinHotkey.Checked ? L.T("Hotkey on.") : L.T("Hotkey off."));
+                };
+                _btnWinHotkey = CreateButton(OvlConfig.HotkeyText(hkMods, hkVk), cpad + S(212), S(112), w - cpad * 2 - S(212), S(28));
+                _btnWinHotkey.Click += delegate { StartRecording(); };
                 var lblWinNote = new Label
                 {
                     Text = L.T("Shortcuts like Win + D stop too. Only while M-Helper runs."),
                     Font = UiFonts.Regular80,
                     ForeColor = TextMuted,
-                    Location = new Point(cpad, S(112)),
+                    Location = new Point(cpad, S(146)),
                     Size = new Size(w - cpad * 2, S(18)),
                     UseMnemonic = false
                 };
@@ -221,12 +239,12 @@ namespace MHelper
                     Text = L.T("Keyboard RGB is on the main popup (Fn+F8 also works)."),
                     Font = UiFonts.Regular80,
                     ForeColor = TextMuted,
-                    Location = new Point(cpad, S(137)),
+                    Location = new Point(cpad, S(169)),
                     Size = new Size(w - cpad * 2, S(18)),
                     UseMnemonic = false
                 };
 
-                cardHw.Controls.AddRange(new Control[] { _chkWebcam, _chkFnWinSwap, chkWinKey, lblWinNote, lblKbdNote });
+                cardHw.Controls.AddRange(new Control[] { _chkWebcam, _chkFnWinSwap, _chkWinKey, _chkWinHotkey, _btnWinHotkey, lblWinNote, lblKbdNote });
                 Controls.Add(cardHw);
                 y += cardHw.Height + S(10);
             }
@@ -412,6 +430,96 @@ namespace MHelper
             y += S(28);
 
             UiScroll.SetHeight(this, y, null);
+        }
+
+        // ---- Windows key hotkey: click the button, press the combination (Esc cancels); same rules as the overlay's ----
+
+        /// <summary>The hotkey switched the Windows key while this window is open.</summary>
+        internal void ShowWinKeyState()
+        {
+            if (_chkWinKey == null) return;
+            _loading = true;
+            _chkWinKey.Checked = _settings.GetExtraBool(AppSettings.KeyWinKeyOff, false);
+            _loading = false;
+            SetStatus(_chkWinKey.Checked ? L.T("Windows key OFF.") : L.T("Windows key ON."), false);
+        }
+
+        private void SaveWinKey(string okText)
+        {
+            EndRecording();
+            string err;
+            bool saved = _settings.Save(out err);
+            string problem = _applyWinKey == null ? null : _applyWinKey(false);
+            SetStatus(problem ?? (saved ? okText : L.T("Could not save the setting.")), problem != null || !saved);
+        }
+
+        private void StartRecording()
+        {
+            if (_recording) return;
+            _recording = true;
+            if (_applyWinKey != null) _applyWinKey(true);
+            _btnWinHotkey.Text = L.T("Press keys...  (Esc = cancel)");
+            _btnWinHotkey.ForeColor = AccentAmber;
+            SetStatus(L.T("Press the key combination you want, e.g. Ctrl+Alt+O or F10."), false);
+        }
+
+        private void EndRecording()
+        {
+            _recording = false;
+            int mods, vk;
+            _settings.GetWinKeyHotkey(out mods, out vk);
+            _btnWinHotkey.Text = OvlConfig.HotkeyText(mods, vk);
+            _btnWinHotkey.ForeColor = TextPrimary;
+        }
+
+        private bool OverlayUses(int mods, int vk)
+        {
+            foreach (bool desk in new[] { false, true })
+            {
+                OvlConfig c = OvlConfig.Read(_settings, desk);
+                if (c.Enabled && c.Hotkey && c.HotkeyMods == mods && c.HotkeyVk == vk) return true;
+            }
+            return false;
+        }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (!_recording) return base.ProcessCmdKey(ref msg, keyData);
+            Keys key = keyData & Keys.KeyCode, mods = keyData & Keys.Modifiers;
+            if (key == Keys.ShiftKey || key == Keys.ControlKey || key == Keys.Menu || key == Keys.LWin || key == Keys.RWin || key == Keys.None)
+                return true;   // wait for the real key
+            if (key == Keys.Escape && mods == Keys.None)
+            {
+                EndRecording();
+                string problem = _applyWinKey == null ? null : _applyWinKey(false);
+                SetStatus(problem ?? "", problem != null);
+                return true;
+            }
+            if (!(key >= Keys.F1 && key <= Keys.F24) && (mods & (Keys.Control | Keys.Alt)) == Keys.None)
+            {
+                SetStatus(L.T("Add Ctrl or Alt (only F-keys work alone or with Shift)."), true);
+                return true;
+            }
+            int m = ((mods & Keys.Alt) != 0 ? 1 : 0) | ((mods & Keys.Control) != 0 ? 2 : 0) | ((mods & Keys.Shift) != 0 ? 4 : 0);
+            if (OverlayUses(m, (int)key))
+            {
+                SetStatus(L.T("An overlay already uses that key. Pick another one."), true);
+                return true;
+            }
+            _settings.SetExtra(AppSettings.KeyWinKeyHotkeyMods, m);
+            _settings.SetExtra(AppSettings.KeyWinKeyHotkeyVk, (int)key);
+            _settings.SetExtra(AppSettings.KeyWinKeyHotkey, true);
+            _loading = true;
+            _chkWinHotkey.Checked = true;
+            _loading = false;
+            SaveWinKey(L.F("Hotkey set to {0}.", OvlConfig.HotkeyText(m, (int)key)));
+            return true;
+        }
+
+        protected override void OnFormClosed(FormClosedEventArgs e)
+        {
+            if (_recording) { _recording = false; if (_applyWinKey != null) _applyWinKey(false); }
+            base.OnFormClosed(e);
         }
 
         private void RunServiceAction(bool stopAndDisable)

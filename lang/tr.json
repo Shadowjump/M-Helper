@@ -923,5 +923,9 @@
   "Disable Windows Key": "Windows tuşunu devre dışı bırak",
   "Windows key OFF.": "Windows tuşu KAPALI.",
   "Windows key ON.": "Windows tuşu AÇIK.",
-  "Shortcuts like Win + D stop too. Only while M-Helper runs.": "Win + D gibi kısayollar da durur. Yalnızca M-Helper açıkken."
+  "Shortcuts like Win + D stop too. Only while M-Helper runs.": "Win + D gibi kısayollar da durur. Yalnızca M-Helper açıkken.",
+  "Switch it with a hotkey": "Kısayolla değiştir",
+  "Windows key on / off": "Windows tuşu açık / kapalı",
+  "An overlay already uses that key. Pick another one.": "Bu tuşu bir katman zaten kullanıyor. Başka bir tuş seç.",
+  "Tick Hardware Switches in Settings first.": "Önce Ayarlar'da donanım anahtarlarını aç."
 }

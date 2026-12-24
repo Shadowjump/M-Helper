@@ -923,5 +923,9 @@
   "Disable Windows Key": "Disattiva il tasto Windows",
   "Windows key OFF.": "Tasto Windows DISATTIVATO.",
   "Windows key ON.": "Tasto Windows ATTIVATO.",
-  "Shortcuts like Win + D stop too. Only while M-Helper runs.": "Blocca anche Win + D ecc. Solo con M-Helper aperto."
+  "Shortcuts like Win + D stop too. Only while M-Helper runs.": "Blocca anche Win + D ecc. Solo con M-Helper aperto.",
+  "Switch it with a hotkey": "Cambia con una scorciatoia",
+  "Windows key on / off": "Tasto Windows sì / no",
+  "An overlay already uses that key. Pick another one.": "Un overlay usa già quel tasto. Scegline un altro.",
+  "Tick Hardware Switches in Settings first.": "Attiva prima gli interruttori hardware nelle Impostazioni."
 }

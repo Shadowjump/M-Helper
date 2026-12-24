@@ -939,6 +939,7 @@ namespace MHelper
         private ToolStripMenuItem _miHotkeys;
         private HotkeyService _hotkeys;
         private HotkeyOsd _osd;
+        private OvlHotkeyWindow _winKeyHotkey;   // only while its hotkey is on
         private volatile bool _micLedLit;
         private CheckBox _chkStartup;
         private Button _btnExit;
@@ -1495,6 +1496,7 @@ namespace MHelper
                 _refreshTimer.Dispose();
                 _toolTip.Dispose();
                 if (_hotkeys != null) _hotkeys.Dispose();
+                if (_winKeyHotkey != null) _winKeyHotkey.Dispose();
                 if (_osd != null) _osd.Dispose();
 
                 _trayIcon.Visible = false;
@@ -1737,7 +1739,7 @@ namespace MHelper
             _btnExtra.Click += delegate
             {
                 if (!_settings.GetCategories().AnyExtra) return;
-                OpenSubWindow(() => new ExtraForm(_acpi, _settings, ApplyHotkeyState));
+                OpenSubWindow(() => new ExtraForm(_acpi, _settings, ApplyWinKeyState));
             };
 
             _btnHotkeys = CreateToggleButton(L.T("Hotkeys"), pad, y, bw2, S(32));
@@ -2604,7 +2606,7 @@ namespace MHelper
                 if (_modalOpen) { FocusActiveModal(); return; }
                 if (!_settings.GetCategories().AnyExtra) return;
                 ShowPopup();
-                OpenSubWindow(() => new ExtraForm(_acpi, _settings, ApplyHotkeyState));
+                OpenSubWindow(() => new ExtraForm(_acpi, _settings, ApplyWinKeyState));
             });
             _miKeyboardRgb = CreateTrayItem(UseEcKeyboardBacklight ? L.T("Keyboard light...") : L.T("Keyboard RGB..."), delegate
             {
@@ -3005,8 +3007,49 @@ namespace MHelper
             {
                 _hotkeys.Uninstall();
             }
+            ApplyWinKeyHotkey(false);
             SyncMicLedFromSystemAsync();
             return ok;
+        }
+
+        /// <summary>For the Extra window. suspendHotkey: it records a new combination, so the current one must reach it. Null or what went wrong.</summary>
+        private string ApplyWinKeyState(bool suspendHotkey)
+        {
+            if (suspendHotkey) { ApplyWinKeyHotkey(true); return null; }
+            if (!ApplyHotkeyState()) return L.T("Could not start the hotkey listener.");
+            return ApplyWinKeyHotkey(false);
+        }
+
+        private string ApplyWinKeyHotkey(bool suspend)
+        {
+            int mods, vk;
+            bool on = _settings.GetWinKeyHotkey(out mods, out vk) && _settings.GetCategories().ShowHardwareSwitches && !suspend;
+            if (!on)
+            {
+                if (_winKeyHotkey != null) { _winKeyHotkey.Dispose(); _winKeyHotkey = null; }
+                return null;
+            }
+            if (_winKeyHotkey == null) _winKeyHotkey = new OvlHotkeyWindow(() => ToggleWinKey(true));
+            return _winKeyHotkey.Register(mods, vk) ? null : L.F("Hotkey {0} is in use by another program.", OvlConfig.HotkeyText(mods, vk));
+        }
+
+        private void ToggleWinKey(bool osd)
+        {
+            if (!_settings.GetCategories().ShowHardwareSwitches)
+            {
+                ShowOsd(osd, L.T("Tick Hardware Switches in Settings first."), AccentAmber);
+                return;
+            }
+            bool off = !_settings.GetExtraBool(AppSettings.KeyWinKeyOff, false);
+            _settings.SetExtra(AppSettings.KeyWinKeyOff, off);
+            string err;
+            _settings.Save(out err);
+            bool ok = ApplyHotkeyState();
+            var extra = _activeModal as ExtraForm;
+            if (extra != null && !extra.IsDisposed) extra.ShowWinKeyState();
+            string text = !ok ? L.T("Could not start the hotkey listener.") : off ? L.T("Windows key OFF.") : L.T("Windows key ON.");
+            SetStatus(text, !ok);
+            ShowOsd(osd, text, !ok ? AccentAmber : off ? AccentRed : AccentGreen);
         }
 
         private void OpenHotkeysWindow()
@@ -3092,6 +3135,9 @@ namespace MHelper
                     ShowOsd(osd, ok ? (target ? L.T("Webcam on") : L.T("Webcam off")) : L.T("Could not change webcam"), ok ? (target ? AccentGreen : AccentRed) : AccentAmber);
                     break;
                 }
+                case HotkeyAction.WindowsKeyToggle:
+                    ToggleWinKey(osd);
+                    break;
                 case HotkeyAction.NextKeyboardEffect:
                 {
                     NextKeyboardEffect(osd);

@@ -923,5 +923,9 @@
   "Disable Windows Key": "Windows 키 비활성화",
   "Windows key OFF.": "Windows 키 꺼짐.",
   "Windows key ON.": "Windows 키 켜짐.",
-  "Shortcuts like Win + D stop too. Only while M-Helper runs.": "Win + D 같은 단축키도 막힙니다. M-Helper 실행 중에만."
+  "Shortcuts like Win + D stop too. Only while M-Helper runs.": "Win + D 같은 단축키도 막힙니다. M-Helper 실행 중에만.",
+  "Switch it with a hotkey": "단축키로 전환",
+  "Windows key on / off": "Windows 키 켜기 / 끄기",
+  "An overlay already uses that key. Pick another one.": "오버레이가 이미 쓰는 키입니다. 다른 키를 고르세요.",
+  "Tick Hardware Switches in Settings first.": "먼저 설정에서 하드웨어 스위치를 켜세요."
 }

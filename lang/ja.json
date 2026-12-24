@@ -923,5 +923,9 @@
   "Disable Windows Key": "Windows キーを無効にする",
   "Windows key OFF.": "Windows キー: オフ",
   "Windows key ON.": "Windows キー: オン",
-  "Shortcuts like Win + D stop too. Only while M-Helper runs.": "Win + D なども無効。M-Helper の実行中のみ。"
+  "Shortcuts like Win + D stop too. Only while M-Helper runs.": "Win + D なども無効。M-Helper の実行中のみ。",
+  "Switch it with a hotkey": "ホットキーで切り替え",
+  "Windows key on / off": "Windows キー オン / オフ",
+  "An overlay already uses that key. Pick another one.": "そのキーはオーバーレイで使用中です。別のキーを選んでください。",
+  "Tick Hardware Switches in Settings first.": "先に設定でハードウェアスイッチを有効にしてください。"
 }

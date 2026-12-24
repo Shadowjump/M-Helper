@@ -923,5 +923,9 @@
   "Disable Windows Key": "Windows-Taste deaktivieren",
   "Windows key OFF.": "Windows-Taste AUS.",
   "Windows key ON.": "Windows-Taste EIN.",
-  "Shortcuts like Win + D stop too. Only while M-Helper runs.": "Auch Kürzel wie Win + D sind aus. Nur solange M-Helper läuft."
+  "Shortcuts like Win + D stop too. Only while M-Helper runs.": "Auch Kürzel wie Win + D sind aus. Nur solange M-Helper läuft.",
+  "Switch it with a hotkey": "Per Hotkey umschalten",
+  "Windows key on / off": "Windows-Taste ein / aus",
+  "An overlay already uses that key. Pick another one.": "Ein Overlay nutzt diese Taste schon. Wähle eine andere.",
+  "Tick Hardware Switches in Settings first.": "Zuerst „Hardware-Schalter“ in den Einstellungen anhaken."
 }
