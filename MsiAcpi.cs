@@ -253,6 +253,7 @@ namespace MHelper.Hardware
         public const int PackageSize = 32;
 
         // Verified MSI EC registers (corroborated against upstream MControlSuite/msi-ec CONF_G2_10 for 182LIMS1.1)
+        public const byte RegSpeakerMuteLed = 0x2D;   // bit 1 (0x02) = speaker-mute key LED (msi-ec: next to the mic LED in every Gen-2 layout that has one)
         public const byte RegMicMuteLed = 0x2C;       // bit 1 (0x02) = mic-mute key LED (msi-ec G2 layout; verified on Vector A18 HX)
         public const byte RegWebcam = 0x2E;           // bit 1 (0x02) = Webcam enable
         public const byte RegCapabilities = 0x2F;     // bit 6 (0x40) = GpuSwitch
@@ -480,6 +481,8 @@ namespace MHelper.Hardware
                 return Layout == null || (Layout.MicMuteLed == RegMicMuteLed && Layout.LedBit == 1);
             }
         }
+        // Only for a firmware msi-ec lists: nothing is written on a guess.
+        public bool HasSpeakerMuteLed { get { return _v1 == null && Layout != null && Layout.MicMuteLed == RegMicMuteLed && Layout.LedBit == 1; } }
         public bool HasGpuSwitch { get { return _v1 == null || (V1Reachable(RegGpuSwitchRequest) && V1Reachable(RegCapabilities)); } }
 
         /// <summary>Whether this EC takes the mode (Sport is missing on older layouts, see EcLayout.ShiftModes).</summary>
@@ -1586,6 +1589,11 @@ namespace MHelper.Hardware
             // No Cooler Boost register on this EC channel: "off" is already true, "on" can't be done.
             if (!HasCoolerBoost) return CanWrite && !enabled;
             return WriteEcBits(RegCoolerBoost, 0x80, enabled ? (byte)0x80 : (byte)0x00, false);
+        }
+
+        public bool SetSpeakerMuteLed(bool on)
+        {
+            return HasSpeakerMuteLed && WriteEcBits(RegSpeakerMuteLed, 0x02, on ? (byte)0x02 : (byte)0x00, false);
         }
 
         public bool SetMicMuteLed(bool on)

@@ -941,6 +941,8 @@ namespace MHelper
         private HotkeyOsd _osd;
         private OvlHotkeyWindow _winKeyHotkey;   // only while its hotkey is on
         private volatile bool _micLedLit;
+        private volatile bool _speakerLedLit;
+        private MicMute.SpeakerWatch _speakerWatch;   // only while its light may be used
         private CheckBox _chkStartup;
         private Button _btnExit;
         private Label _lblStatusMsg;
@@ -1497,6 +1499,7 @@ namespace MHelper
                 _toolTip.Dispose();
                 if (_hotkeys != null) _hotkeys.Dispose();
                 if (_winKeyHotkey != null) _winKeyHotkey.Dispose();
+                if (_speakerWatch != null) _speakerWatch.Dispose();
                 if (_osd != null) _osd.Dispose();
 
                 _trayIcon.Visible = false;
@@ -3008,6 +3011,7 @@ namespace MHelper
                 _hotkeys.Uninstall();
             }
             ApplyWinKeyHotkey(false);
+            UpdateSpeakerWatch();
             SyncMicLedFromSystemAsync();
             return ok;
         }
@@ -3188,11 +3192,36 @@ namespace MHelper
         {
             if (_acpi == null || !_acpi.CanWrite || !_acpi.HasMicMuteLed) return;
             HotkeySettings hs = _settings.GetHotkeySettings();
-            bool allowed = hs.Enabled && (hs.MicLed.HasValue ? hs.MicLed.Value : MicLedVerifiedModel()) && _settings.GetCategories().ShowHotkeys;
+            bool allowed = MuteLedsAllowed(hs);
             // With the option off, only undo an LED we lit ourselves; never touch the register otherwise.
             if (!allowed && !_micLedLit) return;
             bool on = muted && allowed;
             try { if (_acpi.SetMicMuteLed(on)) _micLedLit = on; } catch { }
+        }
+
+        private bool MuteLedsAllowed(HotkeySettings hs)
+        {
+            return hs.Enabled && (hs.MicLed.HasValue ? hs.MicLed.Value : MicLedVerifiedModel()) && _settings.GetCategories().ShowHotkeys;
+        }
+
+        // Speaker-mute key LED (F1 on the A18): Windows does the muting itself, only the light is ours.
+        private void UpdateSpeakerWatch()
+        {
+            bool want = _acpi != null && _acpi.CanWrite && _acpi.HasSpeakerMuteLed && MuteLedsAllowed(_settings.GetHotkeySettings());
+            if (want && _speakerWatch == null)
+                _speakerWatch = new MicMute.SpeakerWatch(OnSpeakerMuteChanged);
+            else if (!want && _speakerWatch != null)
+            {
+                _speakerWatch.Dispose();
+                _speakerWatch = null;
+                if (_speakerLedLit) ThreadPool.QueueUserWorkItem(delegate { try { if (_acpi.SetSpeakerMuteLed(false)) _speakerLedLit = false; } catch { } });
+            }
+        }
+
+        private void OnSpeakerMuteChanged(bool muted)
+        {
+            if (SystemTuning.IsMsiHotkeyServiceRunning()) return;   // MSI Center owns the LED then
+            if (_acpi.SetSpeakerMuteLed(muted)) _speakerLedLit = muted;
         }
 
         // EC 0x2C bit 1 = mic LED is confirmed on these EC firmwares; elsewhere the user opts in.

@@ -445,6 +445,8 @@ namespace MHelper
             }
             try { BeginInvoke((Action)OnResumeGame); } catch { }
             ScheduleReapplyFnWinSwap(2500);
+            MicMute.SpeakerWatch speaker = _speakerWatch;
+            if (speaker != null) ThreadPool.QueueUserWorkItem(delegate { Thread.Sleep(3000); speaker.Resend(); });
             ScheduleReapplyKeyboardRgb(2500);
             if (_rgbLive != null) _rgbLive.Resend(6000);   // after the SteelSeries re-send above and its retries
             if (_kbdLight != null) _kbdLight.Resend(4000);

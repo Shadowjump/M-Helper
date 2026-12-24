@@ -152,10 +152,10 @@ namespace MHelper
             _chkOsd = CreateCheck(L.T("Show a small popup when a key is used"), cpad, S(56));
             _chkOsd.Checked = hs.ShowOsd;
             _chkOsd.CheckedChanged += delegate { if (!_loading) SaveAll(_chkOsd.Checked ? L.T("Popup on.") : L.T("Popup off.")); };
-            _chkMicLed = CreateCheck(L.T("Light the mic key LED while muted"), cpad, S(82));
+            _chkMicLed = CreateCheck(L.T("Light the mute keys while muted"), cpad, S(82));
             _chkMicLed.Checked = hs.MicLed.HasValue ? hs.MicLed.Value : _micLedDefault;
             _micLedTouched = hs.MicLed.HasValue;
-            _chkMicLed.CheckedChanged += delegate { if (_loading) return; _micLedTouched = true; SaveAll(_chkMicLed.Checked ? L.T("Mic LED on.") : L.T("Mic LED off.")); };
+            _chkMicLed.CheckedChanged += delegate { if (_loading) return; _micLedTouched = true; SaveAll(_chkMicLed.Checked ? L.T("Mute key lights on.") : L.T("Mute key lights off.")); };
             _loading = false;
             _lblMsi = new Label
             {

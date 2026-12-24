@@ -336,6 +336,14 @@ namespace MHelper
         private interface IMMDevice
         {
             [PreserveSig] int Activate(ref Guid iid, int clsCtx, IntPtr activationParams, [MarshalAs(UnmanagedType.IUnknown)] out object iface);
+            [PreserveSig] int OpenPropertyStore(int access, out IntPtr store);
+            [PreserveSig] int GetId([MarshalAs(UnmanagedType.LPWStr)] out string id);
+        }
+
+        [ComImport, Guid("657804FA-D6AD-4496-8A60-352752AF4F89"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IAudioEndpointVolumeCallback
+        {
+            [PreserveSig] int OnNotify(IntPtr data);
         }
 
         [ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -356,7 +364,7 @@ namespace MHelper
             [PreserveSig] int GetMute([MarshalAs(UnmanagedType.Bool)] out bool mute);
         }
 
-        private const int eCapture = 1, eConsole = 0, DEVICE_STATE_ACTIVE = 1, CLSCTX_ALL = 23;
+        private const int eRender = 0, eCapture = 1, eConsole = 0, DEVICE_STATE_ACTIVE = 1, CLSCTX_ALL = 23;
 
         private static IAudioEndpointVolume GetVolume(IMMDevice dev)
         {
@@ -364,6 +372,100 @@ namespace MHelper
             object o;
             if (dev.Activate(ref iid, CLSCTX_ALL, IntPtr.Zero, out o) != 0) return null;
             return o as IAudioEndpointVolume;
+        }
+
+        /// <summary>
+        /// Tells when the default speakers are muted or unmuted, by any key or program (for the mute key's light).
+        /// Windows calls back on a change; the 3 s check only catches another default device.
+        /// </summary>
+        internal sealed class SpeakerWatch : IDisposable
+        {
+            private sealed class Callback : IAudioEndpointVolumeCallback
+            {
+                private readonly System.Threading.AutoResetEvent _wake;
+                public Callback(System.Threading.AutoResetEvent wake) { _wake = wake; }
+                public int OnNotify(IntPtr data) { try { _wake.Set(); } catch { } return 0; }
+            }
+
+            private readonly Action<bool> _changed;   // on the watch thread
+            private readonly System.Threading.AutoResetEvent _wake = new System.Threading.AutoResetEvent(false);
+            private readonly System.Threading.Thread _thread;
+            private volatile bool _stop, _resend;
+
+            public SpeakerWatch(Action<bool> changed)
+            {
+                _changed = changed;
+                _thread = new System.Threading.Thread(Run) { IsBackground = true, Name = "M-Helper speaker mute" };
+                _thread.SetApartmentState(System.Threading.ApartmentState.MTA);
+                _thread.Start();
+            }
+
+            /// <summary>Report the state again even if it did not change (after sleep the light may be off).</summary>
+            public void Resend() { _resend = true; _wake.Set(); }
+
+            // The thread ends by itself; the event is left to the garbage collector, a late callback may still set it.
+            public void Dispose() { _stop = true; _wake.Set(); }
+
+            private void Run()
+            {
+                var cb = new Callback(_wake);
+                IntPtr cbPtr = Marshal.GetComInterfaceForObject(cb, typeof(IAudioEndpointVolumeCallback));
+                IMMDeviceEnumerator en = null;
+                IAudioEndpointVolume vol = null;
+                string id = null;
+                bool? last = null;
+                try
+                {
+                    while (!_stop)
+                    {
+                        try
+                        {
+                            if (en == null) en = (IMMDeviceEnumerator)new MMDeviceEnumeratorCom();
+                            IMMDevice dev;
+                            string now = null;
+                            if (en.GetDefaultAudioEndpoint(eRender, eConsole, out dev) == 0 && dev != null)
+                            {
+                                try
+                                {
+                                    if (dev.GetId(out now) != 0) now = null;
+                                    if (now != id || vol == null)
+                                    {
+                                        Release(ref vol, cbPtr);
+                                        vol = GetVolume(dev);
+                                        if (vol != null) vol.RegisterControlChangeNotify(cbPtr);
+                                    }
+                                }
+                                finally { Marshal.ReleaseComObject(dev); }
+                            }
+                            else Release(ref vol, cbPtr);
+                            id = now;
+
+                            bool muted = false;
+                            if (vol != null && vol.GetMute(out muted) != 0) { Release(ref vol, cbPtr); muted = false; }
+                            bool again = _resend;
+                            _resend = false;
+                            if (!_stop && (again || last != muted)) { last = muted; _changed(muted); }
+                        }
+                        catch { Release(ref vol, cbPtr); id = null; }
+                        _wake.WaitOne(3000);
+                    }
+                }
+                finally
+                {
+                    Release(ref vol, cbPtr);
+                    if (en != null) Marshal.ReleaseComObject(en);
+                    Marshal.Release(cbPtr);
+                    GC.KeepAlive(cb);
+                }
+            }
+
+            private static void Release(ref IAudioEndpointVolume vol, IntPtr cbPtr)
+            {
+                if (vol == null) return;
+                try { vol.UnregisterControlChangeNotify(cbPtr); } catch { }
+                try { Marshal.ReleaseComObject(vol); } catch { }
+                vol = null;
+            }
         }
 
         // Current mute state of the default microphone, or null when there is none.
