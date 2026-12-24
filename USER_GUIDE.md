@@ -106,7 +106,7 @@ Uses the signed, HVCI-safe **PawnIO** driver (`RyzenSMU.bin`) — works safely w
 
 1. Click **Install PawnIO** if prompted (one-time pinned download & signature check).
 2. Adjust any of the three sliders (or click a preset like **`Quiet 35W (-25)`** or **`Game 75C (-25)`**):
-   - **All-Core Undervolt (CO):** Negative values (`0` to `-30`, typically `-20` to `-25`) lower core voltage for cooler temps and better boost clocks.
+   - **All-Core Undervolt (CO):** Negative values (`0` to `-30`, typically `-20` to `-25`; the Stealth A16 AI+ goes to `-40`, so step down slowly past `-30`) lower core voltage for cooler temps and better boost clocks.
    - **TDP Watt Limit:** Caps sustained CPU package power (`15 W` to `115 W`, in 1 W steps; the arrow keys move it 1 W at a time). Great for silent browsing or cooler gaming. It ends when you switch the performance mode, so click Apply again, or turn on per-mode settings.
    - **CPU Temp Limit:** Caps maximum CPU temperature (`65 °C` to `95 °C`).
 3. Click **Apply Ryzen Tuning**.
@@ -123,7 +123,7 @@ On Intel laptops the same card shows **Intel CPU Tuning** instead. It uses the s
    - **Sustained Watt Limit (PL1):** the power the CPU can use for long periods (`15 W` to `175 W`, in 1 W steps). Lower = cooler and quieter.
    - **Turbo Burst Limit (PL2):** the power allowed for short bursts (`15 W` to `200 W`, in 1 W steps).
    - **CPU Temp Limit:** the temperature where the CPU starts slowing down to cool off (`65 °C` up to your CPU's maximum, usually `100–105 °C`).
-   - **CPU Undervolt (experimental):** runs the CPU at slightly lower voltage (`0` to `-125 mV`), so it runs cooler at the same speed. There are two sliders, **Core** and **Cache**; they move together while **Cache same as core** is ticked (best for most Intel CPUs). It starts at `0 mV` (no change); try `-30` to `-50 mV` first and go lower in small steps. Too much can freeze or crash the PC. A restart resets it, and the 60-second safety guard stops auto-apply after a crash. To remove it, set `0 mV` and Apply. Many laptops block undervolting in the BIOS (**Intel Undervolt Protection**); M-Helper then tells you it is blocked.
+   - **CPU Undervolt (experimental):** runs the CPU at slightly lower voltage (`0` to `-125 mV`), so it runs cooler at the same speed. There are two sliders, **Core** and **Cache**; they move together while **Cache same as core** is ticked (best for most Intel CPUs). It starts at `0 mV` (no change); try `-30` to `-50 mV` first and go lower in small steps. Too much can freeze or crash the PC. A restart resets it, and the 60-second safety guard stops auto-apply after a crash. To remove it, set `0 mV` and Apply. The line **Active in the CPU now** under the sliders shows the offset the CPU is using at this moment: an undervolt set in the BIOS shows there while the sliders still say `0 mV`. Many laptops block undervolting in the BIOS (**Intel Undervolt Protection**); M-Helper then tells you it is blocked.
 3. Click **Apply Intel Tuning**. Changes apply right away. Unticking a limit and clicking Apply puts the laptop's own value back.
 4. **Keeping it after a reboot:** same as on Ryzen. Auto-apply is ticked by default and needs **Run on Startup**.
 5. **Is it working?** The blue line near the top of the card shows the watts your CPU is using right now, and what is holding it back:
@@ -217,7 +217,7 @@ Tick **Portable mode (settings next to M-Helper.exe)** in **`⚙ Settings`** and
 
 ### In-game overlay
 Click **Overlay** on the main popup and pick the **In game** tab. Like RivaTuner, it draws outlined text inside the game window (top left or top right), only while the game is in front:
-- Row 1: CPU temp, CPU watts, CPU usage, CPU clock. Row 2: GPU temp, GPU watts, VRAM, GPU clock, and GPU voltage in mV (NVIDIA). The clocks and the voltage are off until you tick them. Row 3: RAM used (GB) and RAM load (%), off until you tick them. Row 4: FPS, labelled with the graphics API (DX12, DX11, DX9, Vulkan, OpenGL...), or just "FPS" when it can't tell. The number is averaged over the last second, like RTSS.
+- Row 1: CPU temp, CPU watts, CPU usage, CPU clock. Row 2: GPU temp, GPU watts, GPU usage, VRAM, GPU clock, and GPU voltage in mV (NVIDIA). GPU usage, the clocks and the voltage are off until you tick them. Row 3: RAM used (GB) and RAM load (%), off until you tick them. Row 4: FPS, labelled with the graphics API (DX12, DX11, DX9, Vulkan, OpenGL...), or just "FPS" when it can't tell. The number is averaged over the last second, like RTSS.
 - **CPU clock** is the fastest core right now, not an average over all cores.
 - **Average FPS** (off until you tick it) counts from the start of the game, or from when you turned the overlay on. Only the time with the game in front counts: alt-tab and loading screens without frames are left out. Turn the overlay off and on (the hotkey does it) to start a new average, e.g. for a benchmark run.
 - Each item can be turned on or off, and dragged to another place in its row (by its name or the dots in front of it; Esc while dragging puts it back). **Reset order** brings back the original order. You can set the text size, a colour per row (the label) or per item (the value), and an optional background.

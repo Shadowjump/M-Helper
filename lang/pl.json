@@ -927,5 +927,10 @@
   "Switch it with a hotkey": "Przełączaj skrótem",
   "Windows key on / off": "Klawisz Windows wł. / wył.",
   "An overlay already uses that key. Pick another one.": "Nakładka już używa tego klawisza. Wybierz inny.",
-  "Tick Hardware Switches in Settings first.": "Najpierw włącz przełączniki sprzętowe w Ustawieniach."
+  "Tick Hardware Switches in Settings first.": "Najpierw włącz przełączniki sprzętowe w Ustawieniach.",
+  "Active in the CPU now: {0} mV": "Teraz aktywne w CPU: {0} mV",
+  "Active in the CPU now: core {0} mV · cache {1} mV": "Teraz aktywne w CPU: rdzeń {0} mV · cache {1} mV",
+  "Active in the CPU now: can't be read": "Teraz aktywne w CPU: nie można odczytać",
+  "The voltage offset the CPU is using right now, whether the BIOS, M-Helper or another tool set it.\nApplying a value above replaces it, it is not added to it.\n0 mV does not rule out a BIOS undervolt done another way.": "Przesunięcie napięcia, którego CPU teraz używa, bez względu na to, czy ustawił je BIOS, M-Helper czy inne narzędzie.\nZastosowanie wartości powyżej zastępuje je, nie dodaje się do niego.\n0 mV nie wyklucza undervoltingu z BIOS-u zrobionego w inny sposób.",
+  "GPU usage": "Użycie GPU"
 }

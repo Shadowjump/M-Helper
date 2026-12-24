@@ -927,5 +927,10 @@
   "Switch it with a hotkey": "用快捷键切换",
   "Windows key on / off": "Windows 键 开 / 关",
   "An overlay already uses that key. Pick another one.": "叠加层已在使用该按键，请换一个。",
-  "Tick Hardware Switches in Settings first.": "请先在设置中启用硬件开关。"
+  "Tick Hardware Switches in Settings first.": "请先在设置中启用硬件开关。",
+  "Active in the CPU now: {0} mV": "CPU 当前生效：{0} mV",
+  "Active in the CPU now: core {0} mV · cache {1} mV": "CPU 当前生效：核心 {0} mV · 缓存 {1} mV",
+  "Active in the CPU now: can't be read": "CPU 当前生效：无法读取",
+  "The voltage offset the CPU is using right now, whether the BIOS, M-Helper or another tool set it.\nApplying a value above replaces it, it is not added to it.\n0 mV does not rule out a BIOS undervolt done another way.": "CPU 此刻使用的电压偏移，不论是由 BIOS、M-Helper 还是其他工具设置的。\n应用上面的数值会替换它，而不是叠加。\n0 mV 并不代表 BIOS 没有用其他方式降压。",
+  "GPU usage": "GPU 占用"
 }

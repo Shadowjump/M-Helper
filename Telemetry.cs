@@ -21,6 +21,7 @@ namespace MHelper
         public double? CpuPowerW;
         public int? CpuMhz;      // the fastest core right now
         public int? GpuMhz;      // NVIDIA core clock
+        public int? GpuUsage;    // NVIDIA GPU busy %
         public double? Fps;
         public double? FpsAvg;   // since the game was first seen, only while it is in front
         public string Api = "";
@@ -634,6 +635,8 @@ namespace MHelper
         [DllImport("nvml.dll")] private static extern int nvmlDeviceGetClockInfo(IntPtr h, int type, out uint mhz);   // type 0 = graphics (core)
         [StructLayout(LayoutKind.Sequential)] private struct NvMem { public ulong total, free, used; }
         [DllImport("nvml.dll")] private static extern int nvmlDeviceGetMemoryInfo(IntPtr h, out NvMem m);
+        [StructLayout(LayoutKind.Sequential)] private struct NvUtil { public uint gpu, memory; }
+        [DllImport("nvml.dll")] private static extern int nvmlDeviceGetUtilizationRates(IntPtr h, out NvUtil u);
 
         private uint _inst;
         private bool _haveInst;
@@ -699,9 +702,9 @@ namespace MHelper
         }
 
         // Call only when the dGPU is in D0. Returns false when NVML is unavailable.
-        public bool Read(out int? tempC, out double? powerW, out double? vramGB, out int? coreMhz)
+        public bool Read(out int? tempC, out double? powerW, out double? vramGB, out int? coreMhz, out int? usage)
         {
-            tempC = null; powerW = null; vramGB = null; coreMhz = null;
+            tempC = null; powerW = null; vramGB = null; coreMhz = null; usage = null;
             try
             {
                 if (!EnsureInit()) return false;
@@ -710,6 +713,8 @@ namespace MHelper
                 if (nvmlDeviceGetPowerUsage(_h, out mw) == 0) powerW = mw / 1000.0;
                 if (nvmlDeviceGetMemoryInfo(_h, out m) == 0) vramGB = m.used / 1073741824.0;
                 if (nvmlDeviceGetClockInfo(_h, 0, out clk) == 0 && clk > 0 && clk < 10000) coreMhz = (int)clk;
+                NvUtil u;
+                if (nvmlDeviceGetUtilizationRates(_h, out u) == 0 && u.gpu <= 100) usage = (int)u.gpu;
                 if (tempC == null && powerW == null && vramGB == null)
                 {
                     // Every query failed (driver reset / update, GPU lost): open NVML again later, the handle is stale.
@@ -1096,8 +1101,8 @@ namespace MHelper
             else _gpuD0Since = -1;
             if (wantGpu && ps == 1 && (_gpu.NvmlActive || now - _gpuD0Since >= GpuAwakeHoldSec))
             {
-                int? t, mhz; double? p, v;
-                if (_gpu.Read(out t, out p, out v, out mhz)) { s.GpuTempC = t; s.GpuPowerW = p; s.VramGB = v; s.GpuMhz = mhz; if (WantGpuVolt) s.GpuVoltMv = GpuTuning.ReadVoltageMv(); }
+                int? t, mhz, use; double? p, v;
+                if (_gpu.Read(out t, out p, out v, out mhz, out use)) { s.GpuTempC = t; s.GpuPowerW = p; s.VramGB = v; s.GpuMhz = mhz; s.GpuUsage = use; if (WantGpuVolt) s.GpuVoltMv = GpuTuning.ReadVoltageMv(); }
             }
             else
             {

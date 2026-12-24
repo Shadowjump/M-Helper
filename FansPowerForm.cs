@@ -91,6 +91,8 @@ namespace MHelper
         private System.Windows.Forms.Timer _intelLiveTimer;
         private Label _lblIntelLive;
         private bool _intelLiveBusy;
+        private Label _lblUvActive;   // the voltage offset in the CPU right now, whoever set it
+        private int _uvReadIn;        // live ticks until it is read again
         private int _liveCpuRpm = -1;
         private int _liveGpuRpm = -1;
         private int _liveDutyPct = -1;
@@ -504,6 +506,19 @@ namespace MHelper
                     _toolTip.SetToolTip(_chkUvLink,
                         L.T("On most Intel CPUs the cores and the cache share one voltage,\nso keep them the same unless you know your CPU handles them separately."));
                     cardRyzen.Controls.AddRange(new Control[] { _chkUv, _chkUvLink, lblUvCore, _lblUvVal, _sldUv, lblUvCache, _lblUvCacheVal, _sldUvCache });
+
+                    // The sliders show what M-Helper saved: a BIOS undervolt only appears here.
+                    if (cpuSupported && modOk && pawnVer != null)
+                    {
+                        _lblUvActive = new Label { Font = UiFonts.Regular80, ForeColor = TextMuted, Location = new Point(cpad, cy + S(76)), Size = new Size(w - cpad * 2, S(18)), UseMnemonic = false };
+                        _toolTip.SetToolTip(_lblUvActive,
+                            L.T("The voltage offset the CPU is using right now, whether the BIOS, M-Helper or another tool set it.\nApplying a value above replaces it, it is not added to it.\n0 mV does not rule out a BIOS undervolt done another way."));
+                        cardRyzen.Controls.Add(_lblUvActive);
+                        cardRyzen.Height += S(20);
+                        cy += S(20);
+                        int uvCore, uvCache; string uvErr;
+                        ShowActiveUv(_intel.TryReadVoltageOffsets(out uvCore, out uvCache, out uvErr), uvCore, uvCache);
+                    }
                     cy += S(26);
                 }
                 else
@@ -533,7 +548,7 @@ namespace MHelper
                     cy += S(36);
                     _chkCo = new DarkCheckBox { Text = L.T("All-Core Undervolt (CO)"), ForeColor = TextPrimary, Location = new Point(cpad, cy), AutoSize = true, UseMnemonic = false };
                     _lblCoVal = new Label { Text = "-25", Font = UiFonts.Semibold90, ForeColor = AccentBlue, TextAlign = ContentAlignment.TopRight, Location = new Point(w - S(84), cy), Size = new Size(S(72), S(18)), UseMnemonic = false };
-                    _sldCo = new ModernSlider(RyzenSmuController.MinCo, RyzenSmuController.MaxCo, -25, 1, AccentBlue)
+                    _sldCo = new ModernSlider(_smu.MinCoForCpu, RyzenSmuController.MaxCo, -25, 1, AccentBlue)
                     {
                         BackColor = BgCard,
                         Location = new Point(cpad - S(4), cy + S(21)),
@@ -1483,6 +1498,8 @@ namespace MHelper
                 uvChecked ? (int?)_sldUv.Value : null,
                 uvChecked ? (int?)(_chkUvLink.Checked ? _sldUv.Value : _sldUvCache.Value) : null);
 
+            _uvReadIn = 0;   // show the new offset on the next live tick
+
             // Undervolt blocked by the BIOS/CPU: untick it so auto-apply doesn't retry it on every boot.
             if (res.UndervoltBlocked && _chkUv != null)
             {
@@ -1626,13 +1643,25 @@ namespace MHelper
         private double _intelLiveW;
         private uint _intelLiveBits;
 
+        private void ShowActiveUv(bool ok, int core, int cache)
+        {
+            _lblUvActive.Text = !ok ? L.T("Active in the CPU now: can't be read")
+                : core == cache ? L.FI("Active in the CPU now: {0} mV", core)
+                : L.FI("Active in the CPU now: core {0} mV · cache {1} mV", core, cache);
+        }
+
         private void RefreshIntelLive()
         {
             if (_intelLiveBusy || _intel == null || IsDisposed) return;
             _intelLiveBusy = true;
+            // Every 6 s only: reading it goes through the same mailbox other undervolt tools write to.
+            bool readUv = _lblUvActive != null && _uvReadIn-- <= 0;
+            if (readUv) _uvReadIn = 3;
             ThreadPool.QueueUserWorkItem(delegate
             {
                 double watts; uint bits;
+                int uvCore = 0, uvCache = 0;
+                bool uvOk = false;
                 bool ok = false;
                 IntelMsrDiagnostics diag = null;
                 double mPl1 = 0, mPl2 = 0;
@@ -1640,6 +1669,8 @@ namespace MHelper
                 {
                     ok = _intel.TryReadLivePower(out watts, out bits);
                     diag = _intel.ReadDiagnostics();
+                    string uvErr;
+                    if (readUv) uvOk = _intel.TryReadVoltageOffsets(out uvCore, out uvCache, out uvErr);
                     if (ok) { _intelLiveW = watts; _intelLiveBits = bits; }
                     double m1, m2; bool m1On, m2On; ulong mRaw; string mErr;
                     if (_intel.TryReadMmioPowerLimits(out m1, out m1On, out m2, out m2On, out mRaw, out mErr))
@@ -1664,6 +1695,7 @@ namespace MHelper
                                 : L.FI("Using {0:F0} W", _intelLiveW);
                             _lblIntelLive.ForeColor = reason == "temp limit" ? AccentAmber : AccentBlue;
                         }
+                        if (readUv) ShowActiveUv(uvOk, uvCore, uvCache);
                         if (diag != null && diag.Ok && !diag.PowerLimitLocked && !_installingPawnIo)
                             _lblPawnStatus.Text = IntelLimitsText(diag, mPl1, mPl2);
                         if (diag != null && diag.Ok && !_intelResetShown)

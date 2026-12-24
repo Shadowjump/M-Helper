@@ -927,5 +927,10 @@
   "Switch it with a hotkey": "Kısayolla değiştir",
   "Windows key on / off": "Windows tuşu açık / kapalı",
   "An overlay already uses that key. Pick another one.": "Bu tuşu bir katman zaten kullanıyor. Başka bir tuş seç.",
-  "Tick Hardware Switches in Settings first.": "Önce Ayarlar'da donanım anahtarlarını aç."
+  "Tick Hardware Switches in Settings first.": "Önce Ayarlar'da donanım anahtarlarını aç.",
+  "Active in the CPU now: {0} mV": "Şu an CPU'da etkin: {0} mV",
+  "Active in the CPU now: core {0} mV · cache {1} mV": "Şu an CPU'da etkin: çekirdek {0} mV · önbellek {1} mV",
+  "Active in the CPU now: can't be read": "Şu an CPU'da etkin: okunamıyor",
+  "The voltage offset the CPU is using right now, whether the BIOS, M-Helper or another tool set it.\nApplying a value above replaces it, it is not added to it.\n0 mV does not rule out a BIOS undervolt done another way.": "BIOS, M-Helper veya başka bir araç ayarlamış olsun, CPU'nun şu anda kullandığı voltaj ofseti.\nYukarıdan uygulanan değer bunun yerine geçer, üstüne eklenmez.\n0 mV, BIOS'ta başka yolla yapılmış bir undervolt olmadığı anlamına gelmez.",
+  "GPU usage": "GPU kullanımı"
 }

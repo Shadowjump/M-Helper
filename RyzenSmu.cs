@@ -64,6 +64,7 @@ namespace MHelper.Hardware
 
         // Safe UI + CLI bounds
         public const int MinCo = -30;
+        public const int StrixMinCo = -40;  // Stealth A16 AI+ (HX 370): deeper on a tester's request; nothing below -30 was tried
         public const int MaxCo = 0;
         public const int MinTdpW = 15;
         public const int MaxTdpW = 115;
@@ -107,6 +108,9 @@ namespace MHelper.Hardware
         private const uint StrixPsmuCmdTransferTable = 0x65; // RyzenAdj request_transfer_table, arg0 = 0
         private const uint SmuTestMsg = 0x1;
         public const int StrixMaxTdpW = 75;     // MSI stock limit in Extreme on a Stealth A16 AI+ (PM table), above AMD's 54 W cTDP
+
+        /// <summary>Deepest all-core Curve Optimizer the UI / CLI allow for this CPU.</summary>
+        public int MinCoForCpu { get { return _cpuKind == RyzenCpuKind.StrixPoint ? StrixMinCo : MinCo; } }
 
         /// <summary>Highest TDP the UI / CLI allow for this CPU.</summary>
         public int MaxTdpForCpu { get { return _cpuKind == RyzenCpuKind.StrixPoint ? StrixMaxTdpW : MaxTdpW; } }
@@ -614,8 +618,8 @@ namespace MHelper.Hardware
                 if (!coAllCore.HasValue && !tdpWatts.HasValue && !tempLimitC.HasValue)
                     return new RyzenApplyResult { Ok = false, Summary = L.T("No Ryzen SMU parameter specified.") };
 
-                if (coAllCore.HasValue && (coAllCore.Value < MinCo || coAllCore.Value > MaxCo))
-                    return new RyzenApplyResult { Ok = false, Summary = L.F("Curve Optimizer must be between {0} and {1}.", MinCo, MaxCo) };
+                if (coAllCore.HasValue && (coAllCore.Value < MinCoForCpu || coAllCore.Value > MaxCo))
+                    return new RyzenApplyResult { Ok = false, Summary = L.F("Curve Optimizer must be between {0} and {1}.", MinCoForCpu, MaxCo) };
                 if (tdpWatts.HasValue && (tdpWatts.Value < MinTdpW || tdpWatts.Value > MaxTdpForCpu))
                     return new RyzenApplyResult { Ok = false, Summary = L.F("TDP limit must be between {0}W and {1}W.", MinTdpW, MaxTdpForCpu) };
                 if (tempLimitC.HasValue && (tempLimitC.Value < MinTempC || tempLimitC.Value > MaxTempC) && tempLimitC.Value != StockTempC)

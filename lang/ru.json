@@ -927,5 +927,10 @@
   "Switch it with a hotkey": "Горячая клавиша",
   "Windows key on / off": "Клавиша Windows вкл. / выкл.",
   "An overlay already uses that key. Pick another one.": "Эту клавишу уже использует оверлей. Выберите другую.",
-  "Tick Hardware Switches in Settings first.": "Сначала включите аппаратные переключатели в настройках."
+  "Tick Hardware Switches in Settings first.": "Сначала включите аппаратные переключатели в настройках.",
+  "Active in the CPU now: {0} mV": "Сейчас в CPU: {0} mV",
+  "Active in the CPU now: core {0} mV · cache {1} mV": "Сейчас в CPU: ядро {0} mV · кэш {1} mV",
+  "Active in the CPU now: can't be read": "Сейчас в CPU: не удаётся прочитать",
+  "The voltage offset the CPU is using right now, whether the BIOS, M-Helper or another tool set it.\nApplying a value above replaces it, it is not added to it.\n0 mV does not rule out a BIOS undervolt done another way.": "Смещение напряжения, с которым CPU работает сейчас, кто бы его ни задал: BIOS, M-Helper или другая программа.\nПрименённое выше значение заменяет его, а не добавляется к нему.\n0 mV не исключает андервольт в BIOS, сделанный другим способом.",
+  "GPU usage": "Загрузка GPU"
 }

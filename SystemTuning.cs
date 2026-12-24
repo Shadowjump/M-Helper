@@ -1521,7 +1521,7 @@ namespace MHelper.Hardware
                 case "RyzenCoEnabled": if (bool.TryParse(v, out bv)) s._ryzenCoEnabled = bv; break;
                 case "RyzenCoAllCore":
                     if (TryParseIniInt(v, out iv))
-                        s._ryzenCoAllCore = Math.Max(RyzenSmuController.MinCo, Math.Min(RyzenSmuController.MaxCo, iv));
+                        s._ryzenCoAllCore = Math.Max(RyzenSmuController.StrixMinCo, Math.Min(RyzenSmuController.MaxCo, iv));
                     break;
                 case "RyzenTdpEnabled": if (bool.TryParse(v, out bv)) s._ryzenTdpEnabled = bv; break;
                 case "RyzenTdpWatts":

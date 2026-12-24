@@ -1,3 +1,10 @@
+## 2026-12-24 (Release v1.0.55: GPU usage in the overlay, Curve Optimizer -40 on the Stealth A16 AI+, active undervolt on Intel)
+- **Overlay:** new **GPU usage** item (NVIDIA, `nvmlDeviceGetUtilizationRates`), in the GPU row after GPU power. Off until ticked, in-game and desktop.
+- **Curve Optimizer:** range -40..0 on the Stealth A16 AI+ (Ryzen AI 9 HX 370) only, in the window and with `--ryzen --co=`; other CPUs stay at -30. Nothing below -30 has been tested.
+- **Intel:** Fans + Power shows the voltage offset active in the CPU (`MSR 0x150`, read when the window opens and every 6 s), so a BIOS undervolt is visible while the sliders read 0 mV.
+- **Overlay settings:** the graphics API name box no longer runs under its colour button in Greek, French and Portuguese (Brazil) (shorter label).
+- Tested: build with warnings as errors, the changed windows rendered at 125 % with made-up readings, GPU usage matched `nvidia-smi` on a desktop RTX 5080 at idle, the Intel line read 0 mV on an Intel laptop. NOT tested: -40 on a Stealth A16, a non-zero Intel offset, GPU usage next to a running game.
+
 ## 2026-12-24 (Release v1.0.54: fan sliders show the right speed, Disable Windows Key, speaker mute light)
 - **Fan sliders:** they could stay at 150 % after Cooler Boost, and showed the first point of a custom curve as a manual speed. Now a fixed speed shows the speed you set, and a custom curve shows `Custom Curve (x%)` and follows the fans. "Lock both fans to the same speed" no longer replaces a running curve. The % is the speed asked for, not the measured RPM.
 - **Disable Windows Key** (Extra window): blocks both Windows keys while M-Helper runs, by keyboard hook, no EC write. Optional hotkey you can record yourself (default Ctrl + Shift + Alt + W, off), and a "Windows key on / off" action for MSI Fn keys.

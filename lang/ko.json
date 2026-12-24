@@ -927,5 +927,10 @@
   "Switch it with a hotkey": "단축키로 전환",
   "Windows key on / off": "Windows 키 켜기 / 끄기",
   "An overlay already uses that key. Pick another one.": "오버레이가 이미 쓰는 키입니다. 다른 키를 고르세요.",
-  "Tick Hardware Switches in Settings first.": "먼저 설정에서 하드웨어 스위치를 켜세요."
+  "Tick Hardware Switches in Settings first.": "먼저 설정에서 하드웨어 스위치를 켜세요.",
+  "Active in the CPU now: {0} mV": "지금 CPU에 적용됨: {0} mV",
+  "Active in the CPU now: core {0} mV · cache {1} mV": "지금 CPU에 적용됨: 코어 {0} mV · 캐시 {1} mV",
+  "Active in the CPU now: can't be read": "지금 CPU에 적용됨: 읽을 수 없음",
+  "The voltage offset the CPU is using right now, whether the BIOS, M-Helper or another tool set it.\nApplying a value above replaces it, it is not added to it.\n0 mV does not rule out a BIOS undervolt done another way.": "BIOS, M-Helper, 다른 도구 중 무엇이 설정했든 CPU가 지금 사용 중인 전압 오프셋입니다.\n위의 값을 적용하면 이 값을 대체하며 더해지지 않습니다.\n0 mV라도 다른 방식의 BIOS 언더볼트가 없다는 뜻은 아닙니다.",
+  "GPU usage": "GPU 사용률"
 }

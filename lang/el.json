@@ -619,7 +619,7 @@
   "Background": "Φόντο",
   "Background {0} %.": "Φόντο {0} %.",
   "ROWS, ITEMS AND COLOURS": "ΓΡΑΜΜΕΣ, ΣΤΟΙΧΕΙΑ ΚΑΙ ΧΡΩΜΑΤΑ",
-  "Graphics API name": "Όνομα API γραφικών",
+  "Graphics API name": "Όνομα API",
   "A different colour for each item": "Διαφορετικό χρώμα για κάθε στοιχείο",
   "Press keys...  (Esc = cancel)": "Πάτα πλήκτρα...  (Esc = άκυρο)",
   "Press the key combination you want, e.g. Ctrl+Alt+O or F10.": "Πάτα τον συνδυασμό πλήκτρων που θέλεις, π.χ. Ctrl+Alt+O ή F10.",
@@ -927,5 +927,10 @@
   "Switch it with a hotkey": "Αλλαγή με συντόμευση",
   "Windows key on / off": "Πλήκτρο Windows ναι / όχι",
   "An overlay already uses that key. Pick another one.": "Μια επικάλυψη έχει ήδη αυτό το πλήκτρο. Διάλεξε άλλο.",
-  "Tick Hardware Switches in Settings first.": "Ενεργοποίησε πρώτα τους διακόπτες υλικού στις Ρυθμίσεις."
+  "Tick Hardware Switches in Settings first.": "Ενεργοποίησε πρώτα τους διακόπτες υλικού στις Ρυθμίσεις.",
+  "Active in the CPU now: {0} mV": "Ενεργό στον CPU τώρα: {0} mV",
+  "Active in the CPU now: core {0} mV · cache {1} mV": "Ενεργό στον CPU τώρα: πυρήνας {0} mV · cache {1} mV",
+  "Active in the CPU now: can't be read": "Ενεργό στον CPU τώρα: δεν διαβάζεται",
+  "The voltage offset the CPU is using right now, whether the BIOS, M-Helper or another tool set it.\nApplying a value above replaces it, it is not added to it.\n0 mV does not rule out a BIOS undervolt done another way.": "Το voltage offset που χρησιμοποιεί ο CPU αυτή τη στιγμή, είτε το όρισε το BIOS, το M-Helper ή άλλο εργαλείο.\nΜια τιμή που εφαρμόζεις από πάνω το αντικαθιστά, δεν προστίθεται σε αυτό.\nΤα 0 mV δεν αποκλείουν undervolt του BIOS που έγινε με άλλο τρόπο.",
+  "GPU usage": "Χρήση GPU"
 }

@@ -173,6 +173,7 @@ namespace MHelper
             writer.WriteLine("  M-Helper.exe --kbdlight [<off|low|medium|high>]      Single-colour keyboard backlight (no level = show it)");
             writer.WriteLine("  M-Helper.exe --lightbar <off|static> [--color=#RRGGBB] [--brightness=0..100]");
             writer.WriteLine("  M-Helper.exe --ryzen [--co=-30..0] [--tdp=15..115] [--temp=65..95]");
+            writer.WriteLine("      (Stealth A16 AI+: --co down to -40)");
             writer.WriteLine("  M-Helper.exe --intel [--pl1=15..175] [--pl2=15..200] [--temp=65..105] [--uv=-125..0] [--uv-cache=-125..0]");
         }
 
@@ -518,9 +519,9 @@ namespace MHelper
                         int v;
                         if (a.StartsWith("--co=", StringComparison.OrdinalIgnoreCase))
                         {
-                            if (!int.TryParse(a.Substring(5), NumberStyles.Integer, CultureInfo.InvariantCulture, out v) || v < RyzenSmuController.MinCo || v > RyzenSmuController.MaxCo)
+                            if (!int.TryParse(a.Substring(5), NumberStyles.Integer, CultureInfo.InvariantCulture, out v) || v < smu.MinCoForCpu || v > RyzenSmuController.MaxCo)
                             {
-                                Console.Error.WriteLine("ERROR: --co must be an integer between {0} and {1}.", RyzenSmuController.MinCo, RyzenSmuController.MaxCo);
+                                Console.Error.WriteLine("ERROR: --co must be an integer between {0} and {1}.", smu.MinCoForCpu, RyzenSmuController.MaxCo);
                                 return 2;
                             }
                             co = v;
@@ -552,7 +553,7 @@ namespace MHelper
 
                     if (!co.HasValue && !tdp.HasValue && !temp.HasValue)
                     {
-                        Console.Error.WriteLine("ERROR: --ryzen requires at least one of --co=<-30..0>, --tdp=<15..115>, or --temp=<65..95>.");
+                        Console.Error.WriteLine("ERROR: --ryzen requires at least one of --co=<-30..0, Stealth A16 AI+ -40..0>, --tdp=<15..115>, or --temp=<65..95>.");
                         return 2;
                     }
 

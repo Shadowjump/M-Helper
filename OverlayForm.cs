@@ -616,7 +616,7 @@ namespace MHelper
                 g.FillRectangle(sky, r);
             using (var sun = new SolidBrush(Color.FromArgb(235, 240, 245))) g.FillEllipse(sun, r.Width * 2 / 3, -r.Height / 3, r.Height, r.Height);
             OvlConfig c = OvlConfig.Read(_settings, _desk);
-            var snap = new OvlSnapshot { CpuPercent = 37, GpuTempC = 68, GpuPowerW = 112, VramGB = 6.4, GpuVoltMv = 885, CpuPowerW = 54, Fps = 144, FpsAvg = 138, Api = "DX12", RamUsedGB = 11.8, RamPercent = 37, CpuMhz = 4950, GpuMhz = 2310 };
+            var snap = new OvlSnapshot { CpuPercent = 37, GpuTempC = 68, GpuPowerW = 112, VramGB = 6.4, GpuVoltMv = 885, CpuPowerW = 54, Fps = 144, FpsAvg = 138, Api = "DX12", RamUsedGB = 11.8, RamPercent = 37, CpuMhz = 4950, GpuMhz = 2310, GpuUsage = 96 };
             List<List<OvlSeg>> rows = OverlayService.Compose(c, snap, 78, 54);
             if (rows.Count == 0) return;
             using (Bitmap b = _prevPainter.Draw(rows, c, 0))

@@ -70,7 +70,7 @@ M-Helper follows your Windows display language. To pick another one, open `⚙ S
   - Show / hide with a hotkey you pick (click the hotkey button, press your combo).
   - Three fonts (Default, Orbitron, Tomorrow) with a live preview; crisp letters with a smooth black outline.
   - FPS from Windows' own DXGI kernel events (ETW), with no injection into games. CPU watts from Windows' built-in RAPL energy meter. The NVIDIA GPU is only read while it has been awake for a few seconds, so a sleeping GPU stays asleep.
-  - Optional: CPU clock (fastest core), GPU clock and GPU voltage (NVIDIA), average FPS since the game started, RAM row (used GB, load %). Drag the items of a row into the order you want.
+  - Optional: CPU clock (fastest core), GPU usage, GPU clock and GPU voltage (NVIDIA), average FPS since the game started, RAM row (used GB, load %). Drag the items of a row into the order you want.
   - **Desktop overlay:** a small floating panel for outside games: drag it anywhere, pin it on top, its own hotkey and items.
 - **GPU Tuning (NVIDIA):** core and memory clock offsets plus a max-clock limit, with its own button.
   - **[GPU Curve Lab](https://github.com/Shadowjump/GpuCurveLab)** (automatic GPU undervolting, a separate app by the same author) comes in the release zip, in a `GpuCurveLab` folder. The GPU tuning window has a **GPU Curve Lab** card that opens it (or downloads the latest release if it isn't there, checked against its SHA-256) and shows the curve it applied. M-Helper never writes the lab's curve itself; the lab updates itself.
@@ -102,7 +102,7 @@ M-Helper follows your Windows display language. To pick another one, open `⚙ S
   - **Check for updates:** one click checks GitHub; a second click downloads the new release, swaps the files and restarts M-Helper (settings kept; no network access unless you click it).
 - **Fans + Power Sub-Window**
   - **AMD Ryzen SMU Tuning** via WHQL-signed **[PawnIO](https://pawnio.eu/)** + signed `RyzenSMU.bin`:
-    - **All-Core Curve Optimizer (Undervolt):** `0` to `-30`
+    - **All-Core Curve Optimizer (Undervolt):** `0` to `-30` (Stealth A16 AI+: to `-40`)
     - **TDP Watt Limiter (`STAPM` / `Fast` / `Slow` / `PPT`):** `15 W` to `115 W` (`75 W` on the Stealth A16 AI+), in 1 W steps. If the laptop puts its own limit back (seen on Dragon Range HX and the Stealth A16 AI+), M-Helper sends yours again for as long as it runs
     - **CPU Temperature Limit (`Tctl` / `cHTC`):** `65 °C` to `95 °C`
     - **1-Click PawnIO Auto-Installer** (pinned `v2.2.0` SHA-256 + `WinVerifyTrust` + signer certificate pinning)
@@ -111,7 +111,7 @@ M-Helper follows your Windows display language. To pick another one, open `⚙ S
     - **Sustained Watt Limit (`PL1`):** `15 W` to `175 W`, in 1 W steps
     - **Turbo Burst Limit (`PL2`):** `15 W` to `200 W`, in 1 W steps
     - **CPU Temp Limit (`PROCHOT` / `TCC`):** `65 °C` up to the CPU's TjMax (usually `100–105 °C`)
-    - **CPU Undervolt (experimental):** `0` to `-125 mV`, with separate **Core** and **Cache** sliders (linked by default) (`MSR 0x150`); only works when the BIOS has Intel Undervolt Protection off
+    - **CPU Undervolt (experimental):** `0` to `-125 mV`, with separate **Core** and **Cache** sliders (linked by default) (`MSR 0x150`); only works when the BIOS has Intel Undervolt Protection off. The panel shows the offset active in the CPU right now
     - Presets (`Quiet` / `Cool` / `Perf` / `Max`), live readout of the limits that actually apply (including the laptop power mode's own MMIO copy, read-only via signed `IntelMCHBAR.bin`), a warning when another app or the firmware resets them, BIOS lock detection with a plain-English unlock hint, read-back verification, and the same reboot/sleep auto-apply with 60-second crash guard
     - **Live CPU power:** shows the watts the CPU is really using (measured from the CPU's energy counter) and what is holding it back right now (`power limit` / `temp limit` / `laptop limit`), so you can see your limits working
   - **Windows Power Mode & CPU Turbo Boost:** `Disabled` / `Efficient` / `Aggressive`.
@@ -252,12 +252,12 @@ Thank you to everyone who tries M-Helper on their own laptop and reports back:
 - **[u/Batracho](https://www.reddit.com/user/Batracho/)** (Raider 16 Max HX): first Raider 16 Max report, Fn/Win key swap, keyboard IDs, refresh rate after sleep
 - **[u/ColdAd6815](https://www.reddit.com/user/ColdAd6815/)** (Vector 16 HX AI): Intel controls and undervolt tests
 - **[u/Competitive-Tutor919](https://www.reddit.com/user/Competitive-Tutor919/)** (Thin 15): first Thin: power limits, fan limits, Fn and mic keys
-- **[u/DimensionPlastic2271](https://www.reddit.com/user/DimensionPlastic2271/)** (Stealth A16 AI+): Strix Point power limit and Curve Optimizer tests, idea for the clocks in the overlay
+- **[u/DimensionPlastic2271](https://www.reddit.com/user/DimensionPlastic2271/)** (Stealth A16 AI+): Strix Point power limit and Curve Optimizer tests, idea for the clocks in the overlay and a Curve Optimizer past -30
 - **[u/Hot-Pie-800](https://www.reddit.com/user/Hot-Pie-800/)** (Vector 16 HX AI): undervolt tests
 - **[u/itsallennn](https://www.reddit.com/user/itsallennn/)** (GF65 Thin): hardware report
 - **[u/Linkyop_Official](https://www.reddit.com/user/Linkyop_Official/)** (Alpha 17): GPU mode display and MUX research
 - **[u/maulik12v](https://www.reddit.com/user/maulik12v/)** (Alpha 15): Alpha 15 support: fans, Cooler Boost, charge limit, keyboard lighting, through many test builds
-- **[u/Niko70370](https://www.reddit.com/user/Niko70370/)**: idea for the clocks and average FPS in the overlay
+- **[u/Niko70370](https://www.reddit.com/user/Niko70370/)**: idea for the clocks, average FPS and GPU usage in the overlay
 - **[u/ImNotAPersonAnymore](https://www.reddit.com/user/ImNotAPersonAnymore/)**: found the fan sliders that showed a wrong speed
 - **[u/Screwedrum](https://www.reddit.com/user/Screwedrum/)** (Stealth 14): power limit report
 - **[u/Tibe_db](https://www.reddit.com/user/Tibe_db/)** (Vector 16 HX AI): power and temperature limits, fan curve, Cooler Boost

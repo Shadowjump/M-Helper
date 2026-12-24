@@ -16,7 +16,7 @@ namespace MHelper
     // Settings (all in m-helper.ini via AppSettings.GetExtra/SetExtra):
     //   per overlay (<p> = Ovl. or Desk.): <p>Enabled, <p>Hotkey, <p>HotkeyMods, <p>HotkeyVk, <p>Opacity (0-80 %),
     //     <p>Interval (500|1000 ms), items on/off: <p>CpuUsage <p>CpuTemp <p>CpuPower <p>GpuTemp <p>GpuPower <p>Vram
-    //     <p>RamUsed <p>RamLoad <p>GpuVolt <p>CpuClock <p>GpuClock (+ Ovl.Fps and Ovl.FpsAvg; the desktop overlay has no FPS)
+    //     <p>RamUsed <p>RamLoad <p>GpuVolt <p>CpuClock <p>GpuClock <p>GpuUsage (+ Ovl.Fps and Ovl.FpsAvg; the desktop overlay has no FPS)
     //     <p>OrderCpu <p>OrderGpu <p>OrderFps <p>OrderRam: item names of a row, left to right (missing = default order)
     //   in-game only: Ovl.Position (TopLeft|TopRight), Ovl.ShowApi
     //   desktop only: Desk.Pinned (always on top), Desk.X / Desk.Y (screen position, physical pixels)
@@ -25,17 +25,17 @@ namespace MHelper
     internal sealed class OvlConfig
     {
         // Stored order (indices are part of the saved colour keys): RAM was added last, but is shown between GPU and FPS.
-        public static readonly string[] ItemNames = { "CpuUsage", "CpuTemp", "CpuPower", "GpuTemp", "GpuPower", "Vram", "Fps", "RamUsed", "RamLoad", "GpuVolt", "CpuClock", "GpuClock", "FpsAvg" };
-        public static readonly string[] ItemTitles = { L.T("CPU usage"), L.T("CPU temp"), L.T("CPU power"), L.T("GPU temp"), L.T("GPU power"), L.T("VRAM used"), "FPS", L.T("RAM used"), L.T("RAM load"), L.T("GPU voltage"), L.T("CPU clock"), L.T("GPU clock"), L.T("Average FPS") };   // display only (OverlayForm checkboxes)
-        public const int ItemCount = 13;
-        public const int ItemFps = 6, ItemRamUsed = 7, ItemRamLoad = 8, ItemGpuVolt = 9, ItemCpuClock = 10, ItemGpuClock = 11, ItemFpsAvg = 12;
+        public static readonly string[] ItemNames = { "CpuUsage", "CpuTemp", "CpuPower", "GpuTemp", "GpuPower", "Vram", "Fps", "RamUsed", "RamLoad", "GpuVolt", "CpuClock", "GpuClock", "FpsAvg", "GpuUsage" };
+        public static readonly string[] ItemTitles = { L.T("CPU usage"), L.T("CPU temp"), L.T("CPU power"), L.T("GPU temp"), L.T("GPU power"), L.T("VRAM used"), "FPS", L.T("RAM used"), L.T("RAM load"), L.T("GPU voltage"), L.T("CPU clock"), L.T("GPU clock"), L.T("Average FPS"), L.T("GPU usage") };   // display only (OverlayForm checkboxes)
+        public const int ItemCount = 14;
+        public const int ItemFps = 6, ItemRamUsed = 7, ItemRamLoad = 8, ItemGpuVolt = 9, ItemCpuClock = 10, ItemGpuClock = 11, ItemFpsAvg = 12, ItemGpuUsage = 13;
         public const int RowCount = 4, RowCpu = 0, RowGpu = 1, RowFps = 2, RowRam = 3;   // ColRow1..4 follow this order
         private static readonly string[] RowKeys = { "Cpu", "Gpu", "Fps", "Ram" };
         // Items of each row, left to right, until the user drags them. Temperature, power, load: the first two line up
         // with the GPU row (asked for on #4).
         private static readonly int[][] DefaultOrder =
         {
-            new[] { 1, 2, 0, ItemCpuClock }, new[] { 3, 4, 5, ItemGpuClock, ItemGpuVolt }, new[] { ItemFps, ItemFpsAvg }, new[] { ItemRamUsed, ItemRamLoad }
+            new[] { 1, 2, 0, ItemCpuClock }, new[] { 3, 4, ItemGpuUsage, 5, ItemGpuClock, ItemGpuVolt }, new[] { ItemFps, ItemFpsAvg }, new[] { ItemRamUsed, ItemRamLoad }
         };
         public int[][] Order = new int[RowCount][];
 
@@ -175,7 +175,7 @@ namespace MHelper
             for (int i = 0; i < ItemCount; i++)
             {
                 // RAM is new: on by default on the desktop, off in game (no surprise line for existing overlay users).
-                // GPU voltage, the clocks and the average: opt-in on both, so nobody's lines grow by themselves.
+                // GPU voltage, the clocks, the average and GPU usage: opt-in on both, so nobody's lines grow by themselves.
                 bool def = i >= ItemGpuVolt ? false : i == ItemRamUsed || i == ItemRamLoad ? desk : true;
                 c.On[i] = st.GetExtraBool(p + ItemNames[i], def);
                 c.ItemColorRaw[i] = ParseHex(st.GetExtra("Ovl.Col" + ItemNames[i]));
@@ -1341,6 +1341,7 @@ namespace MHelper
                         case OvlConfig.ItemCpuClock: Item(r, c, i, Int(s.CpuMhz), "MHz"); break;
                         case OvlConfig.ItemGpuClock: Item(r, c, i, Int(s.GpuMhz), "MHz"); break;
                         case OvlConfig.ItemFpsAvg: Item(r, c, i, Round(s.FpsAvg), "avg"); break;
+                        case OvlConfig.ItemGpuUsage: Item(r, c, i, Int(s.GpuUsage), "%"); break;
                         case OvlConfig.ItemRamUsed: Item(r, c, i, Tenth(s.RamUsedGB), "GB"); break;
                         case OvlConfig.ItemRamLoad: Item(r, c, i, Round(s.RamPercent), "%"); break;
                         case OvlConfig.ItemFps: Item(r, c, i, Round(s.Fps), "FPS"); break;

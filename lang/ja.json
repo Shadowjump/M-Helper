@@ -927,5 +927,10 @@
   "Switch it with a hotkey": "ホットキーで切り替え",
   "Windows key on / off": "Windows キー オン / オフ",
   "An overlay already uses that key. Pick another one.": "そのキーはオーバーレイで使用中です。別のキーを選んでください。",
-  "Tick Hardware Switches in Settings first.": "先に設定でハードウェアスイッチを有効にしてください。"
+  "Tick Hardware Switches in Settings first.": "先に設定でハードウェアスイッチを有効にしてください。",
+  "Active in the CPU now: {0} mV": "CPU で現在有効: {0} mV",
+  "Active in the CPU now: core {0} mV · cache {1} mV": "CPU で現在有効: コア {0} mV · キャッシュ {1} mV",
+  "Active in the CPU now: can't be read": "CPU で現在有効: 読み取れません",
+  "The voltage offset the CPU is using right now, whether the BIOS, M-Helper or another tool set it.\nApplying a value above replaces it, it is not added to it.\n0 mV does not rule out a BIOS undervolt done another way.": "BIOS、M-Helper、他のツールのいずれが設定したかに関係なく、CPU が現在使っている電圧オフセットです。\n上の値を適用すると置き換わり、加算はされません。\n0 mV でも、別の方法による BIOS の低電圧化がないとは限りません。",
+  "GPU usage": "GPU 使用率"
 }

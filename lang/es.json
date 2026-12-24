@@ -927,5 +927,10 @@
   "Switch it with a hotkey": "Cambiar con un atajo",
   "Windows key on / off": "Tecla Windows sí / no",
   "An overlay already uses that key. Pick another one.": "Un overlay ya usa esa tecla. Elige otra.",
-  "Tick Hardware Switches in Settings first.": "Activa antes los interruptores de hardware en Ajustes."
+  "Tick Hardware Switches in Settings first.": "Activa antes los interruptores de hardware en Ajustes.",
+  "Active in the CPU now: {0} mV": "Activo ahora en la CPU: {0} mV",
+  "Active in the CPU now: core {0} mV · cache {1} mV": "Activo ahora en la CPU: núcleo {0} mV · caché {1} mV",
+  "Active in the CPU now: can't be read": "Activo ahora en la CPU: no se puede leer",
+  "The voltage offset the CPU is using right now, whether the BIOS, M-Helper or another tool set it.\nApplying a value above replaces it, it is not added to it.\n0 mV does not rule out a BIOS undervolt done another way.": "El desfase de voltaje que la CPU usa ahora mismo, lo haya puesto la BIOS, M-Helper u otra herramienta.\nAplicar un valor arriba lo sustituye, no se suma.\n0 mV no descarta un undervolt de la BIOS hecho de otra forma.",
+  "GPU usage": "Uso de GPU"
 }

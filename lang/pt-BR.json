@@ -619,7 +619,7 @@
   "Background": "Fundo",
   "Background {0} %.": "Fundo {0} %.",
   "ROWS, ITEMS AND COLOURS": "LINHAS, ITENS E CORES",
-  "Graphics API name": "Nome da API gráfica",
+  "Graphics API name": "Nome da API",
   "A different colour for each item": "Uma cor diferente para cada item",
   "Press keys...  (Esc = cancel)": "Pressione as teclas...  (Esc = cancelar)",
   "Press the key combination you want, e.g. Ctrl+Alt+O or F10.": "Pressione a combinação de teclas que deseja, ex.: Ctrl+Alt+O ou F10.",
@@ -927,5 +927,10 @@
   "Switch it with a hotkey": "Alternar com um atalho",
   "Windows key on / off": "Tecla Windows lig. / desl.",
   "An overlay already uses that key. Pick another one.": "Um overlay já usa essa tecla. Escolha outra.",
-  "Tick Hardware Switches in Settings first.": "Ative antes os interruptores de hardware nas Configurações."
+  "Tick Hardware Switches in Settings first.": "Ative antes os interruptores de hardware nas Configurações.",
+  "Active in the CPU now: {0} mV": "Ativo na CPU agora: {0} mV",
+  "Active in the CPU now: core {0} mV · cache {1} mV": "Ativo na CPU agora: núcleo {0} mV · cache {1} mV",
+  "Active in the CPU now: can't be read": "Ativo na CPU agora: não é possível ler",
+  "The voltage offset the CPU is using right now, whether the BIOS, M-Helper or another tool set it.\nApplying a value above replaces it, it is not added to it.\n0 mV does not rule out a BIOS undervolt done another way.": "O offset de tensão que a CPU está usando agora, definido pela BIOS, pelo M-Helper ou por outra ferramenta.\nAplicar um valor acima o substitui, não soma a ele.\n0 mV não descarta um undervolt da BIOS feito de outra forma.",
+  "GPU usage": "Uso da GPU"
 }
