@@ -919,5 +919,9 @@
   "Average FPS": "Средний FPS",
   "The fastest core right now.": "Самое быстрое ядро в данный момент.",
   "Since the game started. Only counts while the game is in front.": "С начала игры. Считается, только пока игра на переднем плане.",
-  "To start again, turn the overlay off and on.": "Чтобы начать заново, выключите и включите оверлей."
+  "To start again, turn the overlay off and on.": "Чтобы начать заново, выключите и включите оверлей.",
+  "Disable Windows Key": "Отключить клавишу Windows",
+  "Windows key OFF.": "Клавиша Windows ВЫКЛ.",
+  "Windows key ON.": "Клавиша Windows ВКЛ.",
+  "Shortcuts like Win + D stop too. Only while M-Helper runs.": "Win + D и т. п. тоже не работают. Только пока открыт M-Helper."
 }

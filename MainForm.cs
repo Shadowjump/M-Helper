@@ -1737,7 +1737,7 @@ namespace MHelper
             _btnExtra.Click += delegate
             {
                 if (!_settings.GetCategories().AnyExtra) return;
-                OpenSubWindow(() => new ExtraForm(_acpi, _settings));
+                OpenSubWindow(() => new ExtraForm(_acpi, _settings, ApplyHotkeyState));
             };
 
             _btnHotkeys = CreateToggleButton(L.T("Hotkeys"), pad, y, bw2, S(32));
@@ -2604,7 +2604,7 @@ namespace MHelper
                 if (_modalOpen) { FocusActiveModal(); return; }
                 if (!_settings.GetCategories().AnyExtra) return;
                 ShowPopup();
-                OpenSubWindow(() => new ExtraForm(_acpi, _settings));
+                OpenSubWindow(() => new ExtraForm(_acpi, _settings, ApplyHotkeyState));
             });
             _miKeyboardRgb = CreateTrayItem(UseEcKeyboardBacklight ? L.T("Keyboard light...") : L.T("Keyboard RGB..."), delegate
             {
@@ -2986,24 +2986,32 @@ namespace MHelper
 
         // ---------------- MSI Fn hotkeys ----------------
 
-        private void ApplyHotkeyState()
+        /// <summary>Starts or stops the key listener (MSI keys and "Disable Windows Key"). False when it could not start.</summary>
+        private bool ApplyHotkeyState()
         {
-            if (_hotkeys == null) return;
-            bool want = _settings.GetCategories().ShowHotkeys && _settings.GetHotkeySettings().Enabled;
+            if (_hotkeys == null) return false;
+            bool ok = true;
+            UiCategorySettings cats = _settings.GetCategories();
+            // Hidden with its card, like the other hardware switches: no blocked key without a visible way back.
+            bool winOff = cats.ShowHardwareSwitches && _settings.GetExtraBool(AppSettings.KeyWinKeyOff, false);
+            _hotkeys.BlockWinKeys = winOff;
+            bool want = winOff || (cats.ShowHotkeys && _settings.GetHotkeySettings().Enabled);
             if (want)
             {
-                if (!_hotkeys.Install()) SetStatus(L.T("Could not start the hotkey listener."), true);
+                ok = _hotkeys.Install();
+                if (!ok) SetStatus(L.T("Could not start the hotkey listener."), true);
             }
             else
             {
                 _hotkeys.Uninstall();
             }
             SyncMicLedFromSystemAsync();
+            return ok;
         }
 
         private void OpenHotkeysWindow()
         {
-            OpenSubWindow(() => new HotkeysForm(_settings, _hotkeys, ApplyHotkeyState, MicLedVerifiedModel()));
+            OpenSubWindow(() => new HotkeysForm(_settings, _hotkeys, () => ApplyHotkeyState(), MicLedVerifiedModel()));
         }
 
         private void OnHotkeyPressed(string id)
@@ -3012,7 +3020,7 @@ namespace MHelper
             if (hkForm != null && hkForm.IsLearning) return;
 
             HotkeySettings hs = _settings.GetHotkeySettings();
-            if (!hs.Enabled) return;
+            if (!hs.Enabled || !_settings.GetCategories().ShowHotkeys) return;   // the listener may run for the Windows key only
             HotkeyAction act;
             if (!hs.Map.TryGetValue(id, out act) || act == HotkeyAction.None) return;
             bool osd = hs.ShowOsd;

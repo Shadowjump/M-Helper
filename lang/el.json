@@ -919,5 +919,9 @@
   "Average FPS": "Μέσο FPS",
   "The fastest core right now.": "Ο πιο γρήγορος πυρήνας αυτή τη στιγμή.",
   "Since the game started. Only counts while the game is in front.": "Από την αρχή του παιχνιδιού. Μετράει μόνο όσο το παιχνίδι είναι μπροστά.",
-  "To start again, turn the overlay off and on.": "Για νέα μέτρηση, κλείσε και άνοιξε ξανά την επικάλυψη."
+  "To start again, turn the overlay off and on.": "Για νέα μέτρηση, κλείσε και άνοιξε ξανά την επικάλυψη.",
+  "Disable Windows Key": "Απενεργοποίηση πλήκτρου Windows",
+  "Windows key OFF.": "Πλήκτρο Windows: ΑΝΕΝΕΡΓΟ.",
+  "Windows key ON.": "Πλήκτρο Windows: ΕΝΕΡΓΟ.",
+  "Shortcuts like Win + D stop too. Only while M-Helper runs.": "Σταματούν και οι συντομεύσεις (Win + D). Μόνο όσο τρέχει το M-Helper."
 }

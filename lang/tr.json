@@ -919,5 +919,9 @@
   "Average FPS": "Ortalama FPS",
   "The fastest core right now.": "Şu anda en hızlı çekirdek.",
   "Since the game started. Only counts while the game is in front.": "Oyun başladığından beri. Yalnızca oyun öndeyken sayılır.",
-  "To start again, turn the overlay off and on.": "Yeniden başlatmak için bindirmeyi kapatıp açın."
+  "To start again, turn the overlay off and on.": "Yeniden başlatmak için bindirmeyi kapatıp açın.",
+  "Disable Windows Key": "Windows tuşunu devre dışı bırak",
+  "Windows key OFF.": "Windows tuşu KAPALI.",
+  "Windows key ON.": "Windows tuşu AÇIK.",
+  "Shortcuts like Win + D stop too. Only while M-Helper runs.": "Win + D gibi kısayollar da durur. Yalnızca M-Helper açıkken."
 }

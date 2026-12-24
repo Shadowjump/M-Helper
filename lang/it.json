@@ -919,5 +919,9 @@
   "Average FPS": "FPS medi",
   "The fastest core right now.": "Il core più veloce in questo momento.",
   "Since the game started. Only counts while the game is in front.": "Dall’avvio del gioco. Conta solo mentre il gioco è in primo piano.",
-  "To start again, turn the overlay off and on.": "Per ricominciare, spegni e riaccendi l’overlay."
+  "To start again, turn the overlay off and on.": "Per ricominciare, spegni e riaccendi l’overlay.",
+  "Disable Windows Key": "Disattiva il tasto Windows",
+  "Windows key OFF.": "Tasto Windows DISATTIVATO.",
+  "Windows key ON.": "Tasto Windows ATTIVATO.",
+  "Shortcuts like Win + D stop too. Only while M-Helper runs.": "Blocca anche Win + D ecc. Solo con M-Helper aperto."
 }

@@ -176,7 +176,7 @@ Without MSI Center, some MSI `Fn` keys do nothing. Click **Hotkeys** on the main
 - Keys that Windows already handles (volume, screen brightness, touchpad, …) keep working as before and can't be added.
 - **MSI Center running?** Then it handles these keys and M-Helper stays out of the way (the window tells you). Stop it in **Extra** to use M-Helper's hotkeys.
 - **Mic key works for a few seconds after boot, then stops?** Even when stopped, part of MSI Center can still take the mic key over. Uninstalling MSI Center (**Windows Settings → Apps**) fixed it for a user on a Crosshair 17 HX AI.
-- M-Helper only looks at keys Windows doesn't recognise, passes every key on unchanged, and never records anything you type.
+- M-Helper only looks at keys Windows doesn't recognise, passes every key on unchanged (except the Windows keys, if you tick **Extra → Disable Windows Key**), and never records anything you type.
 
 ---
 
@@ -185,6 +185,7 @@ Without MSI Center, some MSI `Fn` keys do nothing. Click **Hotkeys** on the main
 Click **Extra** on the main popup:
 - **Webcam Hardware Power:** Disconnects or reconnects the built-in webcam at the hardware level.
 - **Swap Fn ↔ Windows Key:** Swaps the left `Fn` and `Windows` keys to match desktop keyboards. M-Helper remembers your choice and re-applies it when it starts and after sleep, so tick **Run on Startup** if your laptop resets it at every reboot.
+- **Disable Windows Key:** The Windows keys do nothing, so a stray press can't throw you out of a game. Shortcuts such as `Win + D`, `Win + L` and `Win + P` stop too. It lasts until you untick it and only works while M-Helper runs. It is remembered: tick **Run on Startup** to have it after a restart. Keys sent by other programs still work.
 - **Stop & Disable MSI / Restore MSI:** Safely pauses or restores MSI Center background services.
 
 ---

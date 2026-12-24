@@ -125,7 +125,7 @@ namespace MHelper
 
     // Global low-level keyboard hook that only reacts to keys Windows itself does not map
     // (virtual-key 0xFF): the MSI Fn keys that MSI Center normally handles. Every key is passed
-    // on unchanged; nothing is logged or stored.
+    // on unchanged, except the Windows keys while BlockWinKeys is on; nothing is logged or stored.
     internal sealed class HotkeyService : IDisposable
     {
         private const int WH_KEYBOARD_LL = 13;
@@ -154,6 +154,16 @@ namespace MHelper
         {
             public IntPtr hwnd; public uint message; public IntPtr wParam; public IntPtr lParam; public uint time; public int x; public int y;
         }
+
+        private const int VK_LWIN = 0x5B, VK_RWIN = 0x5C;
+        private static readonly IntPtr Swallow = new IntPtr(1);
+
+        // Extra window, "Disable Windows Key": swallow both Windows keys (and with them every Win + key shortcut).
+        public volatile bool BlockWinKeys;
+        // Hook thread only, [0] = left, [1] = right. A press is let through or swallowed as a whole, down to up: a switch
+        // while the key is held would otherwise leave Windows with a key that never comes up.
+        private readonly bool[] _winPassed = new bool[2], _winSwallowed = new bool[2];
+        private readonly int[] _winTick = new int[2];
 
         private const uint WM_QUIT = 0x0012;
         [DllImport("user32.dll")] private static extern bool PeekMessage(out NativeMsg msg, IntPtr hwnd, uint min, uint max, uint remove);
@@ -207,6 +217,8 @@ namespace MHelper
                 UnhookWindowsHookEx(_hook);
                 _hook = IntPtr.Zero;
                 _down.Clear();
+                Array.Clear(_winPassed, 0, 2);
+                Array.Clear(_winSwallowed, 0, 2);
             });
             t.IsBackground = true;
             t.Name = "M-Helper hotkeys";
@@ -238,6 +250,8 @@ namespace MHelper
                     int vk = Marshal.ReadInt32(lParam);
                     int sc = Marshal.ReadInt32(lParam, 4);
                     int flags = Marshal.ReadInt32(lParam, 8);
+                    if ((vk == VK_LWIN || vk == VK_RWIN) && (flags & LLKHF_INJECTED) == 0 && SwallowWinKey(vk == VK_RWIN ? 1 : 0, msg))
+                        return Swallow;
                     if (vk == 0xFF && (flags & LLKHF_INJECTED) == 0 && sc > 0 && sc < 0x100)
                     {
                         string id = ((flags & LLKHF_EXTENDED) != 0 ? "E0" : "") + sc.ToString("X2", CultureInfo.InvariantCulture);
@@ -258,6 +272,22 @@ namespace MHelper
                 catch { }
             }
             return CallNextHookEx(_hook, nCode, wParam, lParam);
+        }
+
+        private bool SwallowWinKey(int i, int msg)
+        {
+            if (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN)
+            {
+                // Same rule as _down: 1.5 s without a repeat is a new press (its key-up went to the secure desktop).
+                int now = Environment.TickCount;
+                bool held = (_winPassed[i] || _winSwallowed[i]) && unchecked((uint)(now - _winTick[i])) < 1500u;
+                _winTick[i] = now;
+                if (!held) { _winSwallowed[i] = BlockWinKeys; _winPassed[i] = !_winSwallowed[i]; }
+                return _winSwallowed[i];
+            }
+            bool swallow = _winSwallowed[i];
+            _winSwallowed[i] = _winPassed[i] = false;
+            return swallow;
         }
 
         private void Post(string id)

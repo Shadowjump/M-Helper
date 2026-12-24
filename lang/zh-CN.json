@@ -919,5 +919,9 @@
   "Average FPS": "平均 FPS",
   "The fastest core right now.": "当前最快的核心。",
   "Since the game started. Only counts while the game is in front.": "从游戏启动开始计算，仅在游戏位于前台时统计。",
-  "To start again, turn the overlay off and on.": "要重新统计，请关闭再打开叠加层。"
+  "To start again, turn the overlay off and on.": "要重新统计，请关闭再打开叠加层。",
+  "Disable Windows Key": "禁用 Windows 键",
+  "Windows key OFF.": "Windows 键已关闭。",
+  "Windows key ON.": "Windows 键已开启。",
+  "Shortcuts like Win + D stop too. Only while M-Helper runs.": "Win + D 等快捷键也会失效。仅在 M-Helper 运行时。"
 }

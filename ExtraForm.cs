@@ -27,6 +27,7 @@ namespace MHelper
         private readonly float _dpi;
         private CheckBox _chkWebcam;
         private CheckBox _chkFnWinSwap;
+        private readonly Func<bool> _applyKeyListener;
         private Label _lblMsiSvc;
         private Button _btnStopSvc;
         private Button _btnStartSvc;
@@ -50,8 +51,9 @@ namespace MHelper
             _settings.Save(out ignoreErr);
         }
 
-        public ExtraForm(MsiAcpi acpi, AppSettings settings)
+        public ExtraForm(MsiAcpi acpi, AppSettings settings, Func<bool> applyKeyListener)
         {
+            _applyKeyListener = applyKeyListener;
             UiFit.Hook(this);
             _acpi = acpi;
             _settings = settings;
@@ -149,7 +151,7 @@ namespace MHelper
             // --- CARD 1: VERIFIED EC HARDWARE SWITCHES ---
             if (_cats.ShowHardwareSwitches)
             {
-                var cardHw = CreateCard(pad, y, w, S(116), L.T("HARDWARE SWITCHES"));
+                var cardHw = CreateCard(pad, y, w, S(164), L.T("HARDWARE SWITCHES"));
                 _chkWebcam = new DarkCheckBox
                 {
                     Text = L.T("Webcam Hardware Power"),
@@ -185,17 +187,46 @@ namespace MHelper
                     RefreshStateAsync();
                 };
 
+                // Not an EC switch: M-Helper's key listener does it, so it works on every laptop.
+                var chkWinKey = new DarkCheckBox
+                {
+                    Text = L.T("Disable Windows Key"),
+                    ForeColor = TextPrimary,
+                    Location = new Point(cpad, S(88)),
+                    AutoSize = true,
+                    UseMnemonic = false,
+                    Checked = _settings.GetExtraBool(AppSettings.KeyWinKeyOff, false)
+                };
+                chkWinKey.CheckedChanged += delegate
+                {
+                    _settings.SetExtra(AppSettings.KeyWinKeyOff, chkWinKey.Checked);
+                    string err;
+                    bool saved = _settings.Save(out err);
+                    bool ok = _applyKeyListener == null || _applyKeyListener();
+                    SetStatus(!ok ? L.T("Could not start the hotkey listener.") : !saved ? L.T("Could not save the setting.")
+                        : chkWinKey.Checked ? L.T("Windows key OFF.") : L.T("Windows key ON."), !ok || !saved);
+                };
+                var lblWinNote = new Label
+                {
+                    Text = L.T("Shortcuts like Win + D stop too. Only while M-Helper runs."),
+                    Font = UiFonts.Regular80,
+                    ForeColor = TextMuted,
+                    Location = new Point(cpad, S(112)),
+                    Size = new Size(w - cpad * 2, S(18)),
+                    UseMnemonic = false
+                };
+
                 var lblKbdNote = new Label
                 {
                     Text = L.T("Keyboard RGB is on the main popup (Fn+F8 also works)."),
                     Font = UiFonts.Regular80,
                     ForeColor = TextMuted,
-                    Location = new Point(cpad, S(89)),
+                    Location = new Point(cpad, S(137)),
                     Size = new Size(w - cpad * 2, S(18)),
                     UseMnemonic = false
                 };
 
-                cardHw.Controls.AddRange(new Control[] { _chkWebcam, _chkFnWinSwap, lblKbdNote });
+                cardHw.Controls.AddRange(new Control[] { _chkWebcam, _chkFnWinSwap, chkWinKey, lblWinNote, lblKbdNote });
                 Controls.Add(cardHw);
                 y += cardHw.Height + S(10);
             }

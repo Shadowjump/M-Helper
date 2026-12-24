@@ -919,5 +919,9 @@
   "Average FPS": "평균 FPS",
   "The fastest core right now.": "지금 가장 빠른 코어입니다.",
   "Since the game started. Only counts while the game is in front.": "게임 시작부터의 평균입니다. 게임이 앞에 있을 때만 측정합니다.",
-  "To start again, turn the overlay off and on.": "다시 측정하려면 오버레이를 껐다가 켜세요."
+  "To start again, turn the overlay off and on.": "다시 측정하려면 오버레이를 껐다가 켜세요.",
+  "Disable Windows Key": "Windows 키 비활성화",
+  "Windows key OFF.": "Windows 키 꺼짐.",
+  "Windows key ON.": "Windows 키 켜짐.",
+  "Shortcuts like Win + D stop too. Only while M-Helper runs.": "Win + D 같은 단축키도 막힙니다. M-Helper 실행 중에만."
 }
