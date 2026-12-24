@@ -1699,6 +1699,7 @@ namespace MHelper
 
         private void UpdateManualFanLabels()
         {
+            CustomFanSettings fixedSpeed;
             if (_lblFanManualVal != null && _sldFanManual != null)
             {
                 if (_sldFanManual.IsDragging || _fanKeyInput)
@@ -1738,8 +1739,18 @@ namespace MHelper
                     _lblFanManualVal.ForeColor = AccentGreen;
                     _lblFanManualVal.Text = L.F("Silent ({0}%)", shown);
                 }
+                else if (!FixedSpeedActive(fixedSpeed = _settings.GetCustomFanSettings()))
+                {
+                    // A drawn curve (or a table set outside M-Helper): no fixed speed to show, so follow the fan.
+                    if (_liveDutyPct >= 0) _sldFanManual.SetValueSilently(Math.Min(FanMax, _liveDutyPct));
+                    _sldFanManual.SetAccentColor(AccentBlue);
+                    _lblFanManualVal.ForeColor = AccentBlue;
+                    _lblFanManualVal.Text = CurveSpeedText(_liveDutyPct);
+                }
                 else
                 {
+                    // The saved speed, not what the slider was left at: Cooler Boost and Auto move it too.
+                    _sldFanManual.SetValueSilently(Math.Max(fixedSpeed.CpuSpeeds[0], fixedSpeed.GpuSpeeds[0]));
                     int val = _sldFanManual.Value;
                     Color accent = val >= 135 ? AccentRed : (val > 100 ? AccentAmber : AccentBlue);
                     _sldFanManual.SetAccentColor(accent);
@@ -1824,6 +1835,19 @@ namespace MHelper
         {
             return fs.Enabled && fs.CpuSpeeds != null && fs.GpuSpeeds != null &&
                    !(FanLink.IsManualSpeed(fs.CpuSpeeds) && FanLink.IsManualSpeed(fs.GpuSpeeds));
+        }
+
+        /// <summary>A fixed speed from the manual slider is the saved setting (slot 0 holds it, see FanLink.IsManualSpeed).</summary>
+        private static bool FixedSpeedActive(CustomFanSettings fs)
+        {
+            return fs.Enabled && fs.CpuSpeeds != null && fs.GpuSpeeds != null && !DrawnCurveActive(fs);
+        }
+
+        /// <summary>Label while the fans run a curve: "Custom Curve (45%)", without the number if it can't be read.</summary>
+        private string CurveSpeedText(int duty)
+        {
+            string name = _liveFanMode == FanMode.Advanced ? L.T("Custom Curve") : L.T("Auto");
+            return duty >= 0 ? name + " (" + Math.Min(FanMax, duty) + "%)" : name;
         }
 
         /// <summary>
@@ -2283,7 +2307,8 @@ namespace MHelper
                 {
                     int v = Math.Max(_sldFanCpu.Value, _sldFanGpu.Value);
                     _sldFanCpu.SetValueSilently(v); _sldFanGpu.SetValueSilently(v);
-                    if (_liveFanMode == FanMode.Advanced) ApplyManualFanSpeed();
+                    // Not while a drawn curve runs: the sliders only show its speed, and applying them would replace the curve.
+                    if (_liveFanMode == FanMode.Advanced && FixedSpeedActive(_settings.GetCustomFanSettings())) ApplyManualFanSpeed();
                 }
             };
 
@@ -2374,6 +2399,8 @@ namespace MHelper
         private void UpdateSepFanLabel(ModernSlider sld, Label lbl, string name, int duty, int rpm, Color baseColor)
         {
             string rpmText = rpm >= 0 ? " · " + rpm + " RPM" : "";
+            // The EC can ask for 0% while the fan still turns (linked, or slowing down): move the slider, leave the number out.
+            bool showPct = duty > 0 || (duty == 0 && rpm <= 0);
             bool dragging = _sldFanCpu.IsDragging || _sldFanGpu.IsDragging || _fanKeyInput;
             // Same order as the one-slider label: dragging, then Cooler Boost, then the fan mode.
             if (!dragging && _liveCoolerBoost)
@@ -2383,8 +2410,20 @@ namespace MHelper
                 lbl.ForeColor = AccentRed;
                 lbl.Text = L.T("Cooler Boost") + rpmText;
             }
+            else if (!dragging && _liveFanMode == FanMode.Advanced && !FixedSpeedActive(_settings.GetCustomFanSettings()))
+            {
+                if (duty >= 0) sld.SetValueSilently(Math.Min(FanMax, duty));
+                sld.SetAccentColor(baseColor);
+                lbl.ForeColor = baseColor;
+                lbl.Text = CurveSpeedText(showPct ? duty : -1) + rpmText;
+            }
             else if (dragging || _liveFanMode == FanMode.Advanced)
             {
+                if (!dragging)
+                {
+                    CustomFanSettings fs = _settings.GetCustomFanSettings();
+                    sld.SetValueSilently(sld == _sldFanGpu ? fs.GpuSpeeds[0] : fs.CpuSpeeds[0]);
+                }
                 int v = sld.Value;
                 Color accent = v >= 135 ? AccentRed : (v > 100 ? AccentAmber : baseColor);
                 sld.SetAccentColor(accent);
@@ -2395,7 +2434,8 @@ namespace MHelper
             {
                 bool silent = _liveFanMode == FanMode.Silent;
                 string m = silent ? L.T("Silent") : L.T("Auto");
-                if (duty > 0) { sld.SetValueSilently(Math.Min(FanMax, duty)); m = silent ? L.F("Silent ({0}%)", duty) : L.F("Auto ({0}%)", duty); }
+                if (duty >= 0) sld.SetValueSilently(Math.Min(FanMax, duty));
+                if (showPct) { m = silent ? L.F("Silent ({0}%)", duty) : L.F("Auto ({0}%)", duty); }
                 sld.SetAccentColor(baseColor);
                 lbl.ForeColor = baseColor;
                 lbl.Text = m + rpmText;
