@@ -2489,6 +2489,7 @@ namespace MHelper
             _fanLayout = layout;
             foreach (Control c in _fanSingleCtrls) c.Visible = !sep;
             foreach (Control c in _fanSepCtrls) c.Visible = sep;
+            if (_lblGpuRpmLive != null) _lblGpuRpmLive.Visible = !sep && _fanLink != FanLinkState.Single;   // one fan: always 0 RPM
             int pw = _pnlFanManual.Width;
             _btnFanCheck.Text = _fanLink == FanLinkState.Unknown ? L.T("Check fans") : L.T("Check again");
             _btnFanCheck.Location = sep

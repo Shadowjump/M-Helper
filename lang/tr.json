@@ -32,6 +32,7 @@
   "CPU fan {0}→{1} rpm, GPU fan {2}→{3} rpm. {4}": "CPU fanı {0}→{1} RPM, GPU fanı {2}→{3} RPM. {4}",
   "Your fans can be set separately.": "Fanların ayrı ayrı ayarlanabiliyor.",
   "Your fans are linked by the firmware, so one slider controls both.": "Fanların üretici yazılımı tarafından birbirine bağlı; bu yüzden tek kaydırıcı ikisini de kontrol eder.",
+  "Only one fan reports a speed, so one slider controls it.": "Yalnızca bir fan hız bildiriyor; bu yüzden onu tek kaydırıcı kontrol eder.",
   "The GPU fan barely sped up. Try again when the laptop is cool and quiet.": "GPU fanı neredeyse hiç hızlanmadı. Dizüstü soğuk ve sessizken tekrar dene.",
   "M-Helper — Fans + Power": "M-Helper — Fanlar + Güç",
   "Intel Power": "Intel gücü",

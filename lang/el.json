@@ -32,6 +32,7 @@
   "CPU fan {0}→{1} rpm, GPU fan {2}→{3} rpm. {4}": "Ανεμιστήρας CPU {0}→{1} RPM, ανεμιστήρας GPU {2}→{3} RPM. {4}",
   "Your fans can be set separately.": "Οι ανεμιστήρες σου ρυθμίζονται ξεχωριστά.",
   "Your fans are linked by the firmware, so one slider controls both.": "Οι ανεμιστήρες σου είναι συνδεδεμένοι από το υλικολογισμικό, οπότε ένα ρυθμιστικό ελέγχει και τους δύο.",
+  "Only one fan reports a speed, so one slider controls it.": "Μόνο ένας ανεμιστήρας δίνει στροφές, οπότε τον ελέγχει ένα ρυθμιστικό.",
   "The GPU fan barely sped up. Try again when the laptop is cool and quiet.": "Ο ανεμιστήρας της GPU σχεδόν δεν επιτάχυνε. Δοκίμασε ξανά όταν το laptop έχει κρυώσει και είναι ήσυχο.",
   "M-Helper — Fans + Power": "M-Helper — Ψύξη + Ισχύς",
   "Intel Power": "Ισχύς Intel",

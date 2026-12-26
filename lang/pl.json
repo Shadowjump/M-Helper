@@ -32,6 +32,7 @@
   "CPU fan {0}→{1} rpm, GPU fan {2}→{3} rpm. {4}": "Wentylator CPU {0}→{1} RPM, wentylator GPU {2}→{3} RPM. {4}",
   "Your fans can be set separately.": "Twoje wentylatory można ustawiać osobno.",
   "Your fans are linked by the firmware, so one slider controls both.": "Twoje wentylatory są połączone przez firmware, więc jeden suwak steruje oboma.",
+  "Only one fan reports a speed, so one slider controls it.": "Tylko jeden wentylator podaje prędkość, więc steruje nim jeden suwak.",
   "The GPU fan barely sped up. Try again when the laptop is cool and quiet.": "Wentylator GPU ledwo przyspieszył. Spróbuj ponownie, gdy laptop będzie chłodny i cichy.",
   "M-Helper — Fans + Power": "M-Helper — Wentylatory + moc",
   "Intel Power": "Moc Intel",

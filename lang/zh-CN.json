@@ -32,6 +32,7 @@
   "CPU fan {0}→{1} rpm, GPU fan {2}→{3} rpm. {4}": "CPU 风扇 {0}→{1} RPM，GPU 风扇 {2}→{3} RPM。{4}",
   "Your fans can be set separately.": "你的风扇可以分别设置。",
   "Your fans are linked by the firmware, so one slider controls both.": "你的风扇由固件联动，因此一个滑块同时控制两个风扇。",
+  "Only one fan reports a speed, so one slider controls it.": "只有一个风扇报告转速，因此用一个滑块控制它。",
   "The GPU fan barely sped up. Try again when the laptop is cool and quiet.": "GPU 风扇几乎没有提速。请在笔记本冷却且安静时重试。",
   "M-Helper — Fans + Power": "M-Helper — 风扇 + 电源",
   "Intel Power": "Intel 功耗",

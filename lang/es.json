@@ -32,6 +32,7 @@
   "CPU fan {0}→{1} rpm, GPU fan {2}→{3} rpm. {4}": "Ventilador de CPU: {0}→{1} RPM; ventilador de GPU: {2}→{3} RPM. {4}",
   "Your fans can be set separately.": "Tus ventiladores se pueden ajustar por separado.",
   "Your fans are linked by the firmware, so one slider controls both.": "El firmware vincula tus ventiladores, así que un solo control deslizante maneja ambos.",
+  "Only one fan reports a speed, so one slider controls it.": "Solo un ventilador indica su velocidad, así que lo maneja un solo control deslizante.",
   "The GPU fan barely sped up. Try again when the laptop is cool and quiet.": "El ventilador de la GPU apenas aceleró. Inténtalo de nuevo cuando el portátil esté frío y en silencio.",
   "M-Helper — Fans + Power": "M-Helper — Ventiladores + Energía",
   "Intel Power": "Potencia Intel",

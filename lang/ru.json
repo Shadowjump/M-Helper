@@ -32,6 +32,7 @@
   "CPU fan {0}→{1} rpm, GPU fan {2}→{3} rpm. {4}": "Вентилятор CPU {0}→{1} RPM, вентилятор GPU {2}→{3} RPM. {4}",
   "Your fans can be set separately.": "Вентиляторы можно настраивать раздельно.",
   "Your fans are linked by the firmware, so one slider controls both.": "Вентиляторы связаны прошивкой, поэтому один ползунок управляет обоими.",
+  "Only one fan reports a speed, so one slider controls it.": "Скорость сообщает только один вентилятор, поэтому им управляет один ползунок.",
   "The GPU fan barely sped up. Try again when the laptop is cool and quiet.": "Вентилятор GPU почти не ускорился. Повторите, когда ноутбук остынет и будет тихо.",
   "M-Helper — Fans + Power": "M-Helper — Кулеры и питание",
   "Intel Power": "Мощность Intel",

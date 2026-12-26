@@ -32,6 +32,7 @@
   "CPU fan {0}→{1} rpm, GPU fan {2}→{3} rpm. {4}": "Ventola CPU {0}→{1} RPM, ventola GPU {2}→{3} RPM. {4}",
   "Your fans can be set separately.": "Le tue ventole si possono regolare separatamente.",
   "Your fans are linked by the firmware, so one slider controls both.": "Le tue ventole sono collegate dal firmware, quindi un solo cursore le controlla entrambe.",
+  "Only one fan reports a speed, so one slider controls it.": "Solo una ventola segnala la velocità, quindi un solo cursore la controlla.",
   "The GPU fan barely sped up. Try again when the laptop is cool and quiet.": "La ventola GPU ha accelerato appena. Riprova quando il portatile è freddo e silenzioso.",
   "M-Helper — Fans + Power": "M-Helper — Ventole + Energia",
   "Intel Power": "Potenza Intel",

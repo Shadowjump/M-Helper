@@ -32,6 +32,7 @@
   "CPU fan {0}→{1} rpm, GPU fan {2}→{3} rpm. {4}": "CPU ファン {0}→{1} RPM、GPU ファン {2}→{3} RPM。{4}",
   "Your fans can be set separately.": "ファンは個別に設定できます。",
   "Your fans are linked by the firmware, so one slider controls both.": "ファンはファームウェアで連動しているため、1 つのスライダーで両方を制御します。",
+  "Only one fan reports a speed, so one slider controls it.": "回転数を報告するファンは 1 つだけのため、1 つのスライダーで制御します。",
   "The GPU fan barely sped up. Try again when the laptop is cool and quiet.": "GPU ファンの回転がほとんど上がりませんでした。ノート PC が冷えて静かなときに、もう一度お試しください。",
   "M-Helper — Fans + Power": "M-Helper — ファン + 電源",
   "Intel Power": "Intel 電力",

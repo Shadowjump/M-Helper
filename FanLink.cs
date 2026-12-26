@@ -4,14 +4,15 @@ using MHelper.Hardware;
 
 namespace MHelper
 {
-    internal enum FanLinkState { Unknown, Linked, Separate }
+    internal enum FanLinkState { Unknown, Linked, Separate, Single }
 
     /// <summary>
     /// Whether the firmware drives the CPU and GPU fans separately (two sliders) or ties them together (one slider).
     /// Some MSI laptops (shared heatpipes, e.g. Vector A18 HX) make both fans follow the higher of the two settings;
     /// others (e.g. Vector 16 HX) run each fan on its own. Nothing in the EC map tells them apart, so M-Helper checks:
     /// CPU fan low + GPU fan high for ~15 s. If the CPU fan speeds up with the GPU fan, they are linked.
-    /// Result is saved per EC firmware: Fan.Link=Linked|Separate, Fan.LinkFw=&lt;EC firmware&gt;.
+    /// A GPU fan that stays at 0 RPM while the CPU fan runs: one shared fan (e.g. Cyborg 15 B13WGKG), one slider.
+    /// Result is saved per EC firmware: Fan.Link=Linked|Separate|Single, Fan.LinkFw=&lt;EC firmware&gt;.
     /// </summary>
     internal static class FanLink
     {
@@ -33,6 +34,7 @@ namespace MHelper
             string v = s.GetExtra(KeyLink, "");
             if (v == "Linked") return FanLinkState.Linked;
             if (v == "Separate") return FanLinkState.Separate;
+            if (v == "Single") return FanLinkState.Single;
             return FanLinkState.Unknown;
         }
 
@@ -58,9 +60,12 @@ namespace MHelper
         /// Rpm change of each fan while the CPU fan is set low and the GPU fan high.
         /// Linked fans: the CPU fan speeds up too (measured on Vector A18 HX: +800 vs +1413 rpm in 12 s, ratio 0.57).
         /// Separate fans: the CPU fan stays put or slows down (ratio about 0 or below).
+        /// One fan: the GPU fan never showed a speed (gpuRpmSeen = highest reading of the whole check) although it was set
+        /// to 100 %, while the CPU fan runs. Without a running CPU fan the readings prove nothing.
         /// </summary>
-        public static FanLinkState Classify(int cpuRpm0, int gpuRpm0, int cpuRpm1, int gpuRpm1)
+        public static FanLinkState Classify(int cpuRpm0, int gpuRpm0, int cpuRpm1, int gpuRpm1, int gpuRpmSeen)
         {
+            if (gpuRpm0 == 0 && gpuRpm1 == 0 && gpuRpmSeen == 0 && cpuRpm1 >= 500) return FanLinkState.Single;
             int dGpu = gpuRpm1 - gpuRpm0, dCpu = cpuRpm1 - cpuRpm0;
             if (dGpu < 400) return FanLinkState.Unknown;   // GPU fan didn't react enough (already fast?)
             double ratio = (double)dCpu / dGpu;
@@ -91,7 +96,7 @@ namespace MHelper
             FanTables before;
             if (!acpi.TryReadFanTables(out before)) { message = L.T("Could not read the fan tables."); return FanLinkState.Unknown; }
 
-            int c1 = c0, g1 = g0;
+            int c1 = c0, g1 = g0, gSeen = g0;
             bool restoreOk = false;
             CheckRunning = true;
             try
@@ -103,6 +108,9 @@ namespace MHelper
                 {
                     if (secondsLeft != null) { try { secondsLeft(s); } catch { } }
                     Thread.Sleep(1000);
+                    // Still 0 near the end: look every second, so one bad reading can't pass for a missing GPU fan.
+                    int cs, gs;
+                    if (s <= 5 && gSeen == 0 && acpi.TryReadFanRpms(out cs, out gs)) gSeen = Math.Max(gSeen, gs);
                 }
                 int d2; FanMode m2; bool cb2;
                 // A failed read (0 RPM), Cooler Boost turned on meanwhile (both fans to max) or a mode change would make
@@ -134,10 +142,11 @@ namespace MHelper
             }
             if (!restoreOk) return FanLinkState.Unknown;
 
-            FanLinkState st = Classify(c0, g0, c1, g1);
+            FanLinkState st = Classify(c0, g0, c1, g1, gSeen);
             message = L.F("CPU fan {0}→{1} rpm, GPU fan {2}→{3} rpm. {4}", c0, c1, g0, g1,
                       st == FanLinkState.Separate ? L.T("Your fans can be set separately.")
                        : st == FanLinkState.Linked ? L.T("Your fans are linked by the firmware, so one slider controls both.")
+                       : st == FanLinkState.Single ? L.T("Only one fan reports a speed, so one slider controls it.")
                        : L.T("The GPU fan barely sped up. Try again when the laptop is cool and quiet."));
             return st;
         }

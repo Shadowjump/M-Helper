@@ -32,6 +32,7 @@
   "CPU fan {0}→{1} rpm, GPU fan {2}→{3} rpm. {4}": "CPU 팬 {0}→{1} RPM, GPU 팬 {2}→{3} RPM. {4}",
   "Your fans can be set separately.": "팬을 각각 따로 설정할 수 있습니다.",
   "Your fans are linked by the firmware, so one slider controls both.": "펌웨어가 두 팬을 연동하므로 슬라이더 하나로 두 팬을 모두 제어합니다.",
+  "Only one fan reports a speed, so one slider controls it.": "속도를 보고하는 팬이 하나뿐이므로 슬라이더 하나로 제어합니다.",
   "The GPU fan barely sped up. Try again when the laptop is cool and quiet.": "GPU 팬 속도가 거의 오르지 않았습니다. 노트북이 식고 조용할 때 다시 시도하세요.",
   "M-Helper — Fans + Power": "M-Helper — 팬 + 전원",
   "Intel Power": "Intel 전력",
