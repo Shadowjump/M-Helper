@@ -22,6 +22,7 @@ $langRes = @(Get-ChildItem -Path (Join-Path $dir 'lang') -Filter '*.json' -Error
     /warn:4 `
     /warnaserror+ `
     /win32manifest:"$(Join-Path $dir 'app.manifest')" `
+    /win32icon:"$(Join-Path $dir 'M-Helper.ico')" `
     /out:"$outExe" `
     /r:System.dll `
     /r:System.Drawing.dll `
