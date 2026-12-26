@@ -1,3 +1,7 @@
+## 2026-12-26 (Release v1.0.57: M-Helper.exe has its own icon)
+- **Icon** (idea from #24): `M-Helper.ico`, the red circle with the M from the tray, 16 to 256 px, embedded with `/win32icon`. Explorer, shortcuts and docks showed a blank icon before. Nothing else changed.
+- Tested: the icon read back from the built exe at 16, 24, 32, 48 and 256 px. NOT tested: third-party dock apps.
+
 ## 2026-12-24 (Release v1.0.56: the (i) tips show the right text and stay on the screen)
 - **(i) tips** (main window and Fans + Power, #24): M-Helper draws them itself now instead of the Windows tooltip. One tip at a time, only while the mouse is on its (i); a click opens it at once. Before, a clicked tip stayed for 12 seconds, so the next (i) could show the old text, and it stayed on the desktop when M-Helper hid to the tray.
 - The tip is measured in the font it is drawn with, so no line runs over the right edge of the screen. Its text now grows with the aA button.
