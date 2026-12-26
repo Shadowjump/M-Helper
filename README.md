@@ -1,7 +1,7 @@
 # M-Helper
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-[![Release](https://img.shields.io/badge/Release-v1.0.57-E11D48)](https://github.com/Shadowjump/M-Helper/releases/latest)
+[![Release](https://img.shields.io/badge/Release-v1.0.58-E11D48)](https://github.com/Shadowjump/M-Helper/releases/latest)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D4)](https://github.com/Shadowjump/M-Helper)
 [![HVCI Compatible](https://img.shields.io/badge/HVCI%20%2F%20Core%20Isolation-Compatible-10B981)](SECURITY.md)
 
@@ -117,7 +117,7 @@ M-Helper follows your Windows display language. To pick another one, open `⚙ S
   - **Windows Power Mode & CPU Turbo Boost:** `Disabled` / `Efficient` / `Aggressive`.
   - **Max CPU clock:** highest boost clock in MHz, separately for plugged in and battery (Windows power setting `PROCFREQMAX`, stored in the active power plan; AMD and Intel, no driver).
   - **Manual Fan Slider (0%–150%) & Custom 7-Point EC Fan Curves:** Uses MSI's full `0–150%` EC scale (`0–100%` normal range, `101–150%` boost), displays live CPU & GPU RPMs, applies instantly on release, persists in `m-helper.ini` and auto-restores on startup/wake, and includes 7-step per-fan curve tuning with atomic write, verification, rollback, and overheat protection (`[0, 0, 20, 30, 40, 50, 60]%`). **Saved curves:** keep up to 8 named curves and switch between them from the curve tab.
-  - **Separate or Linked Fans (auto-detected):** An optional 15 s check (asked first) finds out whether the firmware lets the CPU and GPU fans run at different speeds. Separate fans get **two sliders** with a **lock** (e.g. 70% for both), **Same curve for both fans**, and **Both fans follow the hotter chip**. Linked fans (shared heatpipes, e.g. Vector A18 HX) keep one slider.
+  - **Separate or Linked Fans (auto-detected):** An optional 15 s check (asked first) finds out whether the firmware lets the CPU and GPU fans run at different speeds. Separate fans get **two sliders** with a **lock** (e.g. 70% for both), **Same curve for both fans**, and **Both fans follow the hotter chip**. Linked fans (shared heatpipes, e.g. Vector A18 HX) and laptops where only one fan reports a speed (e.g. Cyborg 15) keep one slider.
 - **Extra Settings Sub-Window**
   - **Hardware Switches:** Webcam Hardware Power (`EC 0x2E` bit 1) & Swap `Fn` ↔ `Windows` Key (`EC 0xE8` bit 4; your choice is re-applied at startup and after sleep), plus **Disable Windows Key** for gaming, with a hotkey you choose (done by M-Helper, no EC write).
   - **1-Click MSI Center Stopper:** Stops & disables MSI Center's 4 services (saving original `Start` types for clean restoration) and terminates companion background processes (`DCv2`, `NVChecker`, `OmApSvcBroker`, `MSI.CentralServer`, `MSI.TerminalServer`).
@@ -242,6 +242,7 @@ Thank you to everyone who tries M-Helper on their own laptop and reports back:
 - **[airmax34](https://github.com/airmax34)** (Alpha 17): GPU mode display and MUX research ([#8](https://github.com/Shadowjump/M-Helper/issues/8))
 - **[Dinesh-Saripalli](https://github.com/Dinesh-Saripalli)** (Raider GE68HX): code for the GE68HX mic LED ([#10](https://github.com/Shadowjump/M-Helper/pull/10)), SteelSeries `113A` keyboard ([#11](https://github.com/Shadowjump/M-Helper/pull/11)) and the front lightbar ([#12](https://github.com/Shadowjump/M-Helper/pull/12)), plus their hardware report ([#9](https://github.com/Shadowjump/M-Helper/issues/9))
 - **[nirvanhaa](https://github.com/nirvanhaa)** (Katana 15 HX): GPU switch report and test ([#22](https://github.com/Shadowjump/M-Helper/issues/22)), text size crash and info tip reports, idea for the app icon ([#24](https://github.com/Shadowjump/M-Helper/issues/24))
+- **[BlackZon77](https://github.com/BlackZon77)** (Cyborg 15): fan check on a laptop with one fan ([#28](https://github.com/Shadowjump/M-Helper/issues/28))
 - **[porkmanager](https://github.com/porkmanager)** (Katana GF66): single-colour keyboard backlight, portable mode, the fan curve command, in-game overlay fixes and ideas for Game mode and the keyboard light ([#16](https://github.com/Shadowjump/M-Helper/issues/16), [#17](https://github.com/Shadowjump/M-Helper/issues/17), [#18](https://github.com/Shadowjump/M-Helper/issues/18), [#20](https://github.com/Shadowjump/M-Helper/issues/20), [#25](https://github.com/Shadowjump/M-Helper/issues/25), [#26](https://github.com/Shadowjump/M-Helper/issues/26))
 - **[sakakibara](https://github.com/sakakibara)** and **[WolfzillaNZ](https://github.com/WolfzillaNZ)** (Vector 16): code, idea and test for keyboard lighting that follows the PC ([#21](https://github.com/Shadowjump/M-Helper/pull/21))
 - **[henriquezero](https://github.com/henriquezero)** (Vector A16 HX): idea for the max CPU clock limit ([#23](https://github.com/Shadowjump/M-Helper/issues/23))

@@ -1,3 +1,7 @@
+## 2026-12-26 (Release v1.0.58: Check fans works on laptops with one fan)
+- **Check fans** (#28): when the GPU fan stays at 0 RPM for the whole check while the CPU fan runs, the result is now "Only one fan reports a speed, so one slider controls it", saved like the other results. Fans + Power then hides the "GPU Fan: 0 RPM" text. Before, the check asked to try again every time.
+- Tested with a simulated laptop (one fan, linked, separate, a fan that doesn't start, one bad reading). NOT tested: a real laptop with one fan.
+
 ## 2026-12-26 (Release v1.0.57: M-Helper.exe has its own icon)
 - **Icon** (idea from #24): `M-Helper.ico`, the red circle with the M from the tray, 16 to 256 px, embedded with `/win32icon`. Explorer, shortcuts and docks showed a blank icon before. Nothing else changed.
 - Tested: the icon read back from the built exe at 16, 24, 32, 48 and 256 px. NOT tested: third-party dock apps.
