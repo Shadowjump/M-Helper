@@ -78,6 +78,15 @@ namespace MHelper
                     double w; uint reasons;
                     if (_intel != null && _intel.IsCpuSupported && _intel.TryReadLivePower(out w, out reasons) && w > 0) return w;
                     return null;   // otherwise the overlay uses Windows' energy meter counter
+                },
+                (out int? cpuOut, out int? gpuOut) =>
+                {
+                    cpuOut = gpuOut = null;
+                    int cpuRpm, gpuRpm;
+                    if (_acpi == null || !_acpi.TryReadFanRpms(out cpuRpm, out gpuRpm)) return false;
+                    if (cpuRpm >= 0) cpuOut = cpuRpm;
+                    if (gpuRpm >= 0 && FanLink.Get(_settings, _acpi) != FanLinkState.Single) gpuOut = gpuRpm;
+                    return true;
                 });
             _overlay.OpenDeskSettings = delegate
             {

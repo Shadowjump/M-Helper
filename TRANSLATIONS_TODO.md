@@ -18,6 +18,12 @@ To finish one: add `"<English>": "<translation>"` to each of the 13 files in `la
 | `Preview of the front lightbar from left to right.` | `KeyboardRgbForm.cs`, tooltip | Tooltip on the live colour preview bar inside the Front Lightbar card. |
 | `Lightbar set to gradient ({0}% brightness).` | `KeyboardRgbForm.cs`, status | Status line after applying a gradient to the front lightbar. `{0}` = percent. |
 | `Lightbar set to rainbow ({0}% brightness).` | `KeyboardRgbForm.cs`, status | Status line after applying a rainbow to the front lightbar. `{0}` = percent. |
+## Open (Stats overlay: CPU & GPU fan RPM)
+
+| Key (English) | Where | Context |
+|---|---|---|
+| `CPU fan` | `Overlay.cs`, item | Checkbox in overlay settings: CPU fan speed in RPM. |
+| `GPU fan` | `Overlay.cs`, item | Checkbox in overlay settings: GPU fan speed in RPM. |
 
 ## Open (not released yet: desktop overlay, RAM row)
 

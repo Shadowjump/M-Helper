@@ -16,26 +16,26 @@ namespace MHelper
     // Settings (all in m-helper.ini via AppSettings.GetExtra/SetExtra):
     //   per overlay (<p> = Ovl. or Desk.): <p>Enabled, <p>Hotkey, <p>HotkeyMods, <p>HotkeyVk, <p>Opacity (0-80 %),
     //     <p>Interval (500|1000 ms), items on/off: <p>CpuUsage <p>CpuTemp <p>CpuPower <p>GpuTemp <p>GpuPower <p>Vram
-    //     <p>RamUsed <p>RamLoad <p>GpuVolt <p>CpuClock <p>GpuClock <p>GpuUsage (+ Ovl.Fps and Ovl.FpsAvg; the desktop overlay has no FPS)
+    //     <p>RamUsed <p>RamLoad <p>GpuVolt <p>CpuClock <p>GpuClock <p>GpuUsage <p>CpuFan <p>GpuFan (+ Ovl.Fps and Ovl.FpsAvg; the desktop overlay has no FPS)
     //     <p>OrderCpu <p>OrderGpu <p>OrderFps <p>OrderRam: item names of a row, left to right (missing = default order)
     //   in-game only: Ovl.Position (TopLeft|TopRight), Ovl.ShowApi
     //   desktop only: Desk.Pinned (always on top), Desk.X / Desk.Y (screen position, physical pixels)
     //   shared look: Ovl.Font, Ovl.FontSize (9-24), Ovl.PerItemColor, colours (RRGGBB): Ovl.ColRow1..4 (CPU, GPU, FPS, RAM)
-    //     and, with per-item colours, Ovl.ColCpuUsage ... Ovl.ColRamLoad
+    //     and, with per-item colours, Ovl.ColCpuUsage ... Ovl.ColGpuFan
     internal sealed class OvlConfig
     {
         // Stored order (indices are part of the saved colour keys): RAM was added last, but is shown between GPU and FPS.
-        public static readonly string[] ItemNames = { "CpuUsage", "CpuTemp", "CpuPower", "GpuTemp", "GpuPower", "Vram", "Fps", "RamUsed", "RamLoad", "GpuVolt", "CpuClock", "GpuClock", "FpsAvg", "GpuUsage" };
-        public static readonly string[] ItemTitles = { L.T("CPU usage"), L.T("CPU temp"), L.T("CPU power"), L.T("GPU temp"), L.T("GPU power"), L.T("VRAM used"), "FPS", L.T("RAM used"), L.T("RAM load"), L.T("GPU voltage"), L.T("CPU clock"), L.T("GPU clock"), L.T("Average FPS"), L.T("GPU usage") };   // display only (OverlayForm checkboxes)
-        public const int ItemCount = 14;
-        public const int ItemFps = 6, ItemRamUsed = 7, ItemRamLoad = 8, ItemGpuVolt = 9, ItemCpuClock = 10, ItemGpuClock = 11, ItemFpsAvg = 12, ItemGpuUsage = 13;
+        public static readonly string[] ItemNames = { "CpuUsage", "CpuTemp", "CpuPower", "GpuTemp", "GpuPower", "Vram", "Fps", "RamUsed", "RamLoad", "GpuVolt", "CpuClock", "GpuClock", "FpsAvg", "GpuUsage", "CpuFan", "GpuFan" };
+        public static readonly string[] ItemTitles = { L.T("CPU usage"), L.T("CPU temp"), L.T("CPU power"), L.T("GPU temp"), L.T("GPU power"), L.T("VRAM used"), "FPS", L.T("RAM used"), L.T("RAM load"), L.T("GPU voltage"), L.T("CPU clock"), L.T("GPU clock"), L.T("Average FPS"), L.T("GPU usage"), L.T("CPU fan"), L.T("GPU fan") };   // display only (OverlayForm checkboxes)
+        public const int ItemCount = 16;
+        public const int ItemFps = 6, ItemRamUsed = 7, ItemRamLoad = 8, ItemGpuVolt = 9, ItemCpuClock = 10, ItemGpuClock = 11, ItemFpsAvg = 12, ItemGpuUsage = 13, ItemCpuFan = 14, ItemGpuFan = 15;
         public const int RowCount = 4, RowCpu = 0, RowGpu = 1, RowFps = 2, RowRam = 3;   // ColRow1..4 follow this order
         private static readonly string[] RowKeys = { "Cpu", "Gpu", "Fps", "Ram" };
         // Items of each row, left to right, until the user drags them. Temperature, power, load: the first two line up
         // with the GPU row (asked for on #4).
         private static readonly int[][] DefaultOrder =
         {
-            new[] { 1, 2, 0, ItemCpuClock }, new[] { 3, 4, ItemGpuUsage, 5, ItemGpuClock, ItemGpuVolt }, new[] { ItemFps, ItemFpsAvg }, new[] { ItemRamUsed, ItemRamLoad }
+            new[] { 1, 2, 0, ItemCpuClock, ItemCpuFan }, new[] { 3, 4, ItemGpuUsage, 5, ItemGpuClock, ItemGpuVolt, ItemGpuFan }, new[] { ItemFps, ItemFpsAvg }, new[] { ItemRamUsed, ItemRamLoad }
         };
         public int[][] Order = new int[RowCount][];
 
@@ -972,9 +972,12 @@ namespace MHelper
         [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr h);
         [StructLayout(LayoutKind.Sequential)] private struct RECT { public int L, T, R, B; }
 
+        internal delegate bool FanRpmReader(out int? cpuRpm, out int? gpuRpm);
+
         private readonly AppSettings _settings;
         private readonly Func<int?> _cpuTempC;
         private readonly Func<double?> _cpuPowerW;
+        private readonly FanRpmReader _fanRpms;
         private OvlConfig _cfg, _dcfg;
         private OvlSampler _sampler;
         private OvlWindow _win;
@@ -992,11 +995,12 @@ namespace MHelper
         /// <summary>Opens the overlay settings on the desktop tab (set by MainForm; used by the desktop overlay's menu).</summary>
         public Action OpenDeskSettings;
 
-        public OverlayService(AppSettings settings, Func<int?> cpuTempC, Func<double?> cpuPowerW)
+        public OverlayService(AppSettings settings, Func<int?> cpuTempC, Func<double?> cpuPowerW, FanRpmReader fanRpms = null)
         {
             _settings = settings;
             _cpuTempC = cpuTempC;
             _cpuPowerW = cpuPowerW;
+            _fanRpms = fanRpms;
         }
 
         /// <summary>True while an overlay is running (enabled and not toggled off with its hotkey).</summary>
@@ -1183,9 +1187,10 @@ namespace MHelper
             _running = false;
         }
 
-        private static bool AnyGpuItem(OvlConfig c) { foreach (int i in c.Order[OvlConfig.RowGpu]) if (c.On[i]) return true; return false; }
+        // GPU row items that come from the NVIDIA driver (GPU fan RPM comes from the EC and must not wake a sleeping dGPU).
+        private static bool AnyNvGpuItem(OvlConfig c) { foreach (int i in c.Order[OvlConfig.RowGpu]) if (i != OvlConfig.ItemGpuFan && c.On[i]) return true; return false; }
 
-        private sealed class Reading { public OvlSnapshot S; public int? CpuTemp; public double? CpuPower; }
+        private sealed class Reading { public OvlSnapshot S; public int? CpuTemp; public double? CpuPower; public int? CpuFanRpm; public int? GpuFanRpm; }
 
         private volatile bool _reading;   // a reading is under way on a background thread
         private bool _tickAgain;          // asked for meanwhile (settings changed)
@@ -1200,14 +1205,16 @@ namespace MHelper
             {
                 OvlConfig c = _cfg, d = _dcfg;
                 bool gameOn = _win != null, deskOn = _desk != null;
-                _sampler.DeskGpu = deskOn && AnyGpuItem(d);
-                _sampler.GameGpu = gameOn && AnyGpuItem(c);
+                _sampler.DeskGpu = deskOn && AnyNvGpuItem(d);
+                _sampler.GameGpu = gameOn && AnyNvGpuItem(c);
                 _sampler.WantCpuMhz = (gameOn && c.On[OvlConfig.ItemCpuClock]) || (deskOn && d.On[OvlConfig.ItemCpuClock]);
                 _sampler.WantGpuVolt = (gameOn && c.On[OvlConfig.ItemGpuVolt]) || (deskOn && d.On[OvlConfig.ItemGpuVolt]);
                 bool wantTemp = (gameOn && c.On[1]) || (deskOn && d.On[1]), wantPower = (gameOn && c.On[2]) || (deskOn && d.On[2]);
+                bool wantFans = (gameOn && (c.On[OvlConfig.ItemCpuFan] || c.On[OvlConfig.ItemGpuFan]))
+                             || (deskOn && (d.On[OvlConfig.ItemCpuFan] || d.On[OvlConfig.ItemGpuFan]));
                 OvlSampler sampler = _sampler;
                 System.Threading.SynchronizationContext ui = System.Threading.SynchronizationContext.Current;
-                if (ui == null) { Draw(Read(sampler, wantTemp, wantPower)); return; }
+                if (ui == null) { Draw(Read(sampler, wantTemp, wantPower, wantFans)); return; }
 
                 int run = _runId;
                 _tickAgain = false;
@@ -1215,7 +1222,7 @@ namespace MHelper
                 System.Threading.ThreadPool.QueueUserWorkItem(delegate
                 {
                     Reading r = null;
-                    try { r = Read(sampler, wantTemp, wantPower); } catch { }
+                    try { r = Read(sampler, wantTemp, wantPower, wantFans); } catch { }
                     try
                     {
                         ui.Post(delegate
@@ -1232,12 +1239,21 @@ namespace MHelper
             catch { }
         }
 
-        private Reading Read(OvlSampler sampler, bool wantTemp, bool wantPower)
+        private Reading Read(OvlSampler sampler, bool wantTemp, bool wantPower, bool wantFans)
         {
             var r = new Reading { S = sampler.Sample() };
             if (_cpuTempC != null && wantTemp) { try { r.CpuTemp = _cpuTempC(); } catch { } }
             if (_cpuPowerW != null && wantPower) { try { r.CpuPower = _cpuPowerW(); } catch { } }
             if (!r.CpuPower.HasValue) r.CpuPower = r.S.CpuPowerW;
+            if (_fanRpms != null && wantFans)
+            {
+                try
+                {
+                    int? cf, gf;
+                    if (_fanRpms(out cf, out gf)) { r.CpuFanRpm = cf; r.GpuFanRpm = gf; }
+                }
+                catch { }
+            }
             return r;
         }
 
@@ -1250,11 +1266,13 @@ namespace MHelper
                 OvlSnapshot s = reading.S;
                 int? ct = reading.CpuTemp;
                 double? cp = reading.CpuPower;
+                int? cf = reading.CpuFanRpm;
+                int? gf = reading.GpuFanRpm;
 
                 bool gameDrawn = false;
                 if (gameOn)
                 {
-                    List<List<OvlSeg>> rows = Compose(c, s, ct, cp);
+                    List<List<OvlSeg>> rows = Compose(c, s, ct, cp, cf, gf);
                     // Like RivaTuner: drawn inside the game window, only while the game is in front.
                     Rectangle area = Rectangle.Empty;
                     if (s.GamePid != 0) area = GameArea(s.GamePid);
@@ -1272,7 +1290,7 @@ namespace MHelper
                     }
                     else
                     {
-                        List<List<OvlSeg>> rows = Compose(d, s, ct, cp);
+                        List<List<OvlSeg>> rows = Compose(d, s, ct, cp, cf, gf);
                         if (!gameOn) LastText = Describe(rows);
                         _desk.Render(rows, d);
                     }
@@ -1319,7 +1337,7 @@ namespace MHelper
         private static string Tenth(double? v) { return v.HasValue ? v.Value.ToString("0.0", CultureInfo.InvariantCulture) : null; }
 
         // Shown order: CPU, GPU, RAM, FPS (RAM is stored after FPS, see OvlConfig); inside a row, the user's order.
-        internal static List<List<OvlSeg>> Compose(OvlConfig c, OvlSnapshot s, int? cpuTemp, double? cpuPower)
+        internal static List<List<OvlSeg>> Compose(OvlConfig c, OvlSnapshot s, int? cpuTemp, double? cpuPower, int? cpuFanRpm = null, int? gpuFanRpm = null)
         {
             List<List<OvlSeg>> rows = new List<List<OvlSeg>>();
             foreach (int row in new[] { OvlConfig.RowCpu, OvlConfig.RowGpu, OvlConfig.RowRam, OvlConfig.RowFps })
@@ -1342,6 +1360,8 @@ namespace MHelper
                         case OvlConfig.ItemGpuClock: Item(r, c, i, Int(s.GpuMhz), "MHz"); break;
                         case OvlConfig.ItemFpsAvg: Item(r, c, i, Round(s.FpsAvg), "avg"); break;
                         case OvlConfig.ItemGpuUsage: Item(r, c, i, Int(s.GpuUsage), "%"); break;
+                        case OvlConfig.ItemCpuFan: Item(r, c, i, Int(cpuFanRpm), "RPM"); break;
+                        case OvlConfig.ItemGpuFan: Item(r, c, i, Int(gpuFanRpm), "RPM"); break;
                         case OvlConfig.ItemRamUsed: Item(r, c, i, Tenth(s.RamUsedGB), "GB"); break;
                         case OvlConfig.ItemRamLoad: Item(r, c, i, Round(s.RamPercent), "%"); break;
                         case OvlConfig.ItemFps: Item(r, c, i, Round(s.Fps), "FPS"); break;
@@ -1352,7 +1372,7 @@ namespace MHelper
                 {
                     label = "GPU";
                     // Desktop: a sleeping dGPU is not woken to be read.
-                    if (c.Desk && r.Count == 0 && s.GpuAsleep && AnyGpuItem(c)) r.Add(new OvlSeg(L.T("asleep"), Color.FromArgb(160, 166, 178), 1));
+                    if (c.Desk && r.Count == 0 && s.GpuAsleep && AnyNvGpuItem(c)) r.Add(new OvlSeg(L.T("asleep"), Color.FromArgb(160, 166, 178), 1));
                 }
                 else if (row == OvlConfig.RowRam) label = "RAM";
                 // The FPS label is the graphics API (DX12, Vulkan, OpenGL...) like RivaTuner, or "FPS".
