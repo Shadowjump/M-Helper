@@ -1176,6 +1176,130 @@ namespace MHelper.Hardware
             }
         }
 
+        // ---- named SteelSeries per-key colour layouts (up to 8 slots in _extra) ----
+        // Format: "KeyPreset.N=RRGGBB;04:FF0000,1A:00FF00;name" (name last, so it may hold ';').
+
+        public const int MaxKeyPresets = 8;
+        private const string KeyPresetPrefix = "KeyPreset.";
+
+        public sealed class KeyLayoutPreset
+        {
+            public string Name;
+            public int BaseColorRgb;
+            public Dictionary<byte, int> KeyColors;
+        }
+
+        internal static string FormatKeyColors(IDictionary<byte, int> map)
+        {
+            if (map == null || map.Count == 0) return "";
+            var parts = new List<string>(map.Count);
+            foreach (KeyValuePair<byte, int> kv in map)
+                if (KeyboardRgbController.IsKlcKey(kv.Key))
+                    parts.Add(kv.Key.ToString("X2", CultureInfo.InvariantCulture) + ":" + (kv.Value & 0xFFFFFF).ToString("X6", CultureInfo.InvariantCulture));
+            return string.Join(",", parts.ToArray());
+        }
+
+        internal static Dictionary<byte, int> ParseKeyColors(string text)
+        {
+            var map = new Dictionary<byte, int>();
+            if (string.IsNullOrEmpty(text)) return map;
+            foreach (string part in text.Split(','))
+            {
+                string[] kc = part.Trim().Split(':');
+                byte code; int c;
+                if (kc.Length == 2 &&
+                    byte.TryParse(kc[0], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out code) &&
+                    int.TryParse(kc[1], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out c) &&
+                    KeyboardRgbController.IsKlcKey(code))
+                    map[code] = c & 0xFFFFFF;
+            }
+            return map;
+        }
+
+        public List<KeyLayoutPreset> GetKeyPresets()
+        {
+            lock (_gate)
+            {
+                var list = new List<KeyLayoutPreset>();
+                for (int n = 1; n <= MaxKeyPresets; n++)
+                {
+                    KeyLayoutPreset p = ReadKeyPreset(n);
+                    if (p != null) list.Add(p);
+                }
+                return list;
+            }
+        }
+
+        private KeyLayoutPreset ReadKeyPreset(int slot)
+        {
+            string raw = GetExtra(KeyPresetPrefix + slot.ToString(CultureInfo.InvariantCulture));
+            if (string.IsNullOrEmpty(raw)) return null;
+            string[] parts = raw.Split(new[] { ';' }, 3);
+            int baseRgb;
+            if (parts.Length != 3 || !int.TryParse(parts[0].Trim().TrimStart('#'), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out baseRgb))
+                return null;
+            string name = CleanFanPresetName(parts[2]);
+            if (name.Length == 0) return null;
+            return new KeyLayoutPreset
+            {
+                Name = name,
+                BaseColorRgb = baseRgb & 0xFFFFFF,
+                KeyColors = ParseKeyColors(parts[1])
+            };
+        }
+
+        private int FindKeyPresetSlot(string name)
+        {
+            for (int n = 1; n <= MaxKeyPresets; n++)
+            {
+                KeyLayoutPreset p = ReadKeyPreset(n);
+                if (p != null && string.Equals(p.Name, name, StringComparison.CurrentCultureIgnoreCase)) return n;
+            }
+            return 0;
+        }
+
+        public KeyLayoutPreset FindKeyPreset(string name)
+        {
+            lock (_gate)
+            {
+                int slot = FindKeyPresetSlot(CleanFanPresetName(name));
+                return slot > 0 ? ReadKeyPreset(slot) : null;
+            }
+        }
+
+        public bool SaveKeyPreset(string name, int baseColorRgb, IDictionary<byte, int> keyColors)
+        {
+            name = CleanFanPresetName(name);
+            if (name.Length == 0) return false;
+            lock (_gate)
+            {
+                int slot = 0, firstFree = 0;
+                for (int n = 1; n <= MaxKeyPresets; n++)
+                {
+                    KeyLayoutPreset p = ReadKeyPreset(n);
+                    if (p == null) { if (firstFree == 0) firstFree = n; }
+                    else if (string.Equals(p.Name, name, StringComparison.CurrentCultureIgnoreCase)) { slot = n; break; }
+                }
+                if (slot == 0) slot = firstFree;
+                if (slot == 0) return false;
+                string key = KeyPresetPrefix + slot.ToString(CultureInfo.InvariantCulture);
+                string value = (baseColorRgb & 0xFFFFFF).ToString("X6", CultureInfo.InvariantCulture) + ";" + FormatKeyColors(keyColors) + ";" + name;
+                SetExtra(key, value);
+                return true;
+            }
+        }
+
+        public bool DeleteKeyPreset(string name)
+        {
+            lock (_gate)
+            {
+                int slot = FindKeyPresetSlot(CleanFanPresetName(name));
+                if (slot == 0) return false;
+                SetExtra(KeyPresetPrefix + slot.ToString(CultureInfo.InvariantCulture), (string)null);
+                return true;
+            }
+        }
+
         private static bool IsManualPair(int[] cpu, int[] gpu)
         {
             return FanLink.IsManualSpeed(cpu) && FanLink.IsManualSpeed(gpu);
@@ -1664,23 +1788,7 @@ namespace MHelper.Hardware
                         s._lightbarBrightness = Math.Max(0, Math.Min(100, iv));
                     break;
                 case "LightbarReapply": if (bool.TryParse(v, out bv)) s._lightbarReapply = bv; break;
-                case "RgbKeyColors":
-                {
-                    // "04:FF0000,05:00FF00": key code (hex HID usage) : colour
-                    var map = new Dictionary<byte, int>();
-                    foreach (string part in v.Split(','))
-                    {
-                        string[] kc = part.Trim().Split(':');
-                        byte code; int c;
-                        if (kc.Length == 2 &&
-                            byte.TryParse(kc[0], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out code) &&
-                            int.TryParse(kc[1], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out c) &&
-                            KeyboardRgbController.IsKlcKey(code))
-                            map[code] = c & 0xFFFFFF;
-                    }
-                    s._rgbKeyColors = map;
-                    break;
-                }
+                case "RgbKeyColors": s._rgbKeyColors = ParseKeyColors(v); break;
                 case "RgbEffectColors":
                 {
                     var list = new List<int>();
@@ -1796,12 +1904,7 @@ namespace MHelper.Hardware
             sb.AppendLine("LightbarColor2=" + _lightbarColor2.ToString("X6", CultureInfo.InvariantCulture));
             sb.AppendLine("LightbarBrightness=" + IniInt(_lightbarBrightness));
             sb.AppendLine("LightbarReapply=" + _lightbarReapply);
-            {
-                var parts = new List<string>();
-                foreach (KeyValuePair<byte, int> kv in _rgbKeyColors)
-                    parts.Add(kv.Key.ToString("X2", CultureInfo.InvariantCulture) + ":" + kv.Value.ToString("X6", CultureInfo.InvariantCulture));
-                sb.AppendLine("RgbKeyColors=" + string.Join(",", parts.ToArray()));
-            }
+            sb.AppendLine("RgbKeyColors=" + FormatKeyColors(_rgbKeyColors));
             sb.AppendLine("CatRyzenTuning=" + _categories.ShowRyzenTuning);
             sb.AppendLine("CatWindowsPower=" + _categories.ShowWindowsPower);
             sb.AppendLine("CatCustomFanCurves=" + _categories.ShowCustomFanCurves);

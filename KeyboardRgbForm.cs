@@ -132,6 +132,13 @@ namespace MHelper
         private Color _paintColor = Color.FromArgb(59, 130, 246);
         private Button _btnPaint;
         private KeyMapControl _keyMap;
+        private ComboBox _cmbKeyPresets;
+        private Button _btnKeyLoad;
+        private Button _btnKeySave;
+        private Button _btnKeyDelete;
+        private Panel _pnlKeyPresetName;
+        private TextBox _txtKeyPresetName;
+        private readonly List<string> _keyPresetNames = new List<string>();
 
         // SteelSeries ALC front lightbar (1038:114B; optional, stores nothing).
         private static readonly int[] BarRainbowPreview = { 0xFF0000, 0xFFFF00, 0x00FF00, 0x00FFFF, 0x0000FF, 0xFF00FF };
@@ -234,6 +241,7 @@ namespace MHelper
             KeyDown += (s, e) =>
             {
                 if (e.KeyCode != Keys.Escape) return;
+                if (_pnlKeyPresetName != null && _pnlKeyPresetName.Visible) { HideKeyPresetNamePanel(); e.Handled = true; return; }
                 var cb = ActiveControl as ComboBox;
                 if (cb != null && cb.DroppedDown) return;   // Esc only closes the open list
                 Close();
@@ -613,7 +621,7 @@ namespace MHelper
                 // --- PER-KEY COLOURS ---
                 int mapW = fullW - cpad * 2;
                 int mapH = (int)Math.Round(mapW * KeyMapControl.Rows / KeyMapControl.Cols);
-                var cardKeys = CreateCard(pad, y, fullW, S(66) + mapH + S(30), L.T("PER-KEY COLOURS"));
+                var cardKeys = CreateCard(pad, y, fullW, S(66) + mapH + S(66), L.T("PER-KEY COLOURS"));
                 var lblPaint = new Label
                 {
                     Text = L.T("Paint with:"),
@@ -683,6 +691,67 @@ namespace MHelper
                     AutoEllipsis = true,
                     UseMnemonic = false
                 });
+
+                int presetY = S(66) + mapH + S(28);
+                var lblPresets = new Label
+                {
+                    Text = L.T("Saved layouts:"),
+                    ForeColor = TextMuted,
+                    Font = UiFonts.Regular83,
+                    Location = new Point(cpad, presetY + S(5)),
+                    AutoSize = true,
+                    UseMnemonic = false
+                };
+                cardKeys.Controls.Add(lblPresets);
+                int prX = cpad + lblPresets.PreferredWidth + S(8);
+                int btnW = S(78);
+                int cmbW = Math.Max(S(140), fullW - cpad - prX - (btnW * 3 + S(18)));
+                _cmbKeyPresets = CreateCombo(new[] { L.T("(none saved)") }, prX, presetY + S(1), cmbW);
+                _cmbKeyPresets.SelectedIndexChanged += delegate { UpdateKeyPresetButtons(); };
+                _btnKeyLoad = CreateButton(L.T("Load"), _cmbKeyPresets.Right + S(6), presetY, btnW, S(26));
+                _btnKeySave = CreateButton(L.T("Save..."), _btnKeyLoad.Right + S(6), presetY, btnW, S(26));
+                _btnKeyDelete = CreateButton(L.T("Delete"), _btnKeySave.Right + S(6), presetY, btnW, S(26));
+                _btnKeyLoad.Click += delegate { LoadSelectedKeyPreset(); };
+                _btnKeySave.Click += delegate { ShowKeyPresetNamePanel(); };
+                _btnKeyDelete.Click += delegate { DeleteSelectedKeyPreset(); };
+                _tips.SetToolTip(_btnKeyLoad, L.T("Apply the selected saved key layout."));
+                _tips.SetToolTip(_btnKeySave, L.T("Save the current keyboard colour and painted keys under a name (up to 8)."));
+                _tips.SetToolTip(_btnKeyDelete, L.T("Delete the selected saved key layout."));
+                cardKeys.Controls.AddRange(new Control[] { _cmbKeyPresets, _btnKeyLoad, _btnKeySave, _btnKeyDelete });
+
+                // Inline dark name box shown over the preset row when Save... is clicked (same pattern as Saved fan curves).
+                _pnlKeyPresetName = new Panel
+                {
+                    Location = new Point(prX, presetY),
+                    Size = new Size(fullW - cpad - prX, S(26)),
+                    BackColor = BgCard,
+                    Visible = false
+                };
+                int nbW = S(72);
+                _txtKeyPresetName = new TextBox
+                {
+                    Location = new Point(0, S(2)),
+                    Size = new Size(Math.Max(S(120), _pnlKeyPresetName.Width - nbW * 2 - S(12)), S(22)),
+                    BackColor = BgButton,
+                    ForeColor = TextPrimary,
+                    BorderStyle = BorderStyle.FixedSingle,
+                    Font = UiFonts.Regular85,
+                    MaxLength = AppSettings.MaxFanPresetName
+                };
+                _txtKeyPresetName.KeyDown += (s, e) =>
+                {
+                    if (e.KeyCode == Keys.Enter) { e.Handled = true; e.SuppressKeyPress = true; SaveKeyPresetFromBox(); }
+                };
+                var btnNameOk = CreateButton(L.T("Save"), _pnlKeyPresetName.Width - nbW * 2 - S(6), 0, nbW, S(26));
+                StyleButton(btnNameOk, true, AccentBlue);
+                btnNameOk.Click += delegate { SaveKeyPresetFromBox(); };
+                var btnNameCancel = CreateButton(L.T("Cancel"), _pnlKeyPresetName.Width - nbW, 0, nbW, S(26));
+                btnNameCancel.Click += delegate { HideKeyPresetNamePanel(); };
+                _pnlKeyPresetName.Controls.AddRange(new Control[] { _txtKeyPresetName, btnNameOk, btnNameCancel });
+                cardKeys.Controls.Add(_pnlKeyPresetName);
+                _pnlKeyPresetName.BringToFront();
+                RefreshKeyPresets(null);
+
                 Controls.Add(cardKeys);
                 SetPaintColor(_paintColor);
                 y += cardKeys.Height + S(10);
@@ -1360,6 +1429,126 @@ namespace MHelper
                 _settings.UpdateRgbKeyColors(_keyColors);
             }
             if (_keyMap != null) _keyMap.Invalidate();
+        }
+
+        private void RefreshKeyPresets(string selectName)
+        {
+            if (_cmbKeyPresets == null) return;
+            List<AppSettings.KeyLayoutPreset> list = _settings.GetKeyPresets();
+            _keyPresetNames.Clear();
+            _cmbKeyPresets.Items.Clear();
+            int sel = -1;
+            for (int i = 0; i < list.Count; i++)
+            {
+                _keyPresetNames.Add(list[i].Name);
+                _cmbKeyPresets.Items.Add(list[i].Name);
+                if (selectName != null && string.Equals(list[i].Name, selectName, StringComparison.CurrentCultureIgnoreCase))
+                    sel = i;
+            }
+            if (_keyPresetNames.Count == 0)
+            {
+                _cmbKeyPresets.Items.Add(L.T("(none saved)"));
+                _cmbKeyPresets.SelectedIndex = 0;
+            }
+            else
+            {
+                _cmbKeyPresets.SelectedIndex = sel >= 0 ? sel : 0;
+            }
+            UpdateKeyPresetButtons();
+        }
+
+        private string SelectedKeyPresetName()
+        {
+            if (_cmbKeyPresets == null) return null;
+            int idx = _cmbKeyPresets.SelectedIndex;
+            return idx >= 0 && idx < _keyPresetNames.Count ? _keyPresetNames[idx] : null;
+        }
+
+        private void UpdateKeyPresetButtons()
+        {
+            bool has = SelectedKeyPresetName() != null;
+            if (_btnKeyLoad != null) _btnKeyLoad.Enabled = has;
+            if (_btnKeyDelete != null) _btnKeyDelete.Enabled = has;
+        }
+
+        private void ShowKeyPresetNamePanel()
+        {
+            if (_pnlKeyPresetName == null || _txtKeyPresetName == null) return;
+            _txtKeyPresetName.Text = SelectedKeyPresetName() ?? "";
+            _pnlKeyPresetName.Visible = true;
+            _txtKeyPresetName.Focus();
+            _txtKeyPresetName.SelectAll();
+        }
+
+        private void HideKeyPresetNamePanel()
+        {
+            if (_pnlKeyPresetName != null) _pnlKeyPresetName.Visible = false;
+        }
+
+        private void SaveKeyPresetFromBox()
+        {
+            if (_txtKeyPresetName == null) return;
+            string name = AppSettings.CleanFanPresetName(_txtKeyPresetName.Text);
+            if (name.Length == 0)
+            {
+                SetStatus(L.T("Enter a name for the key layout."), true);
+                _txtKeyPresetName.Focus();
+                return;
+            }
+            if (!_settings.SaveKeyPreset(name, _color.ToArgb() & 0xFFFFFF, _keyColors))
+            {
+                SetStatus(L.F("Maximum of {0} saved key layouts reached. Delete one first.", AppSettings.MaxKeyPresets), true);
+                return;
+            }
+            string saveErr;
+            if (!_settings.Save(out saveErr))
+            {
+                SetStatus(L.F("Settings save failed: {0}", saveErr), true);
+                return;
+            }
+            HideKeyPresetNamePanel();
+            RefreshKeyPresets(name);
+            SetStatus(L.F("Key layout \"{0}\" saved.", name), false);
+        }
+
+        private void LoadSelectedKeyPreset()
+        {
+            string name = SelectedKeyPresetName();
+            if (name == null) return;
+            AppSettings.KeyLayoutPreset p = _settings.FindKeyPreset(name);
+            if (p == null) { RefreshKeyPresets(null); return; }
+
+            var before = new Dictionary<byte, int>(_keyColors);
+            _keyColors.Clear();
+            if (p.KeyColors != null)
+                foreach (KeyValuePair<byte, int> kv in p.KeyColors) _keyColors[kv.Key] = kv.Value;
+
+            _rgb.SetKeyColors(_keyColors);
+            _settings.UpdateRgbKeyColors(_keyColors);
+            Color baseCol = FromRgb(p.BaseColorRgb);
+            if (!ApplyState(KeyboardRgbMode.Static, baseCol, _brightness > 0 ? _brightness : 100, _speed))
+            {
+                _keyColors.Clear();
+                foreach (KeyValuePair<byte, int> kv in before) _keyColors[kv.Key] = kv.Value;
+                _rgb.SetKeyColors(_keyColors);
+                _settings.UpdateRgbKeyColors(_keyColors);
+            }
+            else
+            {
+                SetStatus(L.F("Key layout \"{0}\" loaded.", p.Name), false);
+            }
+            if (_keyMap != null) _keyMap.Invalidate();
+        }
+
+        private void DeleteSelectedKeyPreset()
+        {
+            string name = SelectedKeyPresetName();
+            if (name == null) return;
+            if (!_settings.DeleteKeyPreset(name)) return;
+            string saveErr;
+            _settings.Save(out saveErr);
+            RefreshKeyPresets(null);
+            SetStatus(L.F("Key layout \"{0}\" deleted.", name), false);
         }
 
         private void PickCustomColor()
