@@ -18,12 +18,6 @@ To finish one: add `"<English>": "<translation>"` to each of the 13 files in `la
 | `Preview of the front lightbar from left to right.` | `KeyboardRgbForm.cs`, tooltip | Tooltip on the live colour preview bar inside the Front Lightbar card. |
 | `Lightbar set to gradient ({0}% brightness).` | `KeyboardRgbForm.cs`, status | Status line after applying a gradient to the front lightbar. `{0}` = percent. |
 | `Lightbar set to rainbow ({0}% brightness).` | `KeyboardRgbForm.cs`, status | Status line after applying a rainbow to the front lightbar. `{0}` = percent. |
-## Open (Stats overlay: CPU & GPU fan RPM)
-
-| Key (English) | Where | Context |
-|---|---|---|
-| `CPU fan` | `Overlay.cs`, item | Checkbox in overlay settings: CPU fan speed in RPM. |
-| `GPU fan` | `Overlay.cs`, item | Checkbox in overlay settings: GPU fan speed in RPM. |
 ## Open (Keyboard RGB: saved per-key layouts)
 
 | Key (English) | Where | Context |
@@ -32,7 +26,6 @@ To finish one: add `"<English>": "<translation>"` to each of the 13 files in `la
 | `(none saved)` | `KeyboardRgbForm.cs`, Per-key colours dropdown | Placeholder when no per-key layout is saved yet. |
 | `Load` | `KeyboardRgbForm.cs`, button | Applies the chosen saved per-key layout. |
 | `Save...` | `KeyboardRgbForm.cs`, button | Opens the inline name box to save the current per-key layout. |
-| `Delete` | `KeyboardRgbForm.cs`, button | Deletes the chosen saved per-key layout. |
 | `Apply the selected saved key layout.` | `KeyboardRgbForm.cs`, tooltip | Tooltip on Load. |
 | `Save the current keyboard colour and painted keys under a name (up to 8).` | `KeyboardRgbForm.cs`, tooltip | Tooltip on Save... |
 | `Delete the selected saved key layout.` | `KeyboardRgbForm.cs`, tooltip | Tooltip on Delete. |
