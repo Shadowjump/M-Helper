@@ -24,7 +24,9 @@ namespace MHelper
         private const string PipeName = "MHelper.Command.v1";
         private const int MaxLineBytes = 512;
         private const string CmdFanCurve = "fancurve";
-        private const string CmdModeSet = "modeset";   // "--mode set this one": the running app remembers it for the next start
+        private const string CmdModeSet = "modeset";         // "--mode set this one": the running app remembers it for the next start
+        private const string CmdRgbSet = "rgbset";           // "--rgb" updated lighting: keep tray settings & sleep/wake reapply in sync
+        private const string CmdLightbarSet = "lightbarset"; // "--lightbar" updated bar: keep tray settings & sleep/wake reapply in sync
 
         internal const string ReplyOk = "OK";
         internal const string ReplyNotFound = "NOTFOUND";
@@ -92,6 +94,24 @@ namespace MHelper
         {
             string reply, message;
             return TrySend(CmdModeSet, mode, out reply, out message) && reply == ReplyOk;
+        }
+
+        /// <summary>Tells a running M-Helper what --rgb just applied so tray state and sleep/wake stay in sync.</summary>
+        internal static bool TryNoteRgb(KeyboardRgbMode mode, int colorRgb, int brightnessPct, int speedPct)
+        {
+            string arg = string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0};{1:X6};{2};{3}",
+                mode, colorRgb & 0xFFFFFF, Math.Max(0, Math.Min(100, brightnessPct)), Math.Max(0, Math.Min(100, speedPct)));
+            string reply, message;
+            return TrySend(CmdRgbSet, arg, out reply, out message) && reply == ReplyOk;
+        }
+
+        /// <summary>Tells a running M-Helper what --lightbar just applied so tray state and sleep/wake stay in sync.</summary>
+        internal static bool TryNoteLightbar(bool on, LightbarPattern pattern, int colorRgb, int color2Rgb, int brightnessPct)
+        {
+            string arg = string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0};{1};{2:X6};{3:X6};{4}",
+                on ? "1" : "0", pattern, colorRgb & 0xFFFFFF, color2Rgb & 0xFFFFFF, Math.Max(0, Math.Min(100, brightnessPct)));
+            string reply, message;
+            return TrySend(CmdLightbarSet, arg, out reply, out message) && reply == ReplyOk;
         }
 
         private static bool TrySend(string command, string argument, out string reply, out string message)
@@ -198,12 +218,17 @@ namespace MHelper
         {
             private readonly Func<string, string> _applyFanCurve;   // called on the pipe thread; returns "CODE\tmessage"
             private readonly Func<string, string> _noteMode;        // same
+            private readonly Func<string, string> _noteRgb;         // optional
+            private readonly Func<string, string> _noteLightbar;    // optional
             private volatile bool _stop;
             private volatile NamedPipeServerStream _current;
 
-            internal Server(Func<string, string> applyFanCurve, Func<string, string> noteMode)
+            internal Server(Func<string, string> applyFanCurve, Func<string, string> noteMode,
+                Func<string, string> noteRgb = null, Func<string, string> noteLightbar = null)
             {
                 _noteMode = noteMode;
+                _noteRgb = noteRgb;
+                _noteLightbar = noteLightbar;
                 _applyFanCurve = applyFanCurve;
                 var t = new Thread(Loop) { IsBackground = true, Name = "M-Helper command pipe" };
                 t.Start();
@@ -265,21 +290,26 @@ namespace MHelper
                 t.Join(2000);
             }
 
+            private static string Dispatch(Func<string, string> handler, string arg)
+            {
+                if (handler == null) return ReplyError + "\tUnsupported.";
+                try { return handler(arg); }
+                catch (Exception ex) { return ReplyError + "\t" + ex.Message; }
+            }
+
             private string Handle(string request)
             {
                 if (request == null) return ReplyError + "\tBad request.";
                 int tab = request.IndexOf('\t');
                 string command = tab > 0 ? request.Substring(0, tab) : "";
-                if (command == CmdModeSet)
-                {
-                    try { return _noteMode(request.Substring(tab + 1)); }
-                    catch (Exception ex) { return ReplyError + "\t" + ex.Message; }
-                }
+                string arg = tab > 0 ? request.Substring(tab + 1) : "";
+                if (command == CmdModeSet) return Dispatch(_noteMode, arg);
+                if (command == CmdRgbSet) return Dispatch(_noteRgb, arg);
+                if (command == CmdLightbarSet) return Dispatch(_noteLightbar, arg);
                 if (command != CmdFanCurve) return ReplyError + "\tUnknown command.";
-                string name = AppSettings.CleanFanPresetName(request.Substring(tab + 1));
+                string name = AppSettings.CleanFanPresetName(arg);
                 if (name.Length == 0) return ReplyError + "\tNo curve name.";
-                try { return _applyFanCurve(name); }
-                catch (Exception ex) { return ReplyError + "\t" + ex.Message; }
+                return Dispatch(_applyFanCurve, name);
             }
 
             public void Dispose()

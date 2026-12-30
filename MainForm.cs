@@ -1498,7 +1498,7 @@ namespace MHelper
         {
             base.OnHandleCreated(e);
             UiChrome.ApplyRoundedDarkBorder(Handle, BorderSubtle);
-            if (_commandServer == null && !_cleanedUp) _commandServer = new FanCurveCommand.Server(ApplyFanCurveFromCommand, RememberModeFromCommand);
+            if (_commandServer == null && !_cleanedUp) _commandServer = new FanCurveCommand.Server(ApplyFanCurveFromCommand, RememberModeFromCommand, RememberRgbFromCommand, RememberLightbarFromCommand);
         }
 
         // ---- --fancurve from the command line (GitHub #18): the request arrives on the pipe thread ----
@@ -1539,6 +1539,74 @@ namespace MHelper
             if (m == ShiftMode.Unknown) return FanCurveCommand.ReplyError + "\tUnknown mode.";
             if (IsDisposed || !IsHandleCreated) return FanCurveCommand.ReplyError + "\tM-Helper is closing.";
             try { BeginInvoke((Action)(() => { if (!_cleanedUp) { RememberShiftMode(m); RefreshHardwareStateAsync(false); } })); }
+            catch { return FanCurveCommand.ReplyError + "\tM-Helper is closing."; }
+            return FanCurveCommand.ReplyOk + "\t";
+        }
+
+        private string RememberRgbFromCommand(string payload)
+        {
+            string[] parts = (payload ?? "").Split(';');
+            KeyboardRgbMode mode;
+            int rgbInt, bright, speed;
+            if (parts.Length != 4
+                || !Enum.TryParse(parts[0], true, out mode) || !Enum.IsDefined(typeof(KeyboardRgbMode), mode)
+                || !int.TryParse(parts[1], System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out rgbInt)
+                || !int.TryParse(parts[2], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out bright)
+                || !int.TryParse(parts[3], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out speed))
+                return FanCurveCommand.ReplyError + "\tBad RGB payload.";
+            if (IsDisposed || !IsHandleCreated) return FanCurveCommand.ReplyError + "\tM-Helper is closing.";
+            try
+            {
+                BeginInvoke((Action)delegate
+                {
+                    if (_cleanedUp) return;
+                    // Off carries no colour of its own (the command line fills in defaults): keep the saved one, like the tray's Off.
+                    KeyboardRgbSettings cur = _settings.GetRgbSettings();
+                    if (mode == KeyboardRgbMode.Off) _settings.UpdateRgbPreferences(mode, cur.ColorRgb, cur.BrightnessPct, cur.SpeedPct);
+                    else _settings.UpdateRgbPreferences(mode, rgbInt & 0xFFFFFF, bright, speed);
+                    if (_rgb != null && _rgb.IsSupported && !_rgb.SavesToFlash)
+                        _settings.SetRgbSteelSeriesReapply(true);
+                    string saveErr;
+                    _settings.Save(out saveErr);
+                    if (_rgbLive != null) _rgbLive.Update();
+                    var rf = _activeModal as KeyboardRgbForm;
+                    if (rf != null && !rf.IsDisposed) rf.ReloadLighting();
+                });
+            }
+            catch { return FanCurveCommand.ReplyError + "\tM-Helper is closing."; }
+            return FanCurveCommand.ReplyOk + "\t";
+        }
+
+        private string RememberLightbarFromCommand(string payload)
+        {
+            string[] parts = (payload ?? "").Split(';');
+            LightbarPattern pattern;
+            int rgbInt, rgb2Int, bright;
+            if (parts.Length != 5
+                || (parts[0] != "0" && parts[0] != "1")
+                || !Enum.TryParse(parts[1], true, out pattern) || !Enum.IsDefined(typeof(LightbarPattern), pattern)
+                || !int.TryParse(parts[2], System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out rgbInt)
+                || !int.TryParse(parts[3], System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out rgb2Int)
+                || !int.TryParse(parts[4], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out bright))
+                return FanCurveCommand.ReplyError + "\tBad lightbar payload.";
+            bool on = parts[0] == "1" && bright > 0;
+            if (IsDisposed || !IsHandleCreated) return FanCurveCommand.ReplyError + "\tM-Helper is closing.";
+            try
+            {
+                BeginInvoke((Action)delegate
+                {
+                    if (_cleanedUp) return;
+                    KeyboardRgbSettings cur = _settings.GetRgbSettings();
+                    if (!on) _settings.UpdateLightbarPreferences(false, false, cur.LightbarColorRgb, cur.LightbarBrightnessPct);   // keep the saved look
+                    else _settings.UpdateLightbarPreferences(true, false, pattern, rgbInt & 0xFFFFFF,
+                        pattern == LightbarPattern.Gradient ? rgb2Int & 0xFFFFFF : cur.LightbarColor2Rgb, bright);
+                    _settings.SetLightbarReapply(true);
+                    string saveErr;
+                    _settings.Save(out saveErr);
+                    var rf = _activeModal as KeyboardRgbForm;
+                    if (rf != null && !rf.IsDisposed) rf.ReloadLighting();
+                });
+            }
             catch { return FanCurveCommand.ReplyError + "\tM-Helper is closing."; }
             return FanCurveCommand.ReplyOk + "\t";
         }

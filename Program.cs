@@ -169,6 +169,8 @@ namespace MHelper
             writer.WriteLine("  M-Helper.exe --mode <eco|balanced|extreme>");
             writer.WriteLine("  M-Helper.exe --coolerboost <on|off>");
             writer.WriteLine("  M-Helper.exe --fancurve [<saved curve name>]         Switch to a saved fan curve (no name = list them)");
+            writer.WriteLine("  M-Helper.exe --maxclock [<1000..5900|off>] [--ac=1000..5900|off] [--dc=1000..5900|off]");
+            writer.WriteLine("      (no arguments = print current max CPU clock limits)");
             writer.WriteLine("  M-Helper.exe --rgb <off|static|breath|cycle|wave> [--color=#RRGGBB] [--brightness=0..100] [--speed=slow|medium|fast|0..100]");
             writer.WriteLine("  M-Helper.exe --kbdlight [<off|low|medium|high>]      Single-colour keyboard backlight (no level = show it)");
             writer.WriteLine("  M-Helper.exe --lightbar <off|static|gradient|rainbow> [--color=#RRGGBB] [--color2=#RRGGBB] [--brightness=0..100]");
@@ -316,6 +318,11 @@ namespace MHelper
             if (cmd == "--lightbar")
             {
                 return RunLightbarCli(args);
+            }
+
+            if (cmd == "--maxclock")
+            {
+                return RunMaxClockCli(args);
             }
 
             string err;
@@ -721,6 +728,7 @@ namespace MHelper
                     return 1;
                 }
                 Console.WriteLine("Keyboard RGB applied: {0} ({1}% brightness) on {2}.", mode, brightness, rgb.DeviceName);
+                FanCurveCommand.TryNoteRgb(mode, color.ToArgb() & 0xFFFFFF, brightness, speed);
                 return 0;
             }
         }
@@ -813,8 +821,77 @@ namespace MHelper
                     : pattern == LightbarPattern.Rainbow ? "Rainbow"
                     : "Static";
                 Console.WriteLine("Lightbar applied: {0} ({1}% brightness) on {2}.", label, brightness, rgb.LightbarDeviceName);
+                FanCurveCommand.TryNoteLightbar(on && brightness > 0, pattern, color.ToArgb() & 0xFFFFFF, color2.ToArgb() & 0xFFFFFF, brightness);
                 return 0;
             }
+        }
+
+        private static bool TryParseMaxClockArg(string raw, out int mhz)
+        {
+            mhz = 0;
+            string s = (raw ?? "").Trim().ToLowerInvariant();
+            if (s == "0" || s == "off" || s == "none") { mhz = 0; return true; }
+            int v;
+            if (!int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out v)) return false;
+            if (v < 1000 || v > 5900) return false;
+            mhz = v;
+            return true;
+        }
+
+        private static int RunMaxClockCli(string[] args)
+        {
+            if (args.Length == 1)
+            {
+                Console.WriteLine("Max CPU clock: " + SystemTuning.DescribeMaxCpuMhz() + ".");
+                return 0;
+            }
+
+            int? ac = null, dc = null;
+            for (int i = 1; i < args.Length; i++)
+            {
+                string a = args[i];
+                int v;
+                if (a.StartsWith("--ac=", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (!TryParseMaxClockArg(a.Substring(5), out v))
+                    {
+                        Console.Error.WriteLine("ERROR: --ac must be 1000..5900 (MHz) or off.");
+                        return 2;
+                    }
+                    ac = v;
+                }
+                else if (a.StartsWith("--dc=", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (!TryParseMaxClockArg(a.Substring(5), out v))
+                    {
+                        Console.Error.WriteLine("ERROR: --dc must be 1000..5900 (MHz) or off.");
+                        return 2;
+                    }
+                    dc = v;
+                }
+                else if (!a.StartsWith("-", StringComparison.Ordinal) && args.Length == 2)
+                {
+                    if (!TryParseMaxClockArg(a, out v))
+                    {
+                        Console.Error.WriteLine("ERROR: --maxclock value must be 1000..5900 (MHz) or off.");
+                        return 2;
+                    }
+                    ac = dc = v;
+                }
+                else
+                {
+                    Console.Error.WriteLine("ERROR: Unrecognized --maxclock option '" + a + "'. Use: --maxclock [<1000..5900|off>] [--ac=...] [--dc=...]");
+                    return 2;
+                }
+            }
+
+            if (!SystemTuning.SetMaxCpuMhz(ac, dc))
+            {
+                Console.Error.WriteLine("ERROR: Failed to set Windows Max CPU clock (PROCFREQMAX).");
+                return 1;
+            }
+            Console.WriteLine("Max CPU clock set: " + SystemTuning.DescribeMaxCpuMhz() + ".");
+            return 0;
         }
     }
 }
