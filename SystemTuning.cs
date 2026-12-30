@@ -95,7 +95,9 @@ namespace MHelper.Hardware
         // SteelSeries ALC front lightbar (1038:114B; stores nothing):
         public bool LightbarOn = true;
         public bool LightbarSync = true;                       // follow keyboard colour + brightness
+        public LightbarPattern LightbarPattern = LightbarPattern.Solid;
         public int LightbarColorRgb = 0xE11D48;
+        public int LightbarColor2Rgb = 0x3B82F6;               // right-end colour for Gradient pattern
         public int LightbarBrightnessPct = 100;
         public bool LightbarReapply;                           // set once the user applied lightbar lighting from M-Helper
     }
@@ -228,7 +230,9 @@ namespace MHelper.Hardware
         private Dictionary<byte, int> _rgbKeyColors = new Dictionary<byte, int>();
         private bool _lightbarOn = true;
         private bool _lightbarSync = true;
+        private LightbarPattern _lightbarPattern = LightbarPattern.Solid;
         private int _lightbarColor = 0xE11D48;
+        private int _lightbarColor2 = 0x3B82F6;
         private int _lightbarBrightness = 100;
         private bool _lightbarReapply;
         private bool _uiLargeText;
@@ -804,7 +808,9 @@ namespace MHelper.Hardware
                     KeyColors = new Dictionary<byte, int>(_rgbKeyColors),
                     LightbarOn = _lightbarOn,
                     LightbarSync = _lightbarSync,
+                    LightbarPattern = _lightbarPattern,
                     LightbarColorRgb = _lightbarColor,
+                    LightbarColor2Rgb = _lightbarColor2,
                     LightbarBrightnessPct = _lightbarBrightness,
                     LightbarReapply = _lightbarReapply
                 };
@@ -925,6 +931,19 @@ namespace MHelper.Hardware
                 _lightbarOn = on;
                 _lightbarSync = sync;
                 _lightbarColor = colorRgb & 0xFFFFFF;
+                _lightbarBrightness = Math.Max(0, Math.Min(100, brightnessPct));
+            }
+        }
+
+        public void UpdateLightbarPreferences(bool on, bool sync, LightbarPattern pattern, int colorRgb, int color2Rgb, int brightnessPct)
+        {
+            lock (_gate)
+            {
+                _lightbarOn = on;
+                _lightbarSync = sync;
+                _lightbarPattern = pattern;
+                _lightbarColor = colorRgb & 0xFFFFFF;
+                _lightbarColor2 = color2Rgb & 0xFFFFFF;
                 _lightbarBrightness = Math.Max(0, Math.Min(100, brightnessPct));
             }
         }
@@ -1627,9 +1646,18 @@ namespace MHelper.Hardware
                 case "RgbSteelSeriesReapply": if (bool.TryParse(v, out bv)) s._rgbSteelSeriesReapply = bv; break;
                 case "LightbarOn": if (bool.TryParse(v, out bv)) s._lightbarOn = bv; break;
                 case "LightbarSync": if (bool.TryParse(v, out bv)) s._lightbarSync = bv; break;
+                case "LightbarPattern":
+                    LightbarPattern lp;
+                    if (Enum.TryParse(v, true, out lp) && Enum.IsDefined(typeof(LightbarPattern), lp))
+                        s._lightbarPattern = lp;
+                    break;
                 case "LightbarColor":
                     if (int.TryParse(v.TrimStart('#'), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out iv))
                         s._lightbarColor = iv & 0xFFFFFF;
+                    break;
+                case "LightbarColor2":
+                    if (int.TryParse(v.TrimStart('#'), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out iv))
+                        s._lightbarColor2 = iv & 0xFFFFFF;
                     break;
                 case "LightbarBrightness":
                     if (TryParseIniInt(v, out iv))
@@ -1763,7 +1791,9 @@ namespace MHelper.Hardware
             sb.AppendLine("RgbSteelSeriesReapply=" + _rgbSteelSeriesReapply);
             sb.AppendLine("LightbarOn=" + _lightbarOn);
             sb.AppendLine("LightbarSync=" + _lightbarSync);
+            sb.AppendLine("LightbarPattern=" + _lightbarPattern);
             sb.AppendLine("LightbarColor=" + _lightbarColor.ToString("X6", CultureInfo.InvariantCulture));
+            sb.AppendLine("LightbarColor2=" + _lightbarColor2.ToString("X6", CultureInfo.InvariantCulture));
             sb.AppendLine("LightbarBrightness=" + IniInt(_lightbarBrightness));
             sb.AppendLine("LightbarReapply=" + _lightbarReapply);
             {

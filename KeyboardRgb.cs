@@ -29,6 +29,13 @@ namespace MHelper.Hardware
         SteelSeriesKlc = 2
     }
 
+    public enum LightbarPattern
+    {
+        Solid = 0,
+        Gradient = 1,
+        Rainbow = 2
+    }
+
     /// <summary>
     /// Native, driver-free USB HID controller for MSI Mystic Light laptop keyboards
     /// (e.g. 0DB0:1605 MysticLight MS-1605, MS-1603, MS-1565, MS-1801).
@@ -432,6 +439,8 @@ namespace MHelper.Hardware
         public const ushort TouchpadLightPid = 0x1169;
         /// <summary>The "lightbar" found is the Titan 18 touchpad light.</summary>
         public bool LightbarIsTouchpad { get { return HasLightbar && LightbarProductId == TouchpadLightPid; } }
+        /// <summary>True when the detected ALC strip has multiple individually addressable front-bar LEDs (e.g. 53-LED Matrix Lightbar).</summary>
+        public bool LightbarSupportsMultiColor { get { return HasLightbar && !LightbarIsTouchpad && LightbarLedCount > 1; } }
 
         private static readonly AlcSpec[] KnownAlcSpecs =
         {
@@ -494,6 +503,73 @@ namespace MHelper.Hardware
             return buf;
         }
 
+        /// <summary>SteelSeries ALC lightbar 525-byte feature report with one colour per LED (0..N-1 left to right). Pure (no hardware access).</summary>
+        public static byte[] BuildAlcReport(byte headerCount, Color[] ledColors, byte filler)
+        {
+            var buf = new byte[KlcFeatureLen];
+            buf[0] = 0x00;
+            buf[1] = 0x0C; buf[2] = 0x00; buf[3] = headerCount; buf[4] = 0x00;
+            int maxSlots = (KlcFeatureLen - 5) / 4;
+            for (int i = 0; i < maxSlots; i++) buf[5 + i * 4] = filler;
+            if (ledColors == null) return buf;
+            int n = Math.Max(0, Math.Min(ledColors.Length, maxSlots));
+            for (int i = 0; i < n; i++)
+            {
+                int o = 5 + i * 4;
+                Color c = ledColors[i];
+                buf[o] = (byte)i; buf[o + 1] = c.R; buf[o + 2] = c.G; buf[o + 3] = c.B;
+            }
+            return buf;
+        }
+
+        /// <summary>Compute uncalibrated per-LED RGB colours (left to right) for a static ALC lightbar pattern. Pure.</summary>
+        public static Color[] BuildAlcPatternColors(LightbarPattern pattern, Color startColor, Color endColor, int ledCount)
+        {
+            int n = Math.Max(0, ledCount);
+            var cols = new Color[n];
+            if (n == 0) return cols;
+            for (int i = 0; i < n; i++)
+            {
+                if (pattern == LightbarPattern.Gradient && n > 1)
+                {
+                    double t = i / (double)(n - 1);
+                    int r = (int)Math.Round(startColor.R + (endColor.R - startColor.R) * t);
+                    int g = (int)Math.Round(startColor.G + (endColor.G - startColor.G) * t);
+                    int b = (int)Math.Round(startColor.B + (endColor.B - startColor.B) * t);
+                    cols[i] = Color.FromArgb(Math.Max(0, Math.Min(255, r)), Math.Max(0, Math.Min(255, g)), Math.Max(0, Math.Min(255, b)));
+                }
+                else if (pattern == LightbarPattern.Rainbow)
+                {
+                    double hue = (360.0 * i) / n;
+                    cols[i] = HsvToRgb(hue, 1.0, 1.0);
+                }
+                else
+                {
+                    cols[i] = startColor;
+                }
+            }
+            return cols;
+        }
+
+        private static Color HsvToRgb(double hueDeg, double sat, double val)
+        {
+            double h = ((hueDeg % 360.0) + 360.0) % 360.0;
+            double c = val * sat;
+            double x = c * (1.0 - Math.Abs((h / 60.0) % 2.0 - 1.0));
+            double m = val - c;
+            double r1, g1, b1;
+            if (h < 60.0) { r1 = c; g1 = x; b1 = 0; }
+            else if (h < 120.0) { r1 = x; g1 = c; b1 = 0; }
+            else if (h < 180.0) { r1 = 0; g1 = c; b1 = x; }
+            else if (h < 240.0) { r1 = 0; g1 = x; b1 = c; }
+            else if (h < 300.0) { r1 = x; g1 = 0; b1 = c; }
+            else { r1 = c; g1 = 0; b1 = x; }
+            return Color.FromArgb(
+                Math.Max(0, Math.Min(255, (int)Math.Round((r1 + m) * 255.0))),
+                Math.Max(0, Math.Min(255, (int)Math.Round((g1 + m) * 255.0))),
+                Math.Max(0, Math.Min(255, (int)Math.Round((b1 + m) * 255.0))));
+        }
+
         private static void MapAlcColor(Color color, double brightnessFactor, AlcSpec spec, out byte outR, out byte outG, out byte outB)
         {
             outR = outG = outB = 0;
@@ -518,16 +594,41 @@ namespace MHelper.Hardware
 
         public bool ApplyLightbar(bool on, Color color, int brightnessPct, out string error)
         {
+            return ApplyLightbar(on, LightbarPattern.Solid, color, color, brightnessPct, out error);
+        }
+
+        public bool ApplyLightbar(bool on, LightbarPattern pattern, Color color1, Color color2, int brightnessPct, out string error)
+        {
             if (_lightbarSpec == null)
             {
                 error = L.T("No supported SteelSeries ALC lightbar detected.");
                 return false;
             }
             int bright = Math.Max(0, Math.Min(100, brightnessPct));
-            byte r = 0, g = 0, b = 0;
-            if (on && bright > 0)
-                MapAlcColor(color, bright / 100.0, _lightbarSpec, out r, out g, out b);
-            byte[] buf = BuildAlcReport(_lightbarSpec.HeaderCount, _lightbarSpec.LedCount, r, g, b, _lightbarSpec.Filler);
+            byte[] buf;
+            if (!on || bright <= 0)
+            {
+                buf = BuildAlcReport(_lightbarSpec.HeaderCount, _lightbarSpec.LedCount, 0, 0, 0, _lightbarSpec.Filler);
+            }
+            else if (pattern == LightbarPattern.Solid || !LightbarSupportsMultiColor)
+            {
+                byte r, g, b;
+                MapAlcColor(color1, bright / 100.0, _lightbarSpec, out r, out g, out b);
+                buf = BuildAlcReport(_lightbarSpec.HeaderCount, _lightbarSpec.LedCount, r, g, b, _lightbarSpec.Filler);
+            }
+            else
+            {
+                Color[] raw = BuildAlcPatternColors(pattern, color1, color2, _lightbarSpec.LedCount);
+                var mapped = new Color[raw.Length];
+                double factor = bright / 100.0;
+                for (int i = 0; i < raw.Length; i++)
+                {
+                    byte r, g, b;
+                    MapAlcColor(raw[i], factor, _lightbarSpec, out r, out g, out b);
+                    mapped[i] = Color.FromArgb(r, g, b);
+                }
+                buf = BuildAlcReport(_lightbarSpec.HeaderCount, mapped, _lightbarSpec.Filler);
+            }
             return RunHidSessionOnPath(_lightbarPath, L.T("No supported SteelSeries ALC lightbar detected."),
                 h => HidD_SetFeature(h, buf, buf.Length), out error);
         }

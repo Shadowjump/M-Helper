@@ -6,6 +6,19 @@ English in every language (missing keys fall back to English). The key is the En
 To finish one: add `"<English>": "<translation>"` to each of the 13 files in `lang/`, then run
 `tools/validate.py` (in `D:\AI Cloud Drive\Claude\Random\m-helper-i18n\tools`) and delete the row here.
 
+## Open (Front Lightbar: Gradient / Rainbow patterns)
+
+| Key (English) | Where | Context |
+|---|---|---|
+| `Gradient` | `KeyboardRgbForm.cs`, Front Lightbar button & state | Static two-colour left-to-right blend across the front lightbar. |
+| `End:` | `KeyboardRgbForm.cs`, Front Lightbar label | Short label before the right-end gradient colour swatch. |
+| `Smooth blend from the chosen colour on the left to the end colour on the right.` | `KeyboardRgbForm.cs`, tooltip | Tooltip on the Gradient button in the Front Lightbar card. |
+| `Full rainbow spectrum across all segments of the front lightbar.` | `KeyboardRgbForm.cs`, tooltip | Tooltip on the Rainbow button in the Front Lightbar card. |
+| `Right-end colour for the gradient. Click to choose.` | `KeyboardRgbForm.cs`, tooltip | Tooltip on the right-end colour swatch button. |
+| `Preview of the front lightbar from left to right.` | `KeyboardRgbForm.cs`, tooltip | Tooltip on the live colour preview bar inside the Front Lightbar card. |
+| `Lightbar set to gradient ({0}% brightness).` | `KeyboardRgbForm.cs`, status | Status line after applying a gradient to the front lightbar. `{0}` = percent. |
+| `Lightbar set to rainbow ({0}% brightness).` | `KeyboardRgbForm.cs`, status | Status line after applying a rainbow to the front lightbar. `{0}` = percent. |
+
 ## Open (not released yet: desktop overlay, RAM row)
 
 | Key (English) | Where | Context |

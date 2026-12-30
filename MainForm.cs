@@ -1360,11 +1360,13 @@ namespace MHelper
                         bool barOn = cur.LightbarSync ? (cur.Mode != KeyboardRgbMode.Off && cur.BrightnessPct > 0) : cur.LightbarOn;
                         int barRgb = cur.LightbarSync ? cur.ColorRgb : cur.LightbarColorRgb;
                         int barBright = cur.LightbarSync ? cur.BrightnessPct : cur.LightbarBrightnessPct;
+                        LightbarPattern barPat = cur.LightbarSync ? LightbarPattern.Solid : cur.LightbarPattern;
                         Color barCol = Color.FromArgb((barRgb >> 16) & 0xFF, (barRgb >> 8) & 0xFF, barRgb & 0xFF);
+                        Color barCol2 = Color.FromArgb((cur.LightbarColor2Rgb >> 16) & 0xFF, (cur.LightbarColor2Rgb >> 8) & 0xFF, cur.LightbarColor2Rgb & 0xFF);
                         for (int attempt = 0; attempt < 4 && !IsDisposed; attempt++)
                         {
                             string ignored;
-                            if (_rgb.ApplyLightbar(barOn, barCol, barBright, out ignored)) break;
+                            if (_rgb.ApplyLightbar(barOn, barPat, barCol, barCol2, barBright, out ignored)) break;
                             Thread.Sleep(2000);
                         }
                     }

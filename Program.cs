@@ -171,7 +171,7 @@ namespace MHelper
             writer.WriteLine("  M-Helper.exe --fancurve [<saved curve name>]         Switch to a saved fan curve (no name = list them)");
             writer.WriteLine("  M-Helper.exe --rgb <off|static|breath|cycle|wave> [--color=#RRGGBB] [--brightness=0..100] [--speed=slow|medium|fast|0..100]");
             writer.WriteLine("  M-Helper.exe --kbdlight [<off|low|medium|high>]      Single-colour keyboard backlight (no level = show it)");
-            writer.WriteLine("  M-Helper.exe --lightbar <off|static> [--color=#RRGGBB] [--brightness=0..100]");
+            writer.WriteLine("  M-Helper.exe --lightbar <off|static|gradient|rainbow> [--color=#RRGGBB] [--color2=#RRGGBB] [--brightness=0..100]");
             writer.WriteLine("  M-Helper.exe --ryzen [--co=-30..0] [--tdp=15..115] [--temp=65..95]");
             writer.WriteLine("      (Stealth A16 AI+: --co down to -40)");
             writer.WriteLine("  M-Helper.exe --intel [--pl1=15..175] [--pl2=15..200] [--temp=65..105] [--uv=-125..0] [--uv-cache=-125..0]");
@@ -729,21 +729,25 @@ namespace MHelper
         {
             if (args.Length < 2)
             {
-                Console.Error.WriteLine("ERROR: --lightbar requires mode: off | static");
+                Console.Error.WriteLine("ERROR: --lightbar requires mode: off | static | gradient | rainbow");
                 return 2;
             }
 
             bool on;
+            LightbarPattern pattern = LightbarPattern.Solid;
             switch (args[1].ToLowerInvariant())
             {
                 case "off": on = false; break;
-                case "static": on = true; break;
+                case "static": on = true; pattern = LightbarPattern.Solid; break;
+                case "gradient": on = true; pattern = LightbarPattern.Gradient; break;
+                case "rainbow": on = true; pattern = LightbarPattern.Rainbow; break;
                 default:
-                    Console.Error.WriteLine("ERROR: Unknown --lightbar mode '" + args[1] + "'. Use: off | static");
+                    Console.Error.WriteLine("ERROR: Unknown --lightbar mode '" + args[1] + "'. Use: off | static | gradient | rainbow");
                     return 2;
             }
 
             Color color = Color.FromArgb(0xE1, 0x1D, 0x48);
+            Color color2 = Color.FromArgb(0x3B, 0x82, 0xF6);
             int brightness = 100;
 
             for (int i = 2; i < args.Length; i++)
@@ -759,6 +763,17 @@ namespace MHelper
                         return 2;
                     }
                     color = Color.FromArgb((rgbInt >> 16) & 0xFF, (rgbInt >> 8) & 0xFF, rgbInt & 0xFF);
+                }
+                else if (a.StartsWith("--color2=", StringComparison.OrdinalIgnoreCase))
+                {
+                    string hex = a.Substring(9).TrimStart('#');
+                    int rgbInt;
+                    if (hex.Length != 6 || !int.TryParse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out rgbInt))
+                    {
+                        Console.Error.WriteLine("ERROR: --color2 must be a 6-digit hex code like #3B82F6.");
+                        return 2;
+                    }
+                    color2 = Color.FromArgb((rgbInt >> 16) & 0xFF, (rgbInt >> 8) & 0xFF, rgbInt & 0xFF);
                 }
                 else if (a.StartsWith("--brightness=", StringComparison.OrdinalIgnoreCase))
                 {
@@ -782,13 +797,22 @@ namespace MHelper
                     Console.Error.WriteLine("ERROR: No supported SteelSeries ALC lightbar or touchpad light detected (1038:114B / 1169).");
                     return 1;
                 }
+                if (on && pattern != LightbarPattern.Solid && !rgb.LightbarSupportsMultiColor)
+                {
+                    Console.Error.WriteLine("ERROR: Multi-colour patterns (gradient / rainbow) are not supported on " + rgb.LightbarDeviceName + ".");
+                    return 2;
+                }
                 string err;
-                if (!rgb.ApplyLightbar(on, color, brightness, out err))
+                if (!rgb.ApplyLightbar(on, pattern, color, color2, brightness, out err))
                 {
                     Console.Error.WriteLine("ERROR: " + err);
                     return 1;
                 }
-                Console.WriteLine("Lightbar applied: {0} ({1}% brightness) on {2}.", on && brightness > 0 ? "Static" : "Off", brightness, rgb.LightbarDeviceName);
+                string label = !on || brightness <= 0 ? "Off"
+                    : pattern == LightbarPattern.Gradient ? "Gradient"
+                    : pattern == LightbarPattern.Rainbow ? "Rainbow"
+                    : "Static";
+                Console.WriteLine("Lightbar applied: {0} ({1}% brightness) on {2}.", label, brightness, rgb.LightbarDeviceName);
                 return 0;
             }
         }
