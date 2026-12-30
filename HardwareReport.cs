@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -338,6 +339,104 @@ namespace MHelper
         public static void SaveToPath(string path, MsiAcpi acpi, string acpiError, RyzenSmuController smu, IntelMsrController intel, KeyboardRgbController rgb)
         {
             File.WriteAllText(path, Build(acpi, acpiError, smu, intel, rgb), new UTF8Encoding(false));
+        }
+
+        /// <summary>
+        /// Test build (#6): runs the report's reads one at a time with pauses, while Windows' own energy meter logs the CPU
+        /// package power twice a second. Shows which read makes the power drop. Read-only, like the report.
+        /// </summary>
+        public static void PowerTrace(string path)
+        {
+            const int BaseSec = 10, AfterSec = 20;
+            var log = new StringBuilder();
+            var gate = new object();
+            Stopwatch clock = Stopwatch.StartNew();
+            var samples = new List<KeyValuePair<double, double>>();
+            bool stop = false;
+            var meter = new OvlCpuMeter();
+            var th = new System.Threading.Thread(delegate()
+            {
+                while (!System.Threading.Volatile.Read(ref stop))
+                {
+                    System.Threading.Thread.Sleep(500);
+                    meter.Read();
+                    double? p = meter.PowerW;
+                    if (p.HasValue) lock (gate) samples.Add(new KeyValuePair<double, double>(clock.Elapsed.TotalSeconds, p.Value));
+                }
+            }) { IsBackground = true };
+            th.Start();
+
+            MsiAcpi acpi = null; string acpiErr = null;
+            RyzenSmuController smu = null; IntelMsrController intel = null; KeyboardRgbController rgb = null;
+            var steps = new List<KeyValuePair<string, Action>>();
+            Action<string, Action> add = (n, a) => steps.Add(new KeyValuePair<string, Action>(n, a));
+            add("nothing (control)", () => { });
+            add("open MSI ACPI (EC)", () => { acpi = MsiAcpi.TryOpen(out acpiErr); });
+            add("open CPU + keyboard classes", () => { smu = new RyzenSmuController(); intel = new IntelMsrController(); rgb = new KeyboardRgbController(); });
+            add("Windows WMI system queries", () =>
+            {
+                QueryFirst("SELECT Model FROM Win32_ComputerSystem", "Model");
+                QueryFirst("SELECT Product FROM Win32_BaseBoard", "Product");
+                QueryFirst("SELECT SMBIOSBIOSVersion FROM Win32_BIOS", "SMBIOSBIOSVersion");
+                QueryFirst("SELECT Name FROM Win32_Processor", "Name");
+                QueryFirst("SELECT Name FROM Win32_VideoController", "Name");
+                QueryFirst("SELECT Caption FROM Win32_OperatingSystem", "Caption");
+            });
+            add("EC status snapshot", () => { if (acpi != null) acpi.ReadSnapshot(); });
+            add("GPU mode firmware variable", () => { string e; FirmwareGpuSwitch.Read(out e); uint at; FirmwareGpuSwitch.ReadRaw(out at, out e); });
+            add("Intel MSR limits (0x606 0x610 0x614 0x1A2)", () => { if (intel != null && intel.IsCpuSupported) intel.ReadDiagnostics(); });
+            add("Intel MMIO limits (0x59A0)", () => { double a, c; bool x, y; ulong r; string e; if (intel != null && intel.IsCpuSupported) intel.TryReadMmioPowerLimits(out a, out x, out c, out y, out r, out e); });
+            add("Intel voltage offset (0x150)", () => { int a, c; string e; if (intel != null && intel.IsCpuSupported) intel.TryReadVoltageOffsets(out a, out c, out e); });
+            add("Intel power + limit reasons (0x611 0x64F)", () => { double a; uint r; if (intel != null && intel.IsCpuSupported) { intel.TryReadLivePower(out a, out r); System.Threading.Thread.Sleep(1000); intel.TryReadLivePower(out a, out r); } });
+            add("MSI / SteelSeries USB devices", () => { using (var sw = new StringWriter()) WriteMsiDevices(sw); });
+            add("EC dump (256 bytes)", () => { if (acpi != null) acpi.DumpEcReadOnly(); });
+            add("the whole report", () => Build(acpi, acpiErr, smu, intel, rgb));
+
+            log.AppendLine("M-Helper report power trace v" + Assembly.GetExecutingAssembly().GetName().Version + " (read-only)");
+            log.AppendLine("CPU: " + QueryFirst("SELECT Name FROM Win32_Processor", "Name"));
+            log.AppendLine();
+            log.AppendLine("before = mean W in the 5 s before the read, lowest = lowest 2 s mean in the " + AfterSec + " s after it");
+            log.AppendLine();
+            var marks = new List<string>();
+            System.Threading.Thread.Sleep(BaseSec * 1000);
+            foreach (KeyValuePair<string, Action> st in steps)
+            {
+                double t0 = clock.Elapsed.TotalSeconds;
+                string err = "";
+                try { st.Value(); } catch (Exception ex) { err = " | " + ex.GetType().Name + ": " + ex.Message; }
+                double t1 = clock.Elapsed.TotalSeconds;
+                System.Threading.Thread.Sleep(AfterSec * 1000);
+                List<KeyValuePair<double, double>> s;
+                lock (gate) s = new List<KeyValuePair<double, double>>(samples);
+                double sum = 0; int n = 0; double low = double.MaxValue, lowAt = 0;
+                foreach (var p in s) if (p.Key >= t0 - 5 && p.Key < t0) { sum += p.Value; n++; }
+                for (int i = 0; i + 3 < s.Count; i++)
+                    if (s[i].Key >= t0)
+                    {
+                        double m = (s[i].Value + s[i + 1].Value + s[i + 2].Value + s[i + 3].Value) / 4;
+                        if (m < low) { low = m; lowAt = s[i].Key - t0; }
+                    }
+                string line = string.Format(CultureInfo.InvariantCulture, "{0,-44} before {1,6:F1} W | lowest {2,6:F1} W at +{3:F1} s | took {4:F2} s{5}",
+                    st.Key, n > 0 ? sum / n : 0, low == double.MaxValue ? 0 : low, lowAt, t1 - t0, err);
+                Console.WriteLine(line);
+                log.AppendLine(line);
+                marks.Add(string.Format(CultureInfo.InvariantCulture, "{0:F1} s: {1}", t0, st.Key));
+            }
+            System.Threading.Volatile.Write(ref stop, true);
+            th.Join(2000);
+            meter.Close();
+            log.AppendLine();
+            log.AppendLine("Reads started at:");
+            foreach (string m in marks) log.AppendLine("  " + m);
+            log.AppendLine();
+            log.AppendLine("Power log (s: W):");
+            foreach (var p in samples) log.AppendLine(string.Format(CultureInfo.InvariantCulture, "  {0:F1}: {1:F1}", p.Key, p.Value));
+            if (samples.Count == 0) log.AppendLine("  none: Windows' energy meter counter gives no value on this PC");
+            File.WriteAllText(path, log.ToString(), new UTF8Encoding(false));
+            if (rgb != null) rgb.Dispose();
+            if (intel != null) intel.Dispose();
+            if (smu != null) smu.Dispose();
+            if (acpi != null) acpi.Dispose();
         }
 
         private static void WriteIntelDiagnostics(TextWriter w, IntelMsrController intel)

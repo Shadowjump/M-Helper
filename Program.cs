@@ -318,6 +318,15 @@ namespace MHelper
                 return RunLightbarCli(args);
             }
 
+            if (cmd == "--report-power")   // test build (#6)
+            {
+                string outPath = args.Length > 1 ? args[1] : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop), "M-Helper-power-trace.txt");
+                Console.WriteLine("Running about 5 minutes. Keep the CPU load running.");
+                HardwareReport.PowerTrace(outPath);
+                Console.WriteLine("Saved to " + Path.GetFullPath(outPath));
+                return 0;
+            }
+
             string err;
             using (MsiAcpi acpi = MsiAcpi.TryOpen(out err))
             using (var smu = new RyzenSmuController())
