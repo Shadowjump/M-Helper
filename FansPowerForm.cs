@@ -1353,7 +1353,7 @@ namespace MHelper
                 TempEnabled = _chkTemp.Checked, TempLimitC = _sldTemp.Value,
                 AutoApplyOnStartup = _chkAutoApply.Checked
             };
-            if (!undoTdp) { SaveRyzenApply(set, SendRyzen(co, tdp, temp), false, true, undoTemp)(); return; }
+            if (!undoTdp) { SaveRyzenApply(set, SendRyzen(co, tdp, temp), false, true, undoCo, undoTemp)(); return; }
 
             // The power limit has no normal value to send: a mode round trip makes the firmware send its own again. Done
             // first, so the firmware's mode change can't overwrite the CO / temperature limit. In the background: it takes ~2 s.
@@ -1375,7 +1375,7 @@ namespace MHelper
                     res = SendRyzen(co, tdp, temp);
                 }
                 catch (Exception ex) { res = new RyzenApplyResult { Ok = false, Summary = ex.Message }; }
-                Action show = SaveRyzenApply(set, res, true, cycled, undoTemp);   // also when the window was closed meanwhile
+                Action show = SaveRyzenApply(set, res, true, cycled, undoCo, undoTemp);   // also when the window was closed meanwhile
                 try
                 {
                     if (!IsDisposed && IsHandleCreated)
@@ -1394,8 +1394,11 @@ namespace MHelper
 
         // set: the boxes and sliders as they were when Apply was pressed. Saves on any thread; the returned action shows the
         // result (UI thread).
-        private Action SaveRyzenApply(RyzenSnapshotSettings set, RyzenApplyResult res, bool undoTdp, bool cycled, bool undoTemp)
+        private Action SaveRyzenApply(RyzenSnapshotSettings set, RyzenApplyResult res, bool undoTdp, bool cycled, bool undoCo, bool undoTemp)
         {
+            // Nothing reached the CPU (another tool was using it, driver not ready): what was unticked is still on there.
+            // Saved as still on, so the next Apply sends the normal value again.
+            bool notSent = !res.Ok && !res.AnythingApplied;
             bool anyOn = set.CoEnabled || set.TdpEnabled || set.TempEnabled;
             if (undoTdp)
             {
@@ -1413,9 +1416,9 @@ namespace MHelper
             bool enableAuto = set.AutoApplyOnStartup && res.Ok && anyOn;
             _settings.UpdateRyzenPreferences(
                 enableAuto,
-                set.CoEnabled, set.CoAllCore,
+                set.CoEnabled || (undoCo && notSent), set.CoAllCore,
                 set.TdpEnabled, set.TdpWatts,
-                set.TempEnabled, set.TempLimitC);
+                set.TempEnabled || (undoTemp && notSent), set.TempLimitC);
 
             string saveErr;
             bool saved = _settings.Save(out saveErr);

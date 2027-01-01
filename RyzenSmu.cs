@@ -112,6 +112,13 @@ namespace MHelper.Hardware
         /// <summary>Deepest all-core Curve Optimizer the UI / CLI allow for this CPU.</summary>
         public int MinCoForCpu { get { return _cpuKind == RyzenCpuKind.StrixPoint ? StrixMinCo : MinCo; } }
 
+        /// <summary>
+        /// Saved values this CPU accepts: settings that came from another laptop can be outside its range, and ApplyTuning
+        /// then refuses everything, the other limits too.
+        /// </summary>
+        public int ClampCo(int co) { return Math.Max(MinCoForCpu, Math.Min(MaxCo, co)); }
+        public int ClampTdp(int watts) { return Math.Max(MinTdpW, Math.Min(MaxTdpForCpu, watts)); }
+
         /// <summary>Highest TDP the UI / CLI allow for this CPU.</summary>
         public int MaxTdpForCpu { get { return _cpuKind == RyzenCpuKind.StrixPoint ? StrixMaxTdpW : MaxTdpW; } }
 

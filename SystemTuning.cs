@@ -2005,6 +2005,8 @@ namespace MHelper.Hardware
         {
             if (smu == null)
                 return new RyzenApplyResult { Ok = false, Summary = L.T("SMU controller unavailable.") };
+            if (co.HasValue) co = smu.ClampCo(co.Value);
+            if (tdp.HasValue) tdp = smu.ClampTdp(tdp.Value);
 
             string saveErr;
             bool wasPending;

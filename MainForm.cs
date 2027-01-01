@@ -1569,6 +1569,13 @@ namespace MHelper
                     string saveErr;
                     _settings.Save(out saveErr);
                     if (_rgbLive != null) _rgbLive.Update();
+                    if (_rgb != null && _rgb.HasLightbar && cur.LightbarReapply && cur.LightbarSync)   // a matched lightbar follows
+                    {
+                        KeyboardRgbSettings now = _settings.GetRgbSettings();
+                        bool lit = now.Mode != KeyboardRgbMode.Off && now.BrightnessPct > 0;
+                        string barErr;
+                        _rgb.ApplyLightbar(lit, Color.FromArgb((now.ColorRgb >> 16) & 0xFF, (now.ColorRgb >> 8) & 0xFF, now.ColorRgb & 0xFF), now.BrightnessPct, out barErr);
+                    }
                     var rf = _activeModal as KeyboardRgbForm;
                     if (rf != null && !rf.IsDisposed) rf.ReloadLighting();
                 });
@@ -3418,10 +3425,12 @@ namespace MHelper
             }
         }
 
-        private void OnSpeakerMuteChanged(bool muted)
+        private bool OnSpeakerMuteChanged(bool muted)
         {
-            if (SystemTuning.IsMsiHotkeyServiceRunning()) return;   // MSI Center owns the LED then
-            if (_acpi.SetSpeakerMuteLed(muted)) _speakerLedLit = muted;
+            if (SystemTuning.IsMsiHotkeyServiceRunning()) return false;   // MSI Center owns the LED then
+            if (!_acpi.SetSpeakerMuteLed(muted)) return false;
+            _speakerLedLit = muted;
+            return true;
         }
 
         // EC 0x2C bit 1 = mic LED is confirmed on these EC firmwares; elsewhere the user opts in.

@@ -353,8 +353,16 @@ namespace MHelper
                     {
                         // The everyday limits, and the laptop's own where the game had one and they don't.
                         if (!_windowsEnding && _intel != null && _intel.IsCpuSupported) _settings.ApplyIntelSettings(_intel, false);
-                        if (before.Co && !now.Co && _smu != null && _smu.IsCpuSupported) _smu.ApplyTuning(0, null, null);
-                        if (before.RyzenTemp && !now.RyzenTemp && _smu != null && _smu.IsCpuSupported) _smu.ApplyTuning(null, null, _smu.StockTempC);
+                        if (_smu != null && _smu.IsCpuSupported)
+                        {
+                            RyzenSnapshotSettings r = _settings.GetSnapshot();
+                            // It crashed the PC: not sent again until the user presses Apply. Windows ending: only the undo.
+                            if (_windowsEnding || _settings.CpuTuneHeld) r.CoEnabled = r.TdpEnabled = r.TempEnabled = false;
+                            int? co = r.CoEnabled ? (int?)_smu.ClampCo(r.CoAllCore) : (before.Co && !now.Co ? (int?)0 : null);
+                            int? tdp = r.TdpEnabled ? (int?)_smu.ClampTdp(r.TdpWatts) : null;
+                            int? temp = r.TempEnabled ? (int?)r.TempLimitC : (before.RyzenTemp && !now.RyzenTemp ? (int?)_smu.StockTempC : null);
+                            if (co.HasValue || tdp.HasValue || temp.HasValue) _smu.ApplyTuning(co, tdp, temp);
+                        }
                     }
                 }
             }

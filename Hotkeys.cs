@@ -407,12 +407,12 @@ namespace MHelper
                 public int OnNotify(IntPtr data) { try { _wake.Set(); } catch { } return 0; }
             }
 
-            private readonly Action<bool> _changed;   // on the watch thread
+            private readonly Func<bool, bool> _changed;   // on the watch thread; false = not shown, ask again in 3 s
             private readonly System.Threading.AutoResetEvent _wake = new System.Threading.AutoResetEvent(false);
             private readonly System.Threading.Thread _thread;
             private volatile bool _stop, _resend;
 
-            public SpeakerWatch(Action<bool> changed)
+            public SpeakerWatch(Func<bool, bool> changed)
             {
                 _changed = changed;
                 _thread = new System.Threading.Thread(Run) { IsBackground = true, Name = "M-Helper speaker mute" };
@@ -464,7 +464,7 @@ namespace MHelper
                             if (vol != null && vol.GetMute(out muted) != 0) { Release(ref vol, cbPtr); muted = false; }
                             bool again = _resend;
                             _resend = false;
-                            if (!_stop && (again || last != muted)) { last = muted; _changed(muted); }
+                            if (!_stop && (again || last != muted)) last = _changed(muted) ? (bool?)muted : null;
                         }
                         catch { Release(ref vol, cbPtr); id = null; }
                         _wake.WaitOne(3000);

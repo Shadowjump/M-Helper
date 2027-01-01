@@ -440,7 +440,7 @@ namespace MHelper
                     return 0;
                 }
 
-                if (acpi == null)
+                if (acpi == null && cmd != "--ryzen")   // the CPU limits don't go through MSI's interface
                 {
                     Console.Error.WriteLine("ERROR: " + err);
                     return 1;

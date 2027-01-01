@@ -458,11 +458,15 @@ namespace MHelper
         private const int ResumeEcMs = 1500;                     // the EC needs a moment after waking up
         private ShiftMode _shiftAtSleep = ShiftMode.Unknown;     // written and read under _sleepGate
         private PowerLineStatus _acAtSleep = PowerLineStatus.Unknown;
+        private bool _gameAtSleep;                               // a game profile was in use then
 
         private void NoteModeBeforeSleep()
         {
-            // During a game the game profile is re-applied instead (OnResumeGame).
-            bool can = !GameHoldsSettings && _acpi != null && _acpi.CanWrite && _settings.GetCategories().ShowPerformanceModes;
+            // During a game it is the game's mode: without it the firmware's own would stay on and be saved into the game
+            // profile when the game closes. Not in the middle of a profile switch.
+            _gameAtSleep = _game != null && _game.GameActive;
+            bool can = Volatile.Read(ref _switchPending) == 0 && _acpi != null && _acpi.CanWrite
+                && (_gameAtSleep || _settings.GetCategories().ShowPerformanceModes);
             _shiftAtSleep = can ? ReadShiftNow() : ShiftMode.Unknown;
             _acAtSleep = SystemInformation.PowerStatus.PowerLineStatus;
         }
@@ -476,6 +480,7 @@ namespace MHelper
             ShiftMode want = _shiftAtSleep;
             _shiftAtSleep = ShiftMode.Unknown;
             PowerLineStatus acBefore = _acAtSleep;
+            bool game = _gameAtSleep;
             RefreshRateRule.Note("wake, " + SystemInformation.PowerStatus.PowerLineStatus);
             // Keeps the per-mode watcher from taking the firmware's mode for a switch by the user.
             if (want != ShiftMode.Unknown) Interlocked.Exchange(ref MsiAcpi.ModeCycleQuietUntil, DateTime.UtcNow.AddMilliseconds(ResumeEcMs + 3000).Ticks);
@@ -487,10 +492,13 @@ namespace MHelper
                     Thread.Sleep(ResumeEcMs);
                     if (IsDisposed) return;
                     // Same power source: a mode picked by hand stays, as it does without a sleep.
-                    ShiftMode rule = acBefore != PowerLineStatus.Unknown && SystemInformation.PowerStatus.PowerLineStatus != acBefore ? PowerRuleMode() : ShiftMode.Unknown;
+                    // During a game the game's mode wins (ApplyPowerSource catches up afterwards).
+                    ShiftMode rule = !game && acBefore != PowerLineStatus.Unknown && SystemInformation.PowerStatus.PowerLineStatus != acBefore ? PowerRuleMode() : ShiftMode.Unknown;
                     if (rule != ShiftMode.Unknown) want = rule;
                     else if (SystemTuning.IsMsiHotkeyServiceRunning()) want = ShiftMode.Unknown;   // MSI Center sets its own mode
-                    if (want != ShiftMode.Unknown && !GameHoldsSettings && _acpi != null && _acpi.CanWrite)
+                    // The game started or ended meanwhile: that switch sets its own mode.
+                    bool same = game ? _game != null && _game.GameActive && Volatile.Read(ref _switchPending) == 0 : !GameHoldsSettings;
+                    if (want != ShiftMode.Unknown && same && _acpi != null && _acpi.CanWrite)
                     {
                         ShiftMode now = ReadShiftNow();
                         if (now != ShiftMode.Unknown && now != want)
