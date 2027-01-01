@@ -3316,6 +3316,7 @@ namespace MHelper
                     else if (cur.HasValue && cur.Value == (byte)ShiftMode.Extreme) next = ShiftMode.Eco;
                     else next = ShiftMode.Balanced;
                     if (_smu != null) _smu.StopLimitWatch("stopped: performance mode changed by hotkey");
+                    if (_intel != null) _intel.StopLimitWatch("stopped: performance mode changed by hotkey");
                     bool ok = _acpi.SetShiftMode(next);
                     if (ok) RememberShiftMode(next);
                     SetStatus(ok ? L.F("Performance mode set to {0}.", ShiftModeName(next)) : L.T("Failed to set performance mode."), !ok);
@@ -3498,6 +3499,7 @@ namespace MHelper
         {
             if (_acpi == null || !_acpi.CanWrite) return false;
             if (_smu != null) _smu.StopLimitWatch("stopped: performance mode changed in M-Helper");
+            if (_intel != null) _intel.StopLimitWatch("stopped: performance mode changed in M-Helper");
             bool ok = _acpi.SetShiftMode(mode);
             SetStatus(ok ? L.F("Performance mode set to {0}.", ShiftModeName(mode)) : L.T("Failed to set performance mode."), !ok);
             RefreshHardwareStateAsync(false);

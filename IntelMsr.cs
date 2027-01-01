@@ -768,12 +768,17 @@ namespace MHelper.Hardware
             if (!undervoltMv.HasValue && cacheUndervoltMv.HasValue) undervoltMv = cacheUndervoltMv;
             bool nothingAsked = !pl1Watts.HasValue && !pl2Watts.HasValue && !tempLimitC.HasValue && !undervoltMv.HasValue;
             if (nothingAsked && (Baseline == null || !Baseline.AnyOurs))
+            {
+                StopLimitWatch("stopped: Apply with nothing ticked");
                 return new IntelApplyResult { Ok = false, Summary = L.T("Select at least one option (PL1, PL2, Temp or Undervolt) to apply.") };
+            }
 
             lock (_sync)
             {
                 if (_disposed) return new IntelApplyResult { Ok = false, Summary = L.T("Intel MSR controller disposed.") };
                 if (!_isIntelCpu) return new IntelApplyResult { Ok = false, Summary = CpuGuardReason ?? L.T("Non-Intel CPU.") };
+
+                StopWatchLocked(pl1Watts.HasValue || pl2Watts.HasValue ? "replaced by new Apply" : "stopped: power limit unticked");
 
                 string loadErr;
                 if (!EnsureLoadedLocked(out loadErr))
@@ -898,6 +903,8 @@ namespace MHelper.Hardware
                                     if (back1 || (back2 && !pl2Watts.HasValue)) applied.Add(L.T("Power limit: back to the laptop's own"));
                                     plChanged = pl1Watts.HasValue || pl2Watts.HasValue;
                                     if (pl2Watts.HasValue) effectivePl2 = targetPl2;
+                                    if (plChanged)
+                                        StartLimitWatchLocked(pl1Watts.HasValue ? (int?)targetPl1 : null, pl2Watts.HasValue ? (int?)targetPl2 : null, powerUnitW);
                                 }
                                 else
                                 {
@@ -1084,11 +1091,202 @@ namespace MHelper.Hardware
             }
         }
 
+        // ---------------- Intel MSR 0x610 power-limit watch (mirrors Ryzen's limit watch) ----------------
+        // Intel IPF / laptop firmware can raise MSR 0x610 PL1/PL2 back up after an Apply. While a user-asked PL1/PL2 is
+        // active, poll MSR 0x610 once per second and re-enforce ONLY when the firmware raised a limit above what the user
+        // asked for (or disabled the enable bit). A lower limit (battery, Eco, thermal throttle) is never raised.
+        // Stops automatically on mode switch, sleep, new Apply, BIOS lock bit 63, 3 write refusals, or 30 read failures.
+        internal static int WatchPeriodMs = 1000;
+        private const int WatchMaxRefusals = 3;
+        private const int WatchMaxReadFails = 30;
+
+        private sealed class PowerWatch
+        {
+            public int? AskedPl1W;
+            public int? AskedPl2W;
+            public double PowerUnitW;
+            public int Reads;
+            public int Resends;
+            public int LowerIgnored;
+            public int ConsecutiveRefusals;
+            public int ConsecutiveReadFails;
+            public string StopReason;
+            public bool Running;
+        }
+
+        private PowerWatch _watch;
+        private System.Threading.Timer _watchTimer;
+        private int _watchBusy;
+
+        /// <summary>
+        /// Pure watch decision for MSR 0x610: returns true only when firmware raised PL1/PL2 above asked watts (or cleared
+        /// the enable bit). Lower limits are never raised; lock bit 63 is never set.
+        /// </summary>
+        internal static bool ComputeWatchNext610(ulong cur610, double powerUnitW, int? askedPl1W, int? askedPl2W,
+            out ulong next610, out bool locked, out bool raisedPl1, out bool raisedPl2, out bool sawLower)
+        {
+            next610 = cur610 & ~(1UL << 63);
+            locked = ((cur610 >> 63) & 1UL) != 0;
+            raisedPl1 = raisedPl2 = sawLower = false;
+            if (locked || powerUnitW <= 0) return false;
+
+            if (askedPl1W.HasValue)
+            {
+                bool on1 = ((cur610 >> 15) & 1UL) != 0;
+                double cur1 = (cur610 & 0x7FFFu) * powerUnitW;
+                if (!on1 || cur1 > askedPl1W.Value + 0.5)
+                {
+                    ulong raw1 = (ulong)Math.Max(1, Math.Min(0x7FFF, (int)Math.Round(askedPl1W.Value / powerUnitW)));
+                    next610 = (next610 & ~0x7FFFUL) | raw1 | (1UL << 15);
+                    raisedPl1 = true;
+                }
+                else if (cur1 + 1.5 < askedPl1W.Value)
+                {
+                    sawLower = true;
+                }
+            }
+
+            if (askedPl2W.HasValue)
+            {
+                bool on2 = ((cur610 >> 47) & 1UL) != 0;
+                double cur2 = ((cur610 >> 32) & 0x7FFFu) * powerUnitW;
+                if (!on2 || cur2 > askedPl2W.Value + 0.5)
+                {
+                    ulong raw2 = (ulong)Math.Max(1, Math.Min(0x7FFF, (int)Math.Round(askedPl2W.Value / powerUnitW)));
+                    next610 = (next610 & ~(0x7FFFUL << 32)) | (raw2 << 32) | (1UL << 47);
+                    raisedPl2 = true;
+                }
+                else if (cur2 + 1.5 < askedPl2W.Value)
+                {
+                    sawLower = true;
+                }
+            }
+
+            return raisedPl1 || raisedPl2;
+        }
+
+        public void StopLimitWatch(string reason)
+        {
+            lock (_sync) { StopWatchLocked(reason); }
+        }
+
+        private void StopWatchLocked(string reason)
+        {
+            if (_watchTimer != null)
+            {
+                try { _watchTimer.Dispose(); } catch { }
+                _watchTimer = null;
+            }
+            if (_watch != null && _watch.Running)
+            {
+                _watch.Running = false;
+                _watch.StopReason = reason ?? "stopped";
+            }
+        }
+
+        private void StartLimitWatchLocked(int? pl1W, int? pl2W, double powerUnitW)
+        {
+            StopWatchLocked("replaced");
+            if (!pl1W.HasValue && !pl2W.HasValue) return;
+            var w = new PowerWatch { AskedPl1W = pl1W, AskedPl2W = pl2W, PowerUnitW = powerUnitW, Running = true };
+            _watch = w;
+            int period = Math.Max(250, WatchPeriodMs);
+            _watchTimer = new System.Threading.Timer(delegate { WatchTick(w); }, null, period, period);
+        }
+
+        private void WatchTick(PowerWatch w)
+        {
+            if (System.Threading.Interlocked.CompareExchange(ref _watchBusy, 1, 0) != 0) return;
+            try
+            {
+                lock (_sync)
+                {
+                    if (_disposed || _watch != w || !w.Running) return;
+                    ulong cur610;
+                    if (!ReadMsrLocked(MsrPkgPowerLimit, out cur610))
+                    {
+                        if (++w.ConsecutiveReadFails >= WatchMaxReadFails)
+                            StopWatchLocked("stopped: MSR 0x610 unreadable");
+                        return;
+                    }
+                    w.ConsecutiveReadFails = 0;
+                    w.Reads++;
+
+                    ulong next610; bool locked, r1, r2, lower;
+                    bool needWrite = ComputeWatchNext610(cur610, w.PowerUnitW, w.AskedPl1W, w.AskedPl2W,
+                        out next610, out locked, out r1, out r2, out lower);
+                    if (locked)
+                    {
+                        StopWatchLocked("stopped: MSR 0x610 BIOS-locked");
+                        return;
+                    }
+                    if (lower) w.LowerIgnored++;
+                    if (!needWrite)
+                    {
+                        w.ConsecutiveRefusals = 0;
+                        return;
+                    }
+
+                    if (!WriteMsrLocked(MsrPkgPowerLimit, next610))
+                    {
+                        if (++w.ConsecutiveRefusals >= WatchMaxRefusals)
+                            StopWatchLocked("stopped: BIOS refused re-send");
+                        return;
+                    }
+
+                    ulong rb610;
+                    if (!ReadMsrLocked(MsrPkgPowerLimit, out rb610))
+                    {
+                        if (++w.ConsecutiveRefusals >= WatchMaxRefusals)
+                            StopWatchLocked("stopped: read-back failed");
+                        return;
+                    }
+                    ulong checkNext; bool checkLock, c1, c2, cLow;
+                    bool stillHigh = ComputeWatchNext610(rb610, w.PowerUnitW, w.AskedPl1W, w.AskedPl2W,
+                        out checkNext, out checkLock, out c1, out c2, out cLow);
+                    if (stillHigh || checkLock)
+                    {
+                        if (++w.ConsecutiveRefusals >= WatchMaxRefusals)
+                            StopWatchLocked("stopped: firmware ignored re-send");
+                        return;
+                    }
+
+                    w.ConsecutiveRefusals = 0;
+                    w.Resends++;
+                    IntelBaseline known = Baseline;
+                    if (known != null)
+                    {
+                        if (r1) known.Wrote(IntelBaseline.Pl1, (long)(rb610 & 0xFFFFFFUL));
+                        if (r2) known.Wrote(IntelBaseline.Pl2, (long)((rb610 >> 32) & 0xFFFFFFUL));
+                    }
+                }
+            }
+            finally
+            {
+                System.Threading.Interlocked.Exchange(ref _watchBusy, 0);
+            }
+        }
+
+        public string LimitWatchSummary()
+        {
+            lock (_sync)
+            {
+                if (_watch == null) return null;
+                string target = (_watch.AskedPl1W.HasValue ? "PL1=" + _watch.AskedPl1W.Value + "W" : "")
+                    + (_watch.AskedPl1W.HasValue && _watch.AskedPl2W.HasValue ? " / " : "")
+                    + (_watch.AskedPl2W.HasValue ? "PL2=" + _watch.AskedPl2W.Value + "W" : "");
+                string state = _watch.Running ? "ACTIVE" : (_watch.StopReason ?? "stopped");
+                return string.Format(CultureInfo.InvariantCulture, "{0} ({1}; reads={2}, resends={3}, lowerIgnored={4})",
+                    state, target, _watch.Reads, _watch.Resends, _watch.LowerIgnored);
+            }
+        }
+
         public void Dispose()
         {
             lock (_sync)
             {
                 if (_disposed) return;
+                StopWatchLocked("stopped: disposed");
                 _disposed = true;
                 if (_device != null) { _device.Dispose(); _device = null; }
                 if (_mchbarDevice != null) { _mchbarDevice.Dispose(); _mchbarDevice = null; }

@@ -403,6 +403,9 @@ namespace MHelper
             {
                 w.WriteLine("  CPU power now (1 s)     : unavailable (MSR 0x611 read failed)");
             }
+            string watch = intel.LimitWatchSummary();
+            if (!string.IsNullOrEmpty(watch))
+                w.WriteLine("  Power limit watch       : {0}", watch);
         }
 
         /// <summary>Running programs/services that also write CPU power or temp limits (they can undo M-Helper's).</summary>

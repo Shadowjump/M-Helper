@@ -244,6 +244,7 @@ namespace MHelper
                         // send its TDP over them (ApplyModeProfileAsync below starts a new one if this profile has one).
                         // Always: the new profile's own TDP (if any) starts a new watch in ApplyModeProfileAsync below.
                         if (_smu != null) _smu.StopLimitWatch("stopped: Game mode profile switch");
+                        if (_intel != null) _intel.StopLimitWatch("stopped: Game mode profile switch");
                         if (target != ShiftMode.Unknown && target != curMode) SetShiftOrBalanced(target);
                         else if (target != ShiftMode.Unknown && LimitDropped(before, now))
                         {
@@ -326,6 +327,7 @@ namespace MHelper
                     CpuTuneState now = CpuNow();
                     ShiftMode target = SavedEverydayShift();
                     if (_smu != null) _smu.StopLimitWatch("stopped: quit during a game");
+                    if (_intel != null) _intel.StopLimitWatch("stopped: quit during a game");
                     UiCategorySettings cats = _settings.GetCategories();
                     bool sameMode = target == ReadShiftNow();
                     // Same mode, but the game had a power limit the everyday settings don't: only a mode change resets it.

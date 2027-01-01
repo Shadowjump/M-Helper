@@ -207,7 +207,11 @@ namespace MHelper
             if (old == ShiftMode.Unknown || old == now) return;
             // Switched outside M-Helper (MSI key, another app): the firmware's limits for the new mode apply now, so the
             // old limit watch stops. Not during a Game mode switch: that one stops it itself and starts the profile's.
-            if (_smu != null && Volatile.Read(ref _switchPending) == 0) _smu.StopLimitWatch("stopped: performance mode changed");
+            if (Volatile.Read(ref _switchPending) == 0)
+            {
+                if (_smu != null) _smu.StopLimitWatch("stopped: performance mode changed");
+                if (_intel != null) _intel.StopLimitWatch("stopped: performance mode changed");
+            }
             ApplyGpuTuningAsync(2000);
             if (!_settings.PerModeEnabled || GameHoldsSettings) return;   // a game profile owns the settings right now
 
@@ -426,6 +430,7 @@ namespace MHelper
                 _sleptAt = now;
                 // The firmware puts its own limits back across sleep; auto-apply on resume starts a new watch if wanted.
                 if (_smu != null) _smu.StopLimitWatch("stopped: sleep");
+                if (_intel != null) _intel.StopLimitWatch("stopped: sleep");
                 NoteModeBeforeSleep();
                 RefreshRateRule.Note("sleep, " + _acAtSleep);
             }
