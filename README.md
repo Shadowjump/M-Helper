@@ -1,7 +1,7 @@
 # M-Helper
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-[![Release](https://img.shields.io/badge/Release-v1.0.59-E11D48)](https://github.com/Shadowjump/M-Helper/releases/latest)
+[![Release](https://img.shields.io/badge/Release-v1.0.60-E11D48)](https://github.com/Shadowjump/M-Helper/releases/latest)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D4)](https://github.com/Shadowjump/M-Helper)
 [![HVCI Compatible](https://img.shields.io/badge/HVCI%20%2F%20Core%20Isolation-Compatible-10B981)](SECURITY.md)
 
@@ -231,6 +231,7 @@ M-Helper also includes a scriptable command-line interface:
 .\M-Helper.exe --rgb static --color=#E11D48 --brightness=80
 .\M-Helper.exe --kbdlight low         # one-colour keyboards: off, low, medium, high; --kbdlight alone shows the level
 .\M-Helper.exe --ryzen --co=-25 --tdp=35 --temp=75
+.\M-Helper.exe --maxclock 4500          # highest CPU clock in MHz, or off; --maxclock alone shows it
 .\M-Helper.exe --intel --pl1=45 --pl2=65 --temp=85 --uv=-50   # add --uv-cache=-30 for a different cache offset
 ```
 

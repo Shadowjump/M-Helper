@@ -1,3 +1,9 @@
+## 2027-01-01 (Release v1.0.60: overlay fan RPM, saved key layouts, audit fixes)
+- **Overlay:** optional CPU fan / GPU fan RPM items, read from the EC (#32). **SteelSeries:** up to 8 saved per-key layouts (#33), 16-inch key picture on the Raider GE68HX (#30), Gradient and Rainbow for the `1038:114B` lightbar (#31). **Command line:** `--maxclock`; `--rgb` / `--lightbar` update the running app (#34). All by Dinesh-Saripalli.
+- **Translations:** the last English-only texts are translated (13 languages), not checked by native speakers.
+- **Fixes:** the game's performance mode is put back after sleep; everyday Ryzen limits sent again when quitting during a game; an unticked Ryzen CO / temperature limit that never reached the CPU is tried again; saved Ryzen values outside the CPU's range no longer block the rest; failed speaker mute light writes are tried again; a matched lightbar follows `--rgb`; `--ryzen` works without MSI_ACPI.
+- Tested: the first five fixes with a simulated EC and CPU on the old and new code, the changed windows at 125 %, the app running on the A18 (9955HX). NOT tested: a real sleep or quit during a game, `--rgb` with a lightbar, `--ryzen` without MSI_ACPI, #30 to #34 on real hardware by us.
+
 ## 2026-12-26 (Release v1.0.59: Check fans with stopped fans, GF63 Thin 11SC tested)
 - **Check fans** when the CPU fan is stopped: both fans now spin up at 20 % first, then the check measures. Before, a stopped CPU fan starting up looked like it followed the GPU fan, so laptops with separate fans could get "linked" and only one slider. Takes up to 35 s in that case. A wrong result saved earlier stays until **Check again**.
 - The Check fans result in Fans + Power has room for two lines; the longer ones were cut off.
